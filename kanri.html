@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.33 (2026-11-29) 【揚げ場の指示書に揚げる順番】社長「揚げ場の指示書だけは必要量だけじゃなくて、順番も指示で入れたい」。★店の設定の order（ポジションごとの順番）で並べ替えて①②…を付ける。順番に無い品は後ろに番号なしで並ぶ。★「午前便の配達にささみかつ（商品名に“ささ”）が入っている日」は別の並び（alt）を使う。判定は一括印刷が取っている午前便盛り出し（getSheet2Data）の配達数。★本店の揚げ場＝アジフライ→ちくわ→とり天→（配達にささみかつ有：ささみかつ→とりかつ→塩山椒→秘伝→エビフライ／無：塩山椒→秘伝→ささみかつ→とりかつ→エビフライ）。全六あり_秘伝は秘伝のすぐ後、全六あり_塩山椒は塩山椒のすぐ後。GAS変更なし。 -->
 <!-- kanri.html v4.32 (2026-11-29) 【仕込みのポジション別指示書】社長「朝の仕込みで、揚げ場・調理場・スチコン前の3つのポジションごとに仕込みの指示書を刷って貼りたい」。★一括印刷の「仕込み(当日 午前便)」の後ろに、ポジションごとに1枚（＋どこにも付いていない品がある日だけ「⚠ 未割り当て」の別紙）。夜23:40の自動印刷にも乗る。★振り分けは「店の設定」（boss/store.html・Firebase t/oedo/stores/honten）が正。ここはログイン無しの GET（store?mode=shikomiPos）で読むだけ。取れない時は3枚だけ飛ばし、ほかの印刷は止めない。★1品を2か所に付けると両方の紙に載る。「出さない」の品（穴子・明太子）はどの紙にも載らない。出し方＝人前だけ（ちくわ）／量を切り上げ（全六なしの枚）。★米の箱は RICE を付けた紙だけ（本店＝揚げ場・調理場）、解凍の箱はポジションの紙には出さない。★玄米の表記を「9kgで1カウント・小数第1位（四捨五入・切り上げない）」に（社長 2026-11-29。仕込み表の米の箱すべて）。★仕込みタブに「🧑‍🍳 ポジション別に印刷」。GAS変更なし。 -->
 <!-- kanri.html v4.31 (2026-11-28) 【エリア配分：詳細を出すのは銀座→お茶の水】社長「詳細出すの、銀座エリアじゃなくてお茶の水エリアだった」。★AR_KEEP_AREAS_ を ['お茶の水'] に。お茶の水＝エリア計の列（お茶計・合計に足さない）＋神保町・お茶の水・神田スクエア・茶2・茶3の詳細。銀座は1列に畳む。GAS変更なし。 -->
 <!-- kanri.html v4.30 (2026-11-28) 【必要な包材＝午前分・全六に満腹込み】社長「満腹は全六にプラス」「午前の盛り出し表の合計とあってる？」→C案。★全六＝全六−カツ重＋自社の満腹系＋メンチ。★数えるのは拠点＋午前便だけ（午後便の配達は入れない）＝身＋全六＋満腹＋松が午前の盛り出し表の合計（お茶除く）と一致。11/27＝身805・全六510・満腹60・計1375。GAS変更なし。 -->
@@ -780,6 +781,9 @@ body {
 .prep-blk:first-child .prep-header { margin-top: 0; }
 /* ★v3.77 印刷専用の見出し（日付／区分／全六）。画面には出さない */
 .s4-print-head { display: none; }
+/* ★v4.33 揚げる順番 */
+.prep-num { display: inline-block; min-width: 1.2em; margin-right: 4px; font-weight: bold; color: #c62828; }
+.prep-order-note { font-size: 14px; font-weight: bold; color: #c62828; margin: 2px 0 4px; }
 .prep-portion {
   margin-left: 6px;
   font-size: 13px;
@@ -3345,6 +3349,25 @@ let s4PrintDay = '';
    s4PosCfg＝店の設定の振り分け（Firebase store 関数が返したもの）。id '__un' は「⚠ 未割り当て」の別紙。 */
 let s4Pos = null;
 let s4PosCfg = null;
+let s4DelivNames = [];   // ★v4.33 午前便の配達に入っている商品名（揚げる順番の切り替えに使う）
+/** 午前便盛り出し（getSheet2Data）から、配達数が1以上の商品名を集める */
+function s4DelivNamesFrom(s2) {
+  const out = [];
+  ['rice', 'brown'].forEach(k => ((s2 && s2[k]) || []).forEach(x => {
+    const q = (x.deliveryQtys || []).reduce((a, b) => a + (Number(b) || 0), 0);
+    if (q > 0) out.push(String(x.baseName || '') + '|' + String(x.productId || ''));
+  }));
+  return out;
+}
+/** そのポジションの揚げる順番 {list, label}（無ければ null）。alt.when が配達の商品名に含まれる日は alt */
+function s4OrderFor(cfg, pos) {
+  const o = cfg && cfg.order && pos && cfg.order[pos.id];
+  if (!o) return null;
+  if (o.alt && o.alt.when && s4DelivNames.some(n => n.indexOf(o.alt.when) >= 0)) {
+    return { list: o.alt.list || [], label: o.alt.label || '' };
+  }
+  return (o.list && o.list.length) ? { list: o.list, label: o.alt && o.alt.label ? o.alt.label.replace(/あり$/, '') + 'なし' : '' } : null;
+}
 const S4_POS_URL = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/store?mode=shikomiPos&store=honten';
 async function s4LoadPosCfg() {
   try {
@@ -3575,14 +3598,33 @@ function s4BuildSectionHTML(sec) {
     //   画面表示は div が1枚増えるだけで従来と同じ見た目（.prep-blk に装飾は付けない）。
     let listHtml = '<div class="prep-list">';
     let directSectionStarted = false;
+    // ★v4.33 揚げる順番があるポジションは、品ごとのまとまりを順番どおりに並べ替えて①②…を付ける
+    const ord = posMode ? s4OrderFor(s4PosCfg, s4Pos) : null;
+    let orderedRows = rows, numOf = {};
+    if (ord && ord.list.length) {
+      const units = [];
+      rows.forEach(r => {
+        if (r.type === 'shikomi_ing' && units.length && units[units.length - 1].key === r.shikomiId) units[units.length - 1].rows.push(r);
+        else units.push({ key: r.shikomiId, rows: [r] });
+      });
+      const idx = k => { const i = ord.list.indexOf(k); return i < 0 ? 9999 : i; };
+      units.forEach((u, i) => { u.i = i; });
+      units.sort((a, b) => (idx(a.key) - idx(b.key)) || (a.i - b.i));
+      const circ = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
+      let n = 0;
+      units.forEach(u => { if (idx(u.key) < 9999) { numOf[u.key] = circ[n] || String(n + 1); n++; } });
+      orderedRows = [].concat(...units.map(u => u.rows));
+      listHtml = '<div class="prep-order-note">揚げる順番' + (ord.label ? '（' + escHtml(ord.label) + '）' : '') + '</div>' + listHtml;
+    }
+    const numHtml = k => numOf[k] ? '<span class="prep-num">' + numOf[k] + '</span>' : '';
     let blk = [];                                   // 組み立て中の1ブロック
     const flushBlk = () => {
       if (blk.length) { listHtml += '<div class="prep-blk">' + blk.join('') + '</div>'; blk = []; }
     };
-    rows.forEach(r => {
+    orderedRows.forEach(r => {
       if (r.type === 'shikomi_header') {
         flushBlk();
-        blk.push(`<div class="prep-header">${escHtml(r.shikomiName)}<span class="prep-portion">(${r.portion}人前)</span></div>`);
+        blk.push(`<div class="prep-header">${numHtml(r.shikomiId)}${escHtml(r.shikomiName)}<span class="prep-portion">(${r.portion}人前)</span></div>`);
       } else if (r.type === 'shikomi_ing') {
         if (fmtOf(r.shikomiId) === 'portion') return;   // ★v4.32 人前だけ＝材料の行を出さない
         const amt = (r.amount != null) ? ((fmtOf(r.shikomiId) === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
@@ -3592,6 +3634,18 @@ function s4BuildSectionHTML(sec) {
           <span class="prep-ing-amt">${escHtml(amt)}</span>
           <span class="prep-ing-pack">${escHtml(pack)}</span>
         </div>`);
+      } else if (r.type === 'direct' && ord && ord.list.length) {
+        // ★v4.33 順番のある紙は「食材直接」の区切りを出さず、1品1ブロックで順番の中に混ぜる
+        flushBlk();
+        const fd = fmtOf(r.shikomiId);
+        const amt = fd === 'portion' ? '' : (r.amount != null) ? ((fd === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
+        const pack = fd === 'portion' ? '' : (r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '–';
+        listHtml += `<div class="prep-blk"><div class="prep-direct">
+          <span class="prep-direct-name">${numHtml(r.shikomiId)}${escHtml(r.ingName)}</span>
+          <span class="prep-direct-order">${r.orderCount}人前</span>
+          <span class="prep-direct-amt">${escHtml(amt)}</span>
+          <span class="prep-direct-pack">${escHtml(pack)}</span>
+        </div></div>`;
       } else if (r.type === 'direct') {
         flushBlk();
         if (!directSectionStarted) {
@@ -8993,6 +9047,7 @@ async function printAllForDay(viaMac) {
 
     s1Res._driverColorMap = colorMap;
     s1Res._s2 = s2Res; s1Res._s3 = s3Res;   // ★v4.29 包材の配達ぶん
+    s4DelivNames = s4DelivNamesFrom(s2Res);   // ★v4.33 揚げる順番の切り替え（配達にささみかつ）
     renderSheet1(s1Res);
     renderSheet2(s2Res);
 
@@ -9337,6 +9392,13 @@ async function s4PrintPositions() {
   if (_printAllQueue.length > 0) { alert('一括印刷が進行中です'); return; }
   s4PosCfg = await s4LoadPosCfg();
   if (!s4PosCfg) { alert('店の設定（ポジション）が取れませんでした。通信を確かめてください'); return; }
+  // ★v4.33 揚げる順番の切り替えに午前便の配達を見る（1日だけ選んでいる時。複数日は配達なし扱い）
+  s4DelivNames = [];
+  const ds = Array.from(s4SelectedDates);
+  if (ds.length === 1) {
+    try { const s2 = await gasGetJson(GAS_URL + '?action=getSheet2Data&date=' + ds[0]); if (s2 && s2.ok) s4DelivNames = s4DelivNamesFrom(s2); }
+    catch (e) { console.warn('午前便盛り出しが取れません（順番は配達なしで出します）', e); }
+  }
   const view = s4View, day = s4PrintDay;
   const q = s4PosQueue(s4LastData, view, day);
   if (!confirm('ポジション別の指示書を ' + q.length + ' 枚刷ります（' + q.map(_printAllLabel).join('／') + '）')) return;
