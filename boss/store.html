@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>店の設定</title>
+<meta name="apple-mobile-web-app-title" content="店の設定">
+<link rel="apple-touch-icon" href="cockpit-icon.png?v=2">
+<link rel="icon" href="cockpit-icon.png?v=2">
+<!-- boss/store v1.0 (2026-11-29) 【店の設定・新設】社長「管理業務を通常業務と切り分けたい」→ A案＝3段（①現場＝kanri ②店の設定＝この画面 ③本部＝hq.html）。
+     最初の中身＝仕込みのポジション別指示書（揚げ場・調理場・スチコン前）。社長「今ある仕込みを並べてポジション選んで決めたい。2箇所に表示する仕込みもある。
+     メニューが増えた時に表示するポジションも入力できるようにしたい」。
+     ★ポジションの名前と数は店ごと（FC店は2つだけ等）。品→ポジションは複数可。どこにも付いていない品は赤い「未割り当て」。「出さない」＝どの紙にも載せない。
+     ★出し方：通常（量とパック）／人前だけ（ちくわ・当日の仕込み）／切り上げ（全六なしの枚）。米は「🍚 米」の1行で、載せる紙を選ぶ（玄米は9kgで1カウント）。
+     ★置き場＝Firebase t/{FC}/stores/{店}（shikomiPos）。書くのは store 関数だけ。kanri の一括印刷はログイン無しの GET で読む。→ functions/store.js
+     ★入れるのは BOSS_UIDS（社長）＋ STORE_ADMIN_UIDS（今後の店長）。台帳: 10_システム/店の設定.md -->
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.3.0/dist/tabler-icons.min.css">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{
+  --navy:#1A3C5E; --bg:#F2F2EE; --panel:#F6F6F3; --card:#fff;
+  --line:rgba(0,0,0,.10); --line2:rgba(0,0,0,.14); --muted:#7a7a74; --text:#222;
+  --green:#3B6D11; --red:#A32D2D; --redbg:#FCEBEB; --redline:#E8B4B4;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{background:var(--bg);font-family:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP",Meiryo,sans-serif;color:var(--text);-webkit-text-size-adjust:100%;}
+.app{max-width:760px;margin:0 auto;min-height:100vh;background:var(--panel);display:flex;flex-direction:column;}
+.hdr{background:var(--navy);color:#fff;padding:13px 16px;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600;}
+.hdr i{font-size:18px;} .hdr .sp{flex:1;}
+.hdr button{color:#fff;background:none;border:none;font-size:18px;cursor:pointer;display:flex;}
+.hdr select{width:auto;font-size:13px;padding:4px 6px;}
+.body{padding:12px 16px 120px;flex:1;}
+input,select{font-size:14px;padding:7px 8px;border:.5px solid rgba(0,0,0,.18);border-radius:8px;font-family:inherit;color:var(--text);background:#fff;}
+.btn{background:var(--navy);color:#fff;border:none;border-radius:8px;padding:11px;font-size:14px;font-weight:500;width:100%;cursor:pointer;font-family:inherit;display:flex;align-items:center;justify-content:center;gap:6px;}
+.btn:disabled{opacity:.5;cursor:default;}
+.btn.sub{background:#fff;color:var(--navy);border:.5px solid var(--navy);}
+.btn.sm{width:auto;padding:6px 10px;font-size:12px;}
+.btn.x{width:auto;background:none;color:var(--muted);padding:4px 6px;font-size:16px;}
+.card{background:#fff;border:.5px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:12px;}
+.card h3{font-size:14px;font-weight:600;color:var(--navy);display:flex;align-items:center;gap:6px;margin-bottom:6px;}
+.hint{font-size:11px;color:var(--muted);line-height:1.6;}
+.pos-row{display:flex;align-items:center;gap:4px;padding:4px 0;}
+.pos-row input{flex:1;min-width:0;}
+.warn{background:var(--redbg);border:.5px solid var(--redline);color:var(--red);border-radius:9px;padding:10px 12px;font-size:13px;font-weight:600;margin-bottom:10px;display:flex;align-items:center;gap:8px;}
+.ok{background:#EEF5E6;color:var(--green);border-radius:9px;padding:10px 12px;font-size:13px;margin-bottom:10px;}
+.filters{display:flex;gap:6px;margin:4px 0 8px;flex-wrap:wrap;}
+.chip{border:.5px solid var(--line2);background:#fff;border-radius:14px;padding:5px 11px;font-size:12px;cursor:pointer;font-family:inherit;color:var(--text);}
+.chip.on{background:var(--navy);color:#fff;border-color:var(--navy);}
+.item{border-top:.5px solid var(--line);padding:9px 0;}
+.item:first-child{border-top:none;}
+.item.un{background:var(--redbg);margin:0 -14px;padding:9px 14px;border-top-color:var(--redline);}
+.item.off{opacity:.55;}
+.iname{font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px;flex-wrap:wrap;}
+.iname .k{font-size:10px;font-weight:500;color:var(--muted);border:.5px solid var(--line2);border-radius:4px;padding:1px 5px;}
+.iname .red{font-size:11px;color:var(--red);font-weight:700;}
+.ibox{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px;align-items:center;}
+.pchip{border:.5px solid var(--line2);background:#fff;border-radius:8px;padding:7px 12px;font-size:13px;cursor:pointer;font-family:inherit;color:var(--text);}
+.pchip.on{background:var(--navy);color:#fff;border-color:var(--navy);font-weight:600;}
+.pchip.hide.on{background:#666;border-color:#666;}
+.ibox select{font-size:12px;padding:5px 6px;margin-left:auto;}
+.foot{position:fixed;left:0;right:0;bottom:0;background:rgba(246,246,243,.96);border-top:.5px solid var(--line2);padding:10px 16px calc(10px + env(safe-area-inset-bottom));}
+.foot .in{max-width:728px;margin:0 auto;display:flex;gap:8px;align-items:center;}
+.foot .st{font-size:11px;color:var(--muted);flex:1;}
+.foot .btn{width:auto;padding:11px 22px;}
+.empty{background:#fff;border:.5px dashed var(--line2);border-radius:10px;padding:18px;text-align:center;color:#9a9a93;font-size:12px;line-height:1.6;}
+.overlay{position:fixed;inset:0;background:var(--bg);display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:28px;gap:12px;color:var(--muted);z-index:60;font-size:13px;line-height:1.6;}
+.overlay i{font-size:34px;color:var(--navy);}
+.overlay input{max-width:260px;text-align:center;width:100%;}
+.overlay .btn{max-width:260px;}
+.spinner{width:28px;height:28px;border:3px solid rgba(0,0,0,.12);border-top-color:var(--navy);border-radius:50%;animation:spin .8s linear infinite;display:inline-block;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.inline-loading{display:flex;align-items:center;justify-content:center;gap:8px;color:#9a9a93;font-size:12px;padding:18px;}
+.toast{position:fixed;left:50%;bottom:86px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:9px;font-size:13px;z-index:70;opacity:0;transition:opacity .25s;pointer-events:none;max-width:88%;}
+.toast.show{opacity:.96;} .toast.err{background:var(--red);}
+details summary{cursor:pointer;font-size:12px;color:var(--muted);padding:6px 0;}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="hdr"><i class="ti ti-building-store"></i>店の設定<span class="sp"></span>
+    <select id="store-sel" aria-label="店"></select>
+    <button id="reload" title="読み直す"><i class="ti ti-refresh"></i></button></div>
+  <div class="body" id="root"><div class="inline-loading"><span class="spinner"></span>読み込み中…</div></div>
+</div>
+<div class="foot" id="foot" style="display:none"><div class="in"><span class="st" id="foot-st"></span><button class="btn" id="save"><i class="ti ti-device-floppy"></i>保存</button></div></div>
+<div class="overlay" id="gate"><span class="spinner"></span><div>ログインしています…</div></div>
+<div class="toast" id="toast"></div>
+
+<script>
+var BOSS_LIFF_ID = '';
+var FB_CFG_ = { apiKey: 'AIzaSyA_BcnCo7yjc1KXVhCEOgFikNkKW3WmKcc', authDomain: 'oedo-bento.firebaseapp.com',
+                projectId: 'oedo-bento', appId: '1:99139459025:web:13ec30058b25705fef32f0' };
+var FB_AUTH_URL_ = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/auth';
+var STORE_URL_ = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/store';
+var FB_SDK_ = 'https://www.gstatic.com/firebasejs/10.14.1/';
+var FMT_LABEL = { '': '通常（量とパック）', portion: '人前だけ', ceil: '量を切り上げ' };
+var KIND_LABEL = { rice: '米', shikomi: '仕込み', direct: '食材直接' };
+
+var S = { store: 'honten', data: null, pos: [], assign: {}, hidden: {}, fmt: {}, dirty: false, filter: 'all', busy: false };
+
+function $(id){ return document.getElementById(id); }
+function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+var toastTimer = null;
+function toast(msg, err){
+  var t = $('toast'); t.textContent = msg; t.className = 'toast show' + (err ? ' err' : '');
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.className = 'toast' + (err ? ' err' : ''); }, 3000);
+}
+
+/* ── ログイン（本部アプリと同じ） ── */
+function fbLoadScript_(src){
+  return new Promise(function(ok, ng){ var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
+}
+async function fbSdk_(){
+  if(!window.firebase){
+    await fbLoadScript_(FB_SDK_ + 'firebase-app-compat.js');
+    await fbLoadScript_(FB_SDK_ + 'firebase-auth-compat.js');
+  }
+  if(!firebase.apps.length) firebase.initializeApp(FB_CFG_);
+}
+function fbPersistedUser_(){
+  return new Promise(function(res){
+    var done = false, un = null;
+    var fin = function(u){ if(done) return; done = true; try{ if(un) un(); }catch(e){} res(u || null); };
+    try{ un = firebase.auth().onAuthStateChanged(fin); }catch(e){ fin(null); }
+    setTimeout(function(){ fin(null); }, 5000);
+  });
+}
+async function signInWith_(body){
+  var r = await fetch(FB_AUTH_URL_, { method:'POST', body:JSON.stringify(body) }).then(function(x){ return x.json(); });
+  if(!r || !r.ok || !r.token) throw new Error((r && r.error) || 'ログインできませんでした');
+  await firebase.auth().signInWithCustomToken(r.token);
+}
+async function login_(){
+  await fbSdk_();
+  if(await fbPersistedUser_()) return true;
+  if(BOSS_LIFF_ID && window.liff){
+    try{
+      await liff.init({ liffId: BOSS_LIFF_ID });
+      if(!liff.isLoggedIn()){ liff.login({ redirectUri: location.href }); return false; }
+      var idt = liff.getIDToken && liff.getIDToken();
+      var act = !idt && liff.getAccessToken ? liff.getAccessToken() : null;
+      if(idt || act){ await signInWith_(idt ? { idToken: idt } : { accessToken: act }); return true; }
+    }catch(e){ console.warn('LIFF', e); }
+  }
+  return null;
+}
+function showPwGate_(msg){
+  $('gate').innerHTML = '<i class="ti ti-lock"></i><div>'+esc(msg || '入口パスワードを入れてください')+'</div>'
+    + '<input id="gate-pw" type="password" autocomplete="current-password" placeholder="パスワード">'
+    + '<button class="btn" id="gate-go">入る</button>';
+  var go = function(){
+    var pw = $('gate-pw').value.trim(); if(!pw) return;
+    $('gate-go').disabled = true;
+    signInWith_({ mode:'pw', password: pw }).then(afterLogin_).catch(function(){ showPwGate_('パスワードが違います'); });
+  };
+  $('gate-go').addEventListener('click', go);
+  $('gate-pw').addEventListener('keydown', function(e){ if(e.key === 'Enter') go(); });
+}
+function denyGate_(){
+  $('gate').innerHTML = '<i class="ti ti-ban"></i><div>この画面は店の設定を任された人だけが使えます。</div>'
+    + '<button class="btn sub" id="gate-out">別のアカウントで入り直す</button>';
+  $('gate-out').addEventListener('click', function(){ firebase.auth().signOut().then(function(){ location.reload(); }); });
+}
+async function afterLogin_(){
+  var me = await api('me').catch(function(){ return null; });
+  if(!me || !me.allowed){ denyGate_(); return; }
+  $('gate').style.display = 'none';
+  load();
+}
+async function api(mode, body){
+  var u = firebase.auth().currentUser;
+  if(!u) throw new Error('ログインできていません。開き直してください');
+  var tok = await u.getIdToken();
+  var r = await fetch(STORE_URL_, { method:'POST', body:JSON.stringify(Object.assign({ mode: mode, fbIdToken: tok, store: S.store }, body || {})) });
+  var j = await r.json().catch(function(){ return null; });
+  if(!j) throw new Error('通信エラー ' + r.status);
+  if(j.ok === false && mode !== 'me') throw new Error(j.error || '失敗しました');
+  return j;
+}
+
+/* ── 読み込み ── */
+async function load(){
+  $('root').innerHTML = '<div class="inline-loading"><span class="spinner"></span>読み込み中…</div>';
+  $('foot').style.display = 'none';
+  try{
+    var d = await api('load');
+    S.data = d;
+    S.pos = d.positions.map(function(p){ return { id: p.id, name: p.name }; });
+    S.assign = {}; Object.keys(d.assign || {}).forEach(function(k){ S.assign[k] = (d.assign[k] || []).slice(); });
+    S.hidden = {}; (d.hidden || []).forEach(function(k){ S.hidden[k] = true; });
+    S.fmt = Object.assign({}, d.fmt || {});
+    S.dirty = false;
+    $('store-sel').innerHTML = (d.stores || []).map(function(s){ return '<option value="'+esc(s.id)+'"'+(s.id===S.store?' selected':'')+'>'+esc(s.name)+'</option>'; }).join('');
+    render();
+  }catch(e){
+    $('root').innerHTML = '<div class="empty">読み込めませんでした<br>' + esc(e.message) + '</div>';
+  }
+}
+
+/* 割り当て済みか（今あるポジションに1つでも付いている／出さない） */
+function placed_(k){ return S.hidden[k] || (S.assign[k] || []).some(function(id){ return S.pos.some(function(p){ return p.id === id; }); }); }
+function unassigned_(){ return (S.data.items || []).filter(function(it){ return it.used && !placed_(it.key); }); }
+
+function render(){
+  var d = S.data;
+  var un = unassigned_();
+  var h = '';
+  h += un.length
+    ? '<div class="warn"><i class="ti ti-alert-triangle"></i>未割り当て ' + un.length + '品：' + esc(un.map(function(x){ return x.name; }).join('・')) + '<br>（このままだと印刷で「⚠ 未割り当て」の紙が足されます）</div>'
+    : '<div class="ok"><i class="ti ti-circle-check"></i> 全部の品がどこかのポジションに付いています</div>';
+
+  // ポジション
+  h += '<div class="card"><h3><i class="ti ti-layout-columns"></i>ポジション（' + esc(d.storeName) + '）</h3>'
+     + '<div class="hint">1枚の指示書＝1ポジション。名前を変える・足す・消すができます。並び順が印刷の順です。</div>';
+  S.pos.forEach(function(p, i){
+    h += '<div class="pos-row"><input data-pos="'+i+'" value="'+esc(p.name)+'" maxlength="20" aria-label="ポジション名">'
+       + '<button class="btn x" data-up="'+i+'" title="上へ"'+(i===0?' disabled':'')+'><i class="ti ti-arrow-up"></i></button>'
+       + '<button class="btn x" data-del="'+i+'" title="消す"><i class="ti ti-trash"></i></button></div>';
+  });
+  h += '<button class="btn sub sm" id="pos-add" style="margin-top:6px"><i class="ti ti-plus"></i>ポジションを足す</button></div>';
+
+  // 品
+  var items = d.items || [];
+  var used = items.filter(function(x){ return x.used; }), unused = items.filter(function(x){ return !x.used; });
+  var flt = S.filter;
+  var shown = used.filter(function(it){ return flt === 'all' || (flt === 'un' && !placed_(it.key)) || (flt.indexOf('p:') === 0 && (S.assign[it.key] || []).indexOf(flt.slice(2)) >= 0); });
+  h += '<div class="card"><h3><i class="ti ti-tools-kitchen-2"></i>品の振り分け</h3>'
+     + '<div class="hint">ポジションを押すと付く／外れる（2か所に付けると両方の紙に載ります）。「出さない」はどの紙にも載せません。新しい仕込み・食材は赤で出ます。</div>'
+     + '<div class="filters"><button class="chip'+(flt==='all'?' on':'')+'" data-f="all">すべて '+used.length+'</button>'
+     + '<button class="chip'+(flt==='un'?' on':'')+'" data-f="un">未割り当て '+un.length+'</button>'
+     + S.pos.map(function(p){ var n = used.filter(function(it){ return (S.assign[it.key] || []).indexOf(p.id) >= 0; }).length;
+         return '<button class="chip'+(flt==='p:'+p.id?' on':'')+'" data-f="p:'+esc(p.id)+'">'+esc(p.name)+' '+n+'</button>'; }).join('')
+     + '</div>';
+  h += shown.length ? shown.map(itemHtml_).join('') : '<div class="hint" style="padding:10px 0">該当する品はありません</div>';
+  if(unused.length && flt === 'all'){
+    h += '<details><summary>今は使っていない仕込み（' + unused.length + '件・どの商品にも付いていない）</summary>' + unused.map(itemHtml_).join('') + '</details>';
+  }
+  h += '</div>';
+  if(d.updatedAt) h += '<div class="hint">最後の保存：' + esc(new Date(d.updatedAt).toLocaleString('ja-JP')) + '</div>';
+  else h += '<div class="hint">まだ保存されていません（初期値を表示中）</div>';
+  $('root').innerHTML = h;
+  $('foot').style.display = '';
+  $('foot-st').textContent = S.dirty ? '変更があります（まだ保存していません）' : '保存済み';
+  $('save').disabled = !S.dirty || S.busy;
+}
+function itemHtml_(it){
+  var k = it.key, a = S.assign[k] || [];
+  var red = it.used && !placed_(k);
+  var h = '<div class="item'+(red?' un':'')+(it.used?'':' off')+'"><div class="iname">'+esc(it.name)
+        + '<span class="k">'+esc(KIND_LABEL[it.kind] || '')+'</span>'
+        + (red ? '<span class="red">未割り当て</span>' : '') + '</div><div class="ibox">';
+  S.pos.forEach(function(p){ h += '<button class="pchip'+(a.indexOf(p.id)>=0?' on':'')+'" data-k="'+esc(k)+'" data-p="'+esc(p.id)+'">'+esc(p.name)+'</button>'; });
+  h += '<button class="pchip hide'+(S.hidden[k]?' on':'')+'" data-k="'+esc(k)+'" data-hide="1">出さない</button>';
+  if(it.kind !== 'rice'){
+    h += '<select data-fmt="'+esc(k)+'" aria-label="出し方">' + Object.keys(FMT_LABEL).map(function(v){
+      return '<option value="'+v+'"'+((S.fmt[k]||'')===v?' selected':'')+'>'+FMT_LABEL[v]+'</option>'; }).join('') + '</select>';
+  }
+  return h + '</div></div>';
+}
+function touch_(){ S.dirty = true; render(); }
+
+$('root').addEventListener('click', function(e){
+  var b = e.target.closest('button'); if(!b) return;
+  if(b.dataset.f){ S.filter = b.dataset.f; render(); return; }
+  if(b.dataset.k){
+    var k = b.dataset.k;
+    if(b.dataset.hide){
+      if(S.hidden[k]) delete S.hidden[k]; else { S.hidden[k] = true; delete S.assign[k]; }
+    } else {
+      var a = S.assign[k] || [], p = b.dataset.p, i = a.indexOf(p);
+      if(i >= 0) a.splice(i, 1); else { a.push(p); delete S.hidden[k]; }
+      // 並びはポジションの順にそろえる
+      a.sort(function(x, y){ return S.pos.findIndex(function(q){ return q.id===x; }) - S.pos.findIndex(function(q){ return q.id===y; }); });
+      if(a.length) S.assign[k] = a; else delete S.assign[k];
+    }
+    touch_(); return;
+  }
+  if(b.dataset.up){ var i2 = +b.dataset.up; var t = S.pos[i2-1]; S.pos[i2-1] = S.pos[i2]; S.pos[i2] = t; touch_(); return; }
+  if(b.dataset.del){
+    var p2 = S.pos[+b.dataset.del];
+    var n = Object.keys(S.assign).filter(function(k){ return S.assign[k].indexOf(p2.id) >= 0; }).length;
+    if(!confirm('「' + p2.name + '」を消します。' + (n ? '付いている ' + n + '品はこのポジションから外れます。' : '') + 'よろしいですか？')) return;
+    S.pos.splice(+b.dataset.del, 1);
+    Object.keys(S.assign).forEach(function(k){ S.assign[k] = S.assign[k].filter(function(id){ return id !== p2.id; }); if(!S.assign[k].length) delete S.assign[k]; });
+    touch_(); return;
+  }
+  if(b.id === 'pos-add'){
+    var name = prompt('新しいポジションの名前'); if(!name || !name.trim()) return;
+    var mx = S.pos.reduce(function(m, p){ return Math.max(m, +String(p.id).slice(1) || 0); }, 0);
+    S.pos.push({ id: 'p' + (mx + 1), name: name.trim().slice(0, 20) });
+    touch_(); return;
+  }
+});
+$('root').addEventListener('change', function(e){
+  var t = e.target;
+  if(t.dataset.pos !== undefined){ S.pos[+t.dataset.pos].name = t.value.trim(); touch_(); return; }
+  if(t.dataset.fmt){ if(t.value) S.fmt[t.dataset.fmt] = t.value; else delete S.fmt[t.dataset.fmt]; touch_(); return; }
+});
+$('save').addEventListener('click', async function(){
+  if(S.busy) return;
+  if(S.pos.some(function(p){ return !p.name; })){ toast('名前が空のポジションがあります', true); return; }
+  S.busy = true; $('save').disabled = true; $('foot-st').textContent = '保存しています…';
+  try{
+    var r = await api('save', { positions: S.pos, assign: S.assign, hidden: Object.keys(S.hidden), fmt: S.fmt });
+    S.data.updatedAt = r.updatedAt; S.dirty = false;
+    toast('保存しました。次の印刷から効きます');
+  }catch(e){ toast('保存できませんでした：' + e.message, true); }
+  S.busy = false; render();
+});
+$('store-sel').addEventListener('change', function(){
+  if(S.dirty && !confirm('保存していない変更は消えます。店を切り替えますか？')){ this.value = S.store; return; }
+  S.store = this.value; load();
+});
+$('reload').addEventListener('click', function(){ if(S.dirty && !confirm('保存していない変更は消えます。読み直しますか？')) return; load(); });
+window.addEventListener('beforeunload', function(e){ if(S.dirty){ e.preventDefault(); e.returnValue = ''; } });
+login_().then(function(ok){
+  if(ok === true) afterLogin_();
+  else if(ok === null) showPwGate_();
+}).catch(function(e){ showPwGate_('ログインに失敗しました（' + e.message + '）'); });
+</script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.32 (2026-11-29) 【仕込みのポジション別指示書】社長「朝の仕込みで、揚げ場・調理場・スチコン前の3つのポジションごとに仕込みの指示書を刷って貼りたい」。★一括印刷の「仕込み(当日 午前便)」の後ろに、ポジションごとに1枚（＋どこにも付いていない品がある日だけ「⚠ 未割り当て」の別紙）。夜23:40の自動印刷にも乗る。★振り分けは「店の設定」（boss/store.html・Firebase t/oedo/stores/honten）が正。ここはログイン無しの GET（store?mode=shikomiPos）で読むだけ。取れない時は3枚だけ飛ばし、ほかの印刷は止めない。★1品を2か所に付けると両方の紙に載る。「出さない」の品（穴子・明太子）はどの紙にも載らない。出し方＝人前だけ（ちくわ）／量を切り上げ（全六なしの枚）。★米の箱は RICE を付けた紙だけ（本店＝揚げ場・調理場）、解凍の箱はポジションの紙には出さない。★玄米の表記を「9kgで1カウント・小数第1位（四捨五入・切り上げない）」に（社長 2026-11-29。仕込み表の米の箱すべて）。★仕込みタブに「🧑‍🍳 ポジション別に印刷」。GAS変更なし。 -->
 <!-- kanri.html v4.31 (2026-11-28) 【エリア配分：詳細を出すのは銀座→お茶の水】社長「詳細出すの、銀座エリアじゃなくてお茶の水エリアだった」。★AR_KEEP_AREAS_ を ['お茶の水'] に。お茶の水＝エリア計の列（お茶計・合計に足さない）＋神保町・お茶の水・神田スクエア・茶2・茶3の詳細。銀座は1列に畳む。GAS変更なし。 -->
 <!-- kanri.html v4.30 (2026-11-28) 【必要な包材＝午前分・全六に満腹込み】社長「満腹は全六にプラス」「午前の盛り出し表の合計とあってる？」→C案。★全六＝全六−カツ重＋自社の満腹系＋メンチ。★数えるのは拠点＋午前便だけ（午後便の配達は入れない）＝身＋全六＋満腹＋松が午前の盛り出し表の合計（お茶除く）と一致。11/27＝身805・全六510・満腹60・計1375。GAS変更なし。 -->
 <!-- kanri.html v4.29 (2026-11-28) 【配分表の右：販売員は拠点ごと／必要な包材】社長「拠点の販売員情報はエリアでまとめずに拠点毎に出して欲しい」「種類別の合計とは別に必要な包材を種類別の下に表示したい」。★エリア配分の右の一覧＝エリア列の中の拠点を1行ずつ（銀座計は詳細と重なるので出さない）。★両方の配分表の種類別の合計の下に「必要な包材」（s1PackagingHTML）＝富重 身（海苔弁＋カツ重＋配達梅＋竹）／富重 透明（海苔弁＋カツ重）／富重 共蓋（配達梅＋竹）／松（配達 松）／全六（全六−カツ重＋メンチ）／満腹（あさひめ）。海苔弁・カツ重・全六は拠点ぶん＋等級なしの配達ぶん。配達の等級は盛り出し表（getSheet2Data／getSheet3Data）から取るので、拠点配分・エリア配分の取得と一括印刷で一緒に取る。GAS変更なし。 -->
@@ -2517,6 +2518,7 @@ body {
     <button class="btn btn-primary" id="s4-btn-fetch">取得</button>
     <button class="btn btn-print" onclick="window.print()">🖨 印刷</button>
     <button class="btn btn-print" onclick="macPrintCurrent()" title="この Mac の印刷係が軽いPDFにしてプリンターへ送ります（Brother で止まる時用）">🖨 Macで印刷</button>
+    <button class="btn btn-print" onclick="s4PrintPositions()" title="店の設定の振り分けで、ポジションごとに1枚ずつ Mac の印刷係へ送ります">🧑‍🍳 ポジション別に印刷</button>
     <span class="status-msg" id="s4-status-msg"></span>
   </div>
   <div class="s4-date-row" id="s4-date-row"></div>
@@ -3339,12 +3341,49 @@ let s4View = 'total';   // 'total' | 'am' | 'pm'
 //   画面から手で印刷した時は空＝日付だけが出る（日付は dateLabels から別に出している）。
 let s4PrintDay = '';
 
+/* ★v4.32 ポジション別の指示書。s4Pos＝いま描いているポジション {id,name}（null＝ふだんの仕込み表）。
+   s4PosCfg＝店の設定の振り分け（Firebase store 関数が返したもの）。id '__un' は「⚠ 未割り当て」の別紙。 */
+let s4Pos = null;
+let s4PosCfg = null;
+const S4_POS_URL = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/store?mode=shikomiPos&store=honten';
+async function s4LoadPosCfg() {
+  try {
+    const r = await fetch(S4_POS_URL + '&_cb=' + Date.now(), { cache: 'no-store' });
+    const j = await r.json();
+    return (j && j.ok && Array.isArray(j.positions) && j.positions.length) ? j : null;
+  } catch (e) { console.warn('ポジションの設定が取れません:', e); return null; }
+}
+/** そのキー（SHK…／ING:…／RICE）がポジションの紙に載るか */
+function s4PosHas(cfg, pos, key) {
+  if (!cfg || !pos) return true;
+  if ((cfg.hidden || []).indexOf(key) >= 0) return false;
+  const ids = ((cfg.assign || {})[key] || []).filter(id => cfg.positions.some(p => p.id === id));
+  return pos.id === '__un' ? ids.length === 0 : ids.indexOf(pos.id) >= 0;
+}
+/** その区分で、どのポジションにも付いていない品の名前（未割り当ての別紙を足すか決める） */
+function s4UnassignedNames(cfg, sec) {
+  if (!cfg || !sec) return [];
+  const un = { id: '__un' };
+  const out = [];
+  (sec.rows || []).forEach(r => {
+    if (r.type === 'shikomi_header' && s4PosHas(cfg, un, r.shikomiId)) out.push(r.shikomiName);
+    if (r.type === 'direct' && s4PosHas(cfg, un, r.shikomiId)) out.push(r.ingName);
+  });
+  return out;
+}
+/** 玄米の表記：9kgで1カウント・小数第1位まで（四捨五入・切り上げない）。社長 2026-11-29 */
+function s4GenmaiCount(amt, unit) {
+  const u = String(unit || '').trim().toLowerCase();
+  const kg = (u === 'g') ? (amt || 0) / 1000 : (amt || 0);
+  return Math.round(kg / 9 * 10) / 10;
+}
+
 // 印刷見出しの区分ラベル（合計＝1日分／午前＝1便／午後＝2便）
 function s4PrintBinLabel() {
   const bin = (s4View === 'am') ? '午前便(1便)'
             : (s4View === 'pm') ? '午後便(2便)'
             : '1日分';
-  return (s4PrintDay ? s4PrintDay + ' ' : '') + bin;
+  return (s4PrintDay ? s4PrintDay + ' ' : '') + bin + (s4Pos ? '・' + (s4Pos.id === '__un' ? '⚠ 未割り当て' : s4Pos.name) : '');
 }
 
 // 全六の主菜を1行のテキストにする（印刷見出し用）。値は仕込みIDなので名前に引き直す。
@@ -3435,7 +3474,7 @@ function renderSheet4(data) {
     </div>`;
 
   body.innerHTML = `
-    <div class="page-title">🍳 ${escHtml(dateLabel)}　仕込み表${dateCount > 1 ? ' (' + dateCount + '日分合算)' : ''}</div>
+    <div class="page-title">🍳 ${escHtml(dateLabel)}　仕込み表${dateCount > 1 ? ' (' + dateCount + '日分合算)' : ''}${s4Pos ? '　【' + escHtml(s4Pos.id === '__un' ? '⚠ 未割り当て' : s4Pos.name) + '】' : ''}</div>
     ${printHead}
     ${kawariHTML}
     ${toggleHTML}
@@ -3466,7 +3505,10 @@ function renderSheet4(data) {
 // セクション1区分（合計/午前/午後いずれか）の米・解凍・仕込み表HTMLを生成
 function s4BuildSectionHTML(sec) {
   sec = sec || {};
-  const rows = sec.rows || [];
+  // ★v4.32 ポジションの紙は、そのポジションに付いた品だけ（見出し＋材料は仕込みIDで、食材直接は ING:… で絞る）
+  const posMode = !!(s4Pos && s4PosCfg);
+  const fmtOf = (k) => posMode ? ((s4PosCfg.fmt || {})[k] || '') : '';
+  const rows = posMode ? (sec.rows || []).filter(r => s4PosHas(s4PosCfg, s4Pos, r.shikomiId)) : (sec.rows || []);
   const kaito = sec.kaito || { cut:{display:0,packCeil:0}, full:{display:0,packCeil:0}, sum:{display:0,packCeil:0} };
   const rice = sec.rice || { hakumai: { orderCount:0, amount:0, unit:'', packCeil:0 }, genmai: { orderCount:0, amount:0, unit:'', packCeil:0 } };
   const meta = sec.meta || {};
@@ -3494,7 +3536,7 @@ function s4BuildSectionHTML(sec) {
           <div class="rice-name">玄米</div>
           <div class="rice-order">${rice.genmai.orderCount || 0}<span class="rice-order-sub">人前</span></div>
           <div class="rice-amount">${fmtRiceAmount(rice.genmai.amount, rice.genmai.unit)}</div>
-          <div class="rice-pack">${rice.genmai.packCeil || 0}P<span class="rice-pack-sub">（袋）</span></div>
+          <div class="rice-pack">${s4GenmaiCount(rice.genmai.amount, rice.genmai.unit).toFixed(1)}<span class="rice-pack-sub">カウント（9kg）</span></div>
         </div>
       </div>
     </div>`;
@@ -3526,7 +3568,7 @@ function s4BuildSectionHTML(sec) {
 
   let tableContent;
   if (rows.length === 0) {
-    tableContent = '<div class="no-delivery-msg">この区分の仕込みデータはありません</div>';
+    tableContent = '<div class="no-delivery-msg">' + (posMode ? 'このポジションの仕込みはありません' : 'この区分の仕込みデータはありません') + '</div>';
   } else {
     // ★v3.77 印刷の2列化のため「仕込み1本＝1ブロック（見出し＋その材料行）」で包む。
     //   包まないと columns: 2 で見出しだけ列の末尾に残り、材料が次の列の頭に飛ぶ。
@@ -3542,7 +3584,8 @@ function s4BuildSectionHTML(sec) {
         flushBlk();
         blk.push(`<div class="prep-header">${escHtml(r.shikomiName)}<span class="prep-portion">(${r.portion}人前)</span></div>`);
       } else if (r.type === 'shikomi_ing') {
-        const amt = (r.amount != null) ? (r.amount + (r.unit || '')) : '–';
+        if (fmtOf(r.shikomiId) === 'portion') return;   // ★v4.32 人前だけ＝材料の行を出さない
+        const amt = (r.amount != null) ? ((fmtOf(r.shikomiId) === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
         const pack = (r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '';
         blk.push(`<div class="prep-ing">
           <span class="prep-ing-name">${escHtml(r.ingName)}</span>
@@ -3556,8 +3599,9 @@ function s4BuildSectionHTML(sec) {
           listHtml += `<div class="prep-direct-section"><span class="pds-deco">─────</span> 食材直接 <span class="pds-deco">─────</span></div>`;
           directSectionStarted = true;
         }
-        const amt = (r.amount != null) ? (r.amount + (r.unit || '')) : '–';
-        const pack = (r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '–';
+        const fd = fmtOf(r.shikomiId);   // ★v4.32 人前だけ（ちくわ）／量を切り上げ
+        const amt = fd === 'portion' ? '' : (r.amount != null) ? ((fd === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
+        const pack = fd === 'portion' ? '' : (r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '–';
         listHtml += `<div class="prep-direct">
           <span class="prep-direct-name">${escHtml(r.ingName)}</span>
           <span class="prep-direct-order">${r.orderCount}人前</span>
@@ -3573,6 +3617,12 @@ function s4BuildSectionHTML(sec) {
 
   const metaHtml = `<div class="s4-meta" style="margin-top:8px;font-size:12px;color:#666;">📊 拠点分: ${meta.kyotenItems || 0}件 / 配達分: ${meta.deliveryItems || 0}件</div>`;
 
+  if (posMode) {   // ★v4.32 米の箱は RICE を付けた紙だけ・解凍と件数はポジションの紙に出さない
+    return `
+    ${s4PosHas(s4PosCfg, s4Pos, 'RICE') ? riceHTML : ''}
+    <div class="s4-section-title">仕込み表</div>
+    ${tableContent}`;
+  }
   return `
     ${riceHTML}
     ${kaitoHTML}
@@ -8965,10 +9015,12 @@ async function printAllForDay(viaMac) {
   s1SetStatus('一括印刷の準備中... 仕込み取得');
   let prepToday = null, prepNext = null;
   try {
-    const [t, n] = await Promise.all([
+    const [t, n, pc] = await Promise.all([
       gasGetJson(GAS_URL + '?action=getSheet4Data&dates=' + dateVal),                      // ★2026-09-13 v3.83
-      gasGetJson(GAS_URL + '?action=getSheet4Data&dates=' + nextInfo.dates.join(','))       // ★2026-09-13 v3.83
+      gasGetJson(GAS_URL + '?action=getSheet4Data&dates=' + nextInfo.dates.join(',')),      // ★2026-09-13 v3.83
+      s4LoadPosCfg()                                                                        // ★v4.32 取れなければ null（3枚を飛ばすだけ）
     ]);
+    s4PosCfg = pc;
     if (!t || !t.ok) throw new Error('当日: ' + ((t && t.error) || '不明'));
     prepToday = t;
     // 翌日ぶんは取れなくても当日ぶんの印刷は止めない（3枚目だけ飛ばす）
@@ -8988,6 +9040,8 @@ async function printAllForDay(viaMac) {
   const secT = prepToday.sections || {};
   // 当日 午前便（am が無い日＝盛り出しの区分が立たない日は 1日分で出す）
   _printAllQueue.push({ tab: 'sheet4', data: prepToday, view: secT.am ? 'am' : 'total', day: '当日' });
+  // ★v4.32 ポジション別の指示書（同じ当日 午前便を、ポジションで絞って1枚ずつ）＋未割り当てがある日だけ別紙
+  _printAllQueue.push(...s4PosQueue(prepToday, secT.am ? 'am' : 'total', '当日'));
   // 当日 午後便（無い日は出さない＝社長指示「午後便はなかったらなし」）
   if (secT.pm) {
     _printAllQueue.push({ tab: 'sheet4', data: prepToday, view: 'pm', day: '当日' });
@@ -9034,6 +9088,7 @@ function _printAllActivate(item) {
   if (tabName === 'sheet4' && item.data) {
     s4PrintDay = item.day || '';
     s4View     = item.view || 'total';
+    s4Pos      = item.pos || null;     // ★v4.32
     renderSheet4(item.data);      // renderSheet4 は s4View をそのまま使う（無い区分は total に落ちる）
   }
 
@@ -9066,6 +9121,7 @@ function _printAllFinish() {
   // ★v3.77 仕込みタブは最後に翌日ぶんを描いているので、当日ぶん・合計表示に戻す
   //   （戻さないと次に社長が仕込みタブを開いた時に翌日の数字が出たままになる）
   s4PrintDay = '';
+  s4Pos = null;   // ★v4.32
   if (_printAllPrepToday) {
     s4View = 'total';
     try { renderSheet4(_printAllPrepToday); } catch (e) { console.warn('仕込みの復帰描画に失敗:', e); }
@@ -9262,6 +9318,37 @@ async function _macPrintQueue() {
   }
 }
 
+/** ★v4.32 ポジション別の指示書のキュー（設定が無ければ空＝何も足さない） */
+function s4PosQueue(data, view, day) {
+  if (!s4PosCfg || !data) return [];
+  const q = s4PosCfg.positions.map(p => ({ tab: 'sheet4', data, view, day, pos: { id: p.id, name: p.name } }));
+  const secs = data.sections || {};
+  const sec = secs[view] || secs.total || { rows: data.rows || [] };
+  const un = s4UnassignedNames(s4PosCfg, sec);
+  if (un.length) {
+    console.warn('未割り当ての仕込み:', un.join('・'));
+    q.push({ tab: 'sheet4', data, view, day, pos: { id: '__un', name: '⚠ 未割り当て' } });
+  }
+  return q;
+}
+/** ★v4.32 仕込みタブの「🧑‍🍳 ポジション別に印刷」。いま表示中のデータ・区分のまま、ポジションの紙だけを Mac の印刷係へ */
+async function s4PrintPositions() {
+  if (!s4LastData || !s4LastData.ok) { alert('先に「取得」を押してください'); return; }
+  if (_printAllQueue.length > 0) { alert('一括印刷が進行中です'); return; }
+  s4PosCfg = await s4LoadPosCfg();
+  if (!s4PosCfg) { alert('店の設定（ポジション）が取れませんでした。通信を確かめてください'); return; }
+  const view = s4View, day = s4PrintDay;
+  const q = s4PosQueue(s4LastData, view, day);
+  if (!confirm('ポジション別の指示書を ' + q.length + ' 枚刷ります（' + q.map(_printAllLabel).join('／') + '）')) return;
+  _printAllPrepToday = s4LastData;
+  _printAllQueue = q; _printAllIdx = 0;
+  await _macPrintQueue();
+  s4View = view;
+  try { renderSheet4(s4LastData); } catch (e) {}
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === 'sheet4'));
+  document.querySelectorAll('.tab-pane').forEach(p => p.classList.toggle('active', p.id === 'tab-sheet4'));
+}
+
 function _printAllLabel(item) {
   const labels = {
     'sheet1': '拠点配分',
@@ -9270,7 +9357,8 @@ function _printAllLabel(item) {
   };
   if (item && item.tab === 'sheet4') {
     const bin = (item.view === 'am') ? '午前便' : (item.view === 'pm') ? '午後便' : '1日分';
-    return '仕込み(' + (item.day || '') + ' ' + bin + ')';
+    const pn = item.pos ? '・' + (item.pos.id === '__un' ? '⚠ 未割り当て' : item.pos.name) : '';   // ★v4.32
+    return '仕込み(' + (item.day || '') + ' ' + bin + pn + ')';
   }
   return labels[item && item.tab] || (item && item.tab) || '';
 }
