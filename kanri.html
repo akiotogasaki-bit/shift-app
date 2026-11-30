@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.35 (2026-12-01) 【エリア配分：車載の並びをエリア列に揃える】社長「エリア別の配分の色並びと車載の色並びが違うの気持ちわるい。どっちかに統一して」→B案（エリアに合わせる）。★エリア配分タブだけ、車載5台を エリア列と同じ順（芝・神谷・お茶・赤坂・銀座）に並べ替える（arToAreaData・BM_VEH_AREA_ で対応）。拠点配分タブ・印刷の拠点配分・GASは変更なし。 -->
 <!-- kanri.html v4.34 (2026-11-30) 【翌日の仕込みでちくわを箱で切り上げ】社長「ちくわは切り上げ」。★一括印刷の「仕込み(翌日)」（金曜の土日月合算も）の食材直接で、ちくわ（ING:9・1箱50本）の箱数を切り上げて出す（例 724本・14.5P→724本・15P）。本数はそのまま。当日の紙・ポジション別の紙・画面表示は変えない。対象は S4_NEXT_PACK_CEIL。GAS変更なし。 -->
 <!-- kanri.html v4.33 (2026-11-29) 【揚げ場の指示書に揚げる順番】社長「揚げ場の指示書だけは必要量だけじゃなくて、順番も指示で入れたい」。★店の設定の order（ポジションごとの順番）で並べ替えて①②…を付ける。順番に無い品は後ろに番号なしで並ぶ。★「午前便の配達にささみかつ（商品名に“ささ”）が入っている日」は別の並び（alt）を使う。判定は一括印刷が取っている午前便盛り出し（getSheet2Data）の配達数。★本店の揚げ場＝アジフライ→ちくわ→とり天→（配達にささみかつ有：ささみかつ→とりかつ→塩山椒→秘伝→エビフライ／無：塩山椒→秘伝→ささみかつ→とりかつ→エビフライ）。全六あり_秘伝は秘伝のすぐ後、全六あり_塩山椒は塩山椒のすぐ後。GAS変更なし。 -->
 <!-- kanri.html v4.32 (2026-11-29) 【仕込みのポジション別指示書】社長「朝の仕込みで、揚げ場・調理場・スチコン前の3つのポジションごとに仕込みの指示書を刷って貼りたい」。★一括印刷の「仕込み(当日 午前便)」の後ろに、ポジションごとに1枚（＋どこにも付いていない品がある日だけ「⚠ 未割り当て」の別紙）。夜23:40の自動印刷にも乗る。★振り分けは「店の設定」（boss/store.html・Firebase t/oedo/stores/honten）が正。ここはログイン無しの GET（store?mode=shikomiPos）で読むだけ。取れない時は3枚だけ飛ばし、ほかの印刷は止めない。★1品を2か所に付けると両方の紙に載る。「出さない」の品（穴子・明太子）はどの紙にも載らない。出し方＝人前だけ（ちくわ）／量を切り上げ（全六なしの枚）。★米の箱は RICE を付けた紙だけ（本店＝揚げ場・調理場）、解凍の箱はポジションの紙には出さない。★玄米の表記を「9kgで1カウント・小数第1位（四捨五入・切り上げない）」に（社長 2026-11-29。仕込み表の米の箱すべて）。★仕込みタブに「🧑‍🍳 ポジション別に印刷」。GAS変更なし。 -->
@@ -5021,7 +5022,8 @@ function arToAreaData(data, colorMap) {
   // ★v4.28 社長「銀座エリアもエリアの合計数を出して欲しい。その上で詳細も」
   //   銀座＝エリア計の列（見せるだけ・合計に入れない＝_noSum）＋拠点ごとの列（詳細）。
   //   並び＝エリア計の列（芝・神谷・お茶・赤坂・銀座計）｜銀座の拠点｜車載｜…
-  const areaCols = [], keepCols = [], veh = [], tail = [], groupOf = {}, members = {}, noSum = {};
+  const areaCols = [], keepCols = [], tail = [], groupOf = {}, members = {}, noSum = {};
+  let veh = [];
   const cm = Object.assign({}, colorMap || {});
   const areaCol = (area, isKeep) => {
     const aid = 'AREA_' + area;
@@ -5063,6 +5065,11 @@ function arToAreaData(data, colorMap) {
     return Object.assign({}, r, { byLocation: bl });
   };
   const head = areaCols.concat(keepCols);
+  // ★v4.35 社長「エリア別の配分の色並びと車載の色並びが違うの気持ちわるい」→B案＝車載をエリア列の順に並べ替える（このタブだけ）。
+  //   エリアは BM_VEH_AREA_ で引く。エリア列に無い車載は元の順のまま後ろへ。
+  const areaRank = {}; areaCols.forEach((h, i) => { areaRank[h.area] = i; });
+  const vRank = l => { const r = areaRank[BM_VEH_AREA_[l.id]]; return r == null ? 99 : r; };
+  veh = veh.map((l, i) => [l, i]).sort((a, b) => (vRank(a[0]) - vRank(b[0])) || (a[1] - b[1])).map(x => x[0]);
   return Object.assign({}, data, {
     locations: head.concat(veh, tail),
     subtotalSplit: head.length,
