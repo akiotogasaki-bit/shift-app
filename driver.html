@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.30 (2026-12-01) 【👥 担当タブ（旧📅 ルート）】社長「芝エリアのドライバーが配達に回って、担当エリアの分を他のドライバーに散らすことがある」。振り分けは大串さん。★日付＝「今日」（21時で翌日へ切替＝今の時刻＋3時間）から8日を並べる＋ほかの日はカレンダー。★🚚 配達＝案件ごとに担当（ドライバー＋社長）を選ぶ（getDeliveryAssign／setDeliveryDrivers・シート「配達担当」・Cockpit「今日の配達」と同じ所に書く・後勝ち・最後に入れた人を表示）。★拠点＝エリアごと（芝が一番上で開いた状態・ほかは畳む）。持つ人を1人選び、主担当と違う人の時だけ「巡回には主担当が戻る」☑（なし＝担当例外「代理」／あり＝「納品」）。主担当が配達に入るとエリア見出しに「◯◯さん配達あり」。★下に「この日の振り分け」。要メインGAS @1025。 -->
 <!-- driver v8.29 (2026-11-28) 【2次は「場所」に置く】社長決定（案A）「二次販売のレジが開く前に回収している場面は全然ある。持ち込み先を決める段階で開いていなかったら」。★「🛒 2次に置く」の置く先を、その日開いたレジ→2次の場所の一覧に（神谷・十番・小石川・芝商店街・銀座のセカンド＋神保町・茶2・森ビル・虎ノ門の2次）。開いているレジがある場所に「営業中」。★レジが開く前に置いた分は、その場所であとから開いたレジ（セカンドでも切り替えた2次でも）が自動で納品に拾う（メインGAS：拠点マスタ「同じ場所の1次」で場所をまとめる）。 -->
 <!-- driver v8.28 (2026-11-28) 【2次販売は車載経由・置いた時に納品】社長決定（2026-11-28・案1）「回収時は車載として持って、おいたときに初めて納品としてカウント。その時点での在庫を全部置くボタンと数を入力もできるようにする」。★回収の「🛒 2次販売」（行き先を選ぶ＝回収した瞬間に行き先の納品）をやめ「🚚 車に積む（2次販売へ）」に＝残りは自分の車載に入る（メインGAS submitCollectionCheck→collectToVehicle）。★移動タブに「🛒 2次に置く」＝その日レジを開いた2次だけを選べる・「車の在庫を全部置く」で車載の数を入れる・数は直せる→placeToSecond（車載が減り、300円/500円に換えて2次の納品へ）。11/27 セカンド神谷で「持ち込み102なのにレジ43・残0」と記録が割れた件と、開いていないセカンド神保町に14個が入った件の直し。要メインGAS 2026-11-28・register v3.45。→ 40_ドキュメント/引き継ぎ_2次販売の一本化と車載経由の持ち込み_2026-11-28.md -->
 <!-- driver v8.27 (2026-11-25) 【💴 立替精算タブ】社長決定「B アプリにタブ」＋締め＝毎週（月〜日）・現金で渡すが店の小口とは分ける・ドライバーだけ・承認は Cockpit・要確認＝カード/PayPay払いと二重送信。★タブ「💴 立替」で自分のお金で立て替えたレシートを撮る→端末で長い辺1600pxに縮めて Firebase の tatekae 関数へ直接（GAS の /exec は通らない）→Claude が読んで「✅ ENEOS 4,200円（旅費交通費）／今週の立替 12,650円」をその場で返す。★週ごとの一覧（承認待ち／承認済（受け取り待ち）／受け取り済）。★タブは tatekae 関数が答えた端末にだけ出す（関数が無い間・ログインできていない端末は出ない）。★店の小口のお金で買った物は今までどおり公式LINEへ（取り違え＝二重払いを防ぐため入口を分けた）。要: Firebase tatekae 2026-11-25。 -->
@@ -527,6 +528,29 @@ body {
   cursor: pointer;
 }
 .save-route-btn:disabled { opacity: .4; cursor: not-allowed; }
+/* ★v8.30 担当タブ（2026-12-01）*/
+.nr-days { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 8px; padding-bottom: 2px; }
+.nr-day { min-width: 46px; text-align: center; padding: 5px 0; border-radius: 8px; background: var(--white); border: 1.5px solid var(--border); font-size: 11px; line-height: 1.3; cursor: pointer; font-family: inherit; color: var(--ink); }
+.nr-day.on { background: var(--blue); color: #fff; border-color: var(--blue); }
+.nr-day.we { opacity: .55; }
+.nr-sec { margin: 8px 12px; border: 1.5px solid var(--border); border-radius: 10px; background: var(--white); overflow: hidden; }
+.nr-sec-h { display: flex; align-items: center; gap: 8px; padding: 9px 12px; font-size: 13px; font-weight: 700; cursor: default; }
+.nr-sec-h.tap { cursor: pointer; }
+.nr-sec-sub { margin-left: auto; font-size: 11px; font-weight: 400; color: var(--ink-mute); }
+.nr-sw { width: 12px; height: 12px; border-radius: 3px; border: 1px solid rgba(0,0,0,.3); flex: none; }
+.nr-warn { font-size: 10px; font-weight: 600; color: #8a4b0b; background: #FDEBD3; border-radius: 4px; padding: 1px 6px; }
+.nr-row { border-top: 1px solid var(--border); padding: 9px 12px; }
+.nr-r1 { display: flex; align-items: center; gap: 8px; }
+.nr-nm { flex: 1; font-size: 13px; font-weight: 700; line-height: 1.35; min-width: 0; }
+.nr-nm small { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 11px; font-weight: 400; color: var(--ink-mute); overflow: hidden; }
+.nextroute-list .nr-sec { margin: 8px 0; }
+.nr-chk { display: flex; align-items: center; gap: 6px; margin-top: 6px; padding: 6px 8px; background: rgba(255,255,255,.9); border-radius: 6px; border: 1px solid #e0c9a6; font-size: 12px; color: #5b3a10; }
+.nr-chk input { width: 18px; height: 18px; margin: 0; }
+.nr-pill2 { background: #8a4b0b; color: #fff; padding: 2px 8px; border-radius: 3px; font-size: 10px; }
+.nr-pill3 { background: #7a6f5c; color: #fff; padding: 2px 8px; border-radius: 3px; font-size: 10px; }
+.nr-by { font-size: 10px; color: var(--ink-mute); margin-top: 3px; }
+.nr-sum { margin: 10px 12px 0; padding: 10px 12px; background: var(--white); border: 1.5px solid var(--border); border-radius: 10px; font-size: 12px; line-height: 1.8; }
+.nr-sum:empty { display: none; }
 
 /* ── 回収タブ：カード全体色対応（v1.0 NEW）── */
 .location-item[style*="--card-bg"] {
@@ -2019,7 +2043,7 @@ body {
       🔄 移動
     </button>
     <button class="tab-btn" id="tab-btn-nextroute" onclick="switchTab('nextroute')">
-      📅 ルート
+      👥 担当
     </button>
     <button class="tab-btn" id="tab-btn-torioki" onclick="switchTab('torioki')">
       🍱 取置
@@ -2140,16 +2164,22 @@ body {
 
   <div id="tab-nextroute" class="tab-panel">
     <div class="nextroute-header">
-      <div class="nextroute-title">ルート設定</div>
+      <div class="nextroute-title">担当の振り分け</div>
+      <div class="nr-days" id="nr-days"></div>
       <div class="nextroute-date-row">
-        <label for="nextroute-date-picker" class="nextroute-date-label">対象日:</label>
+        <label for="nextroute-date-picker" class="nextroute-date-label">ほかの日:</label>
         <input type="date" id="nextroute-date-picker" class="nextroute-date-picker" onchange="onNextRouteDateChange(this.value)">
         <span class="nextroute-date-weekday" id="nextroute-date-weekday">--</span>
       </div>
     </div>
+    <div class="nr-sec" id="nr-dlv-sec">
+      <div class="nr-sec-h">🚚 配達<span class="nr-sec-sub" id="nr-dlv-count"></span></div>
+      <div id="nr-dlv"></div>
+    </div>
     <div class="nextroute-list" id="nextroute-list">
       <p style="text-align:center;color:var(--ink-mute);font-size:13px;padding:30px 16px;">読み込み中…</p>
     </div>
+    <div class="nr-sum" id="nr-sum"></div>
   </div>
 
   <div id="tab-torioki" class="tab-panel">
@@ -2698,11 +2728,14 @@ const state = {
   pendingReminderId: null,
   pendingInactiveId: null,              // ★ NEW（A2）
   lastUserActionAt: 0,                  // ★ NEW（A3）
-  nextRoute: {                          // ★ NEW（v1.0 ルート設定）
+  nextRoute: {                          // ★ NEW（v1.0 ルート設定）→ v8.30 担当タブ
     loaded: false,
     selectedDate: '',                   // ★ v1.1：選択中の日付（YYYY-MM-DD）
     locations: [],
-    modified: {},
+    modified: {},                       // locId → {userId, back}
+    dlv: null,                          // ★v8.30 getDeliveryAssign の結果
+    dlvModified: {},                    // ★v8.30 orderNo → {userId, name}
+    open: {},                           // ★v8.30 開いているエリア
   },
   torioki: {                            // ★ NEW（v1.3 取り置き）
     inited: false,
@@ -6636,59 +6669,106 @@ function getWeekdayJa_(dateStr) {
   return ['日','月','火','水','木','金','土'][dt.getDay()];
 }
 
+/* ★v8.30（2026-12-01）👥 担当タブ（旧「📅 ルート」）。社長決定：
+   ・振り分けをするのは大串さん。ふだんは主担当。変わる日だけ拠点の右の一覧から選ぶ。日付とドライバーが選べる。
+   ・拠点ごとに「持つ人」を1人選ぶ。主担当と違う人を選んだ時だけチェック「巡回には主担当が戻る」が出る。
+       チェックなし＝その人が納品から巡回・締めまで（担当例外「代理」）
+       チェックあり＝その人は朝の納品だけ・巡回と締めは主担当（担当例外「納品」）
+   ・芝エリアが一番上。ほかのエリアは畳む。
+   ・配達の案件ごとに担当（ドライバー＋社長）。保存先は Cockpit「今日の配達」と同じシート「配達担当」（後勝ち）。
+   ・「今日」は21時で翌日に切り替わる（今の時刻＋3時間の日付）。
+   読み込み＝getLocationsWithAssignment（担当）＋getDeliveryAssign（配達）の2本だけ。日付を変えた時と保存の後だけ取る。 */
+const NR_AREA_ORDER_ = ['芝バーク', '神谷', 'お茶の水', '赤坂', '銀座'];
+function nrYmd_(t) {
+  return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
+}
+function nrBaseDate_() {   // 21時で翌日へ
+  return nrYmd_(new Date(Date.now() + 3 * 3600 * 1000));
+}
+function nrAddDays_(ymd, n) {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return nrYmd_(new Date(y, m - 1, d + n));
+}
+function nrAreaLabel_(a) { return String(a || '').replace(/[バパ]ーク$/, ''); }
+
 function initNextRouteDatePicker_() {
   const picker = document.getElementById('nextroute-date-picker');
-  const today = getDateStrOffset_(0);
-  const max   = getDateStrOffset_(7);
-  picker.min = today;
-  picker.max = max;
-  // デフォルト：翌日
-  if (!state.nextRoute.selectedDate) {
-    state.nextRoute.selectedDate = getDateStrOffset_(1);
-  }
+  const base = nrBaseDate_();
+  picker.min = base;
+  picker.max = nrAddDays_(base, 31);
+  if (!state.nextRoute.selectedDate) state.nextRoute.selectedDate = base;
   picker.value = state.nextRoute.selectedDate;
   updateWeekdayDisplay_();
 }
 
 function updateWeekdayDisplay_() {
   const el = document.getElementById('nextroute-date-weekday');
-  if (state.nextRoute.selectedDate) {
-    el.textContent = `(${getWeekdayJa_(state.nextRoute.selectedDate)})`;
-  } else {
-    el.textContent = '--';
+  el.textContent = state.nextRoute.selectedDate ? `(${getWeekdayJa_(state.nextRoute.selectedDate)})` : '--';
+  nrRenderDays_();
+}
+
+function nrRenderDays_() {
+  const box = document.getElementById('nr-days');
+  if (!box) return;
+  const base = nrBaseDate_();
+  const out = [];
+  for (let i = 0; i < 8; i++) {
+    const d = nrAddDays_(base, i);
+    const wd = getWeekdayJa_(d);
+    const [, m, dd] = d.split('-').map(Number);
+    const on = d === state.nextRoute.selectedDate;
+    out.push(`<button class="nr-day${on ? ' on' : ''}${(wd === '土' || wd === '日') ? ' we' : ''}" onclick="onNextRouteDateChange('${d}')">${i === 0 ? '今日' : m + '/' + dd}<br>${wd}</button>`);
   }
+  box.innerHTML = out.join('');
+}
+
+function nrHasUnsaved_() {
+  return Object.keys(state.nextRoute.modified).length + Object.keys(state.nextRoute.dlvModified).length > 0;
 }
 
 async function onNextRouteDateChange(newDate) {
-  // 未保存変更がある場合は確認
-  const hasUnsaved = Object.keys(state.nextRoute.modified).length > 0;
-  if (hasUnsaved) {
-    const ok = confirm('未保存の変更があります。破棄しますか？');
-    if (!ok) {
-      // ピッカーを元の値に戻す
-      document.getElementById('nextroute-date-picker').value = state.nextRoute.selectedDate;
-      return;
-    }
+  if (!newDate || newDate === state.nextRoute.selectedDate) return;
+  if (nrHasUnsaved_() && !confirm('未保存の変更があります。破棄しますか？')) {
+    document.getElementById('nextroute-date-picker').value = state.nextRoute.selectedDate;
+    return;
   }
   state.nextRoute.selectedDate = newDate;
   state.nextRoute.modified = {};
+  state.nextRoute.dlvModified = {};
+  document.getElementById('nextroute-date-picker').value = newDate;
   updateWeekdayDisplay_();
   await loadNextDayRoute();
 }
 
-async function loadNextDayRoute() {
-  // 初回ならピッカー初期化
-  if (!state.nextRoute.selectedDate) {
-    initNextRouteDatePicker_();
+async function nrGetJson_(url) {
+  // /exec が確率的にHTMLを返すので3回まで（混雑時に叩き足しすぎない）
+  let last = null;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const res = await fetch(url + '&_cb=' + Date.now(), { redirect: 'follow' });
+      const txt = await res.text();
+      return JSON.parse(txt);
+    } catch (e) { last = e; await new Promise(r => setTimeout(r, 800)); }
   }
+  throw last || new Error('読み込めませんでした');
+}
+
+async function loadNextDayRoute() {
+  if (!state.nextRoute.selectedDate) initNextRouteDatePicker_();
+  else nrRenderDays_();
   const date = state.nextRoute.selectedDate;
   document.getElementById('nextroute-list').innerHTML =
     `<p style="text-align:center;color:var(--ink-mute);font-size:13px;padding:30px 16px;">読み込み中…</p>`;
-
+  document.getElementById('nr-dlv').innerHTML = '';
+  document.getElementById('nr-sum').innerHTML = '';
   try {
-    const res = await fetch(`${GAS_URL}?action=getLocationsWithAssignment&date=${date}`, { redirect: 'follow' });
-    const data = await res.json();
+    const [data, dlv] = await Promise.all([
+      nrGetJson_(`${GAS_URL}?action=getLocationsWithAssignment&date=${date}`),
+      nrGetJson_(`${GAS_URL}?action=getDeliveryAssign&date=${date}`).catch(() => null),
+    ]);
+    if (date !== state.nextRoute.selectedDate) return;   // 読み込み中に日付を変えた
     state.nextRoute.locations = Array.isArray(data) ? data : [];
+    state.nextRoute.dlv = (dlv && dlv.ok) ? dlv : null;
     state.nextRoute.loaded = true;
     renderNextDayRoute();
   } catch (e) {
@@ -6698,116 +6778,202 @@ async function loadNextDayRoute() {
   }
 }
 
+function nrMain_(loc) { return (loc.allDrivers || []).find(d => d.type === '主担当') || null; }
+function nrCur_(loc) {   // 画面上の今の選択 {userId, back}
+  const mod = state.nextRoute.modified[loc.locationId];
+  if (mod) return mod;
+  const main = nrMain_(loc);
+  return { userId: loc.deliveryUserId || loc.userId || (main ? main.userId : ''), back: !!loc.patrolBack };
+}
+function nrNameOf_(uid) {
+  if (!uid) return '';
+  const s = (state.staffList || []).find(x => x.userId === uid);
+  if (s) return s.name;
+  const o = ((state.nextRoute.dlv || {}).options || []).find(x => x.userId === uid);
+  return o ? o.name : '';
+}
+
 function renderNextDayRoute() {
-  // ドロップダウン候補：ドライバー＋社員
-  const candidates = (state.staffList || []).filter(s =>
-    s.role === 'ドライバー' || s.role === '社員'
-  );
+  const candidates = (state.staffList || []).filter(s => s.role === 'ドライバー' || s.role === '社員');
+  const locs = state.nextRoute.locations || [];
+  const dlv = state.nextRoute.dlv;
 
-  const html = state.nextRoute.locations.map(loc => {
-    const mainDriver = (loc.allDrivers || []).find(d => d.type === '主担当');
-    const mainUserId = mainDriver ? mainDriver.userId : '';
-    const mainName   = mainDriver ? mainDriver.name   : '（未設定）';
-    const mainColor  = mainDriver ? mainDriver.color  : '';
+  // ── 配達 ──
+  const dlvOrders = dlv ? (dlv.orders || []) : [];
+  const dlvOpts = dlv ? (dlv.options || []) : [];
+  const dlvCur = o => {
+    const m = state.nextRoute.dlvModified[o.orderNo];
+    return m ? m.userId : ((o.driver && o.driver.userId) || '');
+  };
+  document.getElementById('nr-dlv-count').textContent = dlvOrders.length ? dlvOrders.length + '件' : '';
+  document.getElementById('nr-dlv').innerHTML = !dlv
+    ? `<div class="nr-row" style="font-size:12px;color:var(--ink-mute);">配達を読み込めませんでした</div>`
+    : (dlvOrders.length ? dlvOrders.map(o => {
+        const cur = dlvCur(o);
+        const opts = ['<option value="">（未定）</option>'].concat(dlvOpts.map(c =>
+          `<option value="${_esc(c.userId)}"${c.userId === cur ? ' selected' : ''}>${_esc(c.name)}${c.isBoss ? '（社長）' : ''}</option>`)).join('');
+        const by = (o.driver && o.driver.by) ? `<div class="nr-by">最後に入れた人：${_esc(o.driver.by)} ${_esc(o.driver.at || '')}</div>` : '';
+        const place = String(o.address || '').split('\n')[0].replace(/^〒?\s*\d{3}-?\d{4}\s*/, '').replace(/^(東京都|神奈川県|千葉県|埼玉県)/, '') + (o.contact ? '（' + o.contact + '）' : '');
+        return `<div class="nr-row"><div class="nr-r1">
+            <div class="nr-nm">${_esc(o.time || '')}<small>${_esc(place)}</small></div>
+            <select class="nextroute-select" onchange="onDlvDriverSelect('${_esc(o.orderNo)}', this.value)">${opts}</select>
+          </div>${by}</div>`;
+      }).join('') : `<div class="nr-row" style="font-size:12px;color:var(--ink-mute);">この日の配達はありません（配達データは前日の取込で入ります）</div>`);
 
-    const mod = state.nextRoute.modified[loc.locationId];
-    const currentUserId = mod ? mod.userId : (loc.userId || mainUserId);
+  // 配達に入っている人（エリア見出しの「配達あり」用）
+  const onDlv = {};
+  dlvOrders.forEach(o => { const u = dlvCur(o); if (u) onDlv[u] = 1; });
 
-    const cardColor = mainColor || '#ADB5BD';
-    const isDark = isDarkColor_(cardColor);
-    const darkAttr = isDark ? ' data-dark="1"' : '';
+  // ── 拠点：エリアごと ──
+  const groups = {};
+  locs.forEach(l => {
+    const a = String(l.area || '').trim();
+    if (!a || a === '二次販売') return;
+    (groups[a] = groups[a] || []).push(l);
+  });
+  const areaKeys = Object.keys(groups).sort((x, y) => {
+    const ix = NR_AREA_ORDER_.indexOf(x), iy = NR_AREA_ORDER_.indexOf(y);
+    return (ix < 0 ? 90 : ix) - (iy < 0 ? 90 : iy) || x.localeCompare(y);
+  });
+  if (!('芝バーク' in state.nextRoute.open)) state.nextRoute.open['芝バーク'] = true;
 
-    const optsHtml = ['<option value="">（未割当）</option>']
-      .concat(candidates.map(c =>
-        `<option value="${_esc(c.userId)}"${c.userId === currentUserId ? ' selected' : ''}>${_esc(c.name)}</option>`
-      ))
-      .join('');
-
-    const isException = currentUserId && currentUserId !== mainUserId;
-    const pillHtml = isException
-      ? `<div style="flex:1;"></div><span class="role-pill">代理</span>`
-      : '';
-
-    return `
-      <div class="nextroute-item" style="--card-bg:${cardColor};background:${cardColor};"${darkAttr}>
-        <div class="nextroute-row1">
-          <div class="nextroute-loc-name">${_esc(loc.locationName)}</div>
-          <select class="nextroute-select" onchange="onDriverSelect('${_esc(loc.locationId)}', this.value)">
-            ${optsHtml}
-          </select>
-        </div>
-        <div class="nextroute-row2">
-          <span class="nextroute-main-label">主担当: ${_esc(mainName)}</span>
-          ${pillHtml}
-        </div>
-      </div>`;
+  const html = areaKeys.map(area => {
+    const list = groups[area];
+    const mainCnt = {};
+    list.forEach(l => { const m = nrMain_(l); if (m) mainCnt[m.userId] = (mainCnt[m.userId] || 0) + 1; });
+    const areaMain = Object.keys(mainCnt).sort((a, b) => mainCnt[b] - mainCnt[a])[0] || '';
+    const changed = list.filter(l => { const m = nrMain_(l); return nrCur_(l).userId !== (m ? m.userId : ''); }).length;
+    const color = (list.find(l => l.areaColor) || {}).areaColor || '#ADB5BD';
+    const open = !!state.nextRoute.open[area];
+    const warn = (areaMain && onDlv[areaMain] && area !== '車載') ? `<span class="nr-warn">${_esc(nrNameOf_(areaMain))}さん配達あり</span>` : '';
+    const sub = `${list.length}拠点・${_esc(nrNameOf_(areaMain) || '')}${changed ? '・変更' + changed : ''}`;
+    const head = `<div class="nr-sec-h tap" onclick="nrToggleArea_('${_esc(area)}')"><span class="nr-sw" style="background:${_esc(color)}"></span>${_esc(nrAreaLabel_(area))}${area === '車載' ? '' : 'エリア'}${warn}<span class="nr-sec-sub">${sub}</span><span style="color:var(--ink-mute)">${open ? '▾' : '›'}</span></div>`;
+    if (!open) return `<div class="nr-sec">${head}</div>`;
+    const rows = list.map(loc => {
+      const main = nrMain_(loc);
+      const mainId = main ? main.userId : '';
+      const cur = nrCur_(loc);
+      const other = cur.userId && cur.userId !== mainId;
+      const bg = loc.areaColor || color;
+      const dark = isDarkColor_(bg);
+      const optsHtml = (mainId ? [] : ['<option value="">（未割当）</option>']).concat(candidates.map(c =>
+        `<option value="${_esc(c.userId)}"${c.userId === cur.userId ? ' selected' : ''}>${_esc(c.name)}</option>`)).join('');
+      let pills = '';
+      if (other && !cur.back) pills = `<span class="role-pill">代理</span>`;
+      if (other && cur.back) pills = `<span class="nr-pill2">納品 ${_esc(nrNameOf_(cur.userId))}</span><span class="nr-pill3">巡回 ${_esc(main ? main.name : '')}</span>`;
+      const chk = other ? `<label class="nr-chk"><input type="checkbox"${cur.back ? ' checked' : ''} onchange="onPatrolBackToggle('${_esc(loc.locationId)}', this.checked)">巡回には主担当が戻る</label>` : '';
+      return `<div class="nextroute-item" style="--card-bg:${_esc(bg)};background:${_esc(bg)};border-radius:0;margin:0;border:none;border-top:1px solid rgba(0,0,0,.08);"${dark ? ' data-dark="1"' : ''}>
+          <div class="nextroute-row1">
+            <div class="nextroute-loc-name">${_esc(loc.locationName)}</div>
+            <select class="nextroute-select" onchange="onDriverSelect('${_esc(loc.locationId)}', this.value)">${optsHtml}</select>
+          </div>
+          <div class="nextroute-row2"><span class="nextroute-main-label">主担当: ${_esc(main ? main.name : '（未設定）')}</span>${pills ? '<div style="flex:1;"></div>' + pills : ''}</div>
+          ${chk}
+        </div>`;
+    }).join('');
+    return `<div class="nr-sec">${head}${rows}</div>`;
   }).join('');
 
   document.getElementById('nextroute-list').innerHTML = html ||
     `<p style="text-align:center;color:var(--ink-mute);font-size:13px;padding:30px 16px;">拠点データがありません</p>`;
 
+  // ── この日のまとめ（予定表に載る中身と同じ考え方）──
+  const load = {}, patrol = {}, dl = {};
+  locs.forEach(loc => {
+    const a = String(loc.area || '').trim();
+    if (!a || a === '二次販売' || a === '車載') return;
+    const main = nrMain_(loc), cur = nrCur_(loc);
+    const changedHere = cur.userId && main && cur.userId !== main.userId;
+    if (!changedHere) return;
+    (load[cur.userId] = load[cur.userId] || []).push(loc.locationName);
+    if (cur.back) (patrol[main.userId] = patrol[main.userId] || []).push(loc.locationName);
+  });
+  dlvOrders.forEach(o => { const u = dlvCur(o); if (u) (dl[u] = dl[u] || []).push(o.time || ''); });
+  const lines = [];
+  Object.keys(dl).forEach(u => lines.push(`配達 ${_esc(nrNameOf_(u))}：${_esc(dl[u].join('・'))}`));
+  Object.keys(load).forEach(u => lines.push(`預かる拠点 ${_esc(nrNameOf_(u))}：${_esc(load[u].join('・'))}`));
+  Object.keys(patrol).forEach(u => lines.push(`巡回だけ ${_esc(nrNameOf_(u))}：${_esc(patrol[u].join('・'))}`));
+  document.getElementById('nr-sum').innerHTML = lines.length
+    ? `<div style="font-weight:700;margin-bottom:2px;">この日の振り分け</div>${lines.join('<br>')}` : '';
+
   updateSaveRouteButton();
+}
+
+function nrToggleArea_(area) {
+  state.nextRoute.open[area] = !state.nextRoute.open[area];
+  renderNextDayRoute();
 }
 
 function onDriverSelect(locId, userId) {
   const loc = state.nextRoute.locations.find(l => l.locationId === locId);
   if (!loc) return;
-  state.nextRoute.modified[locId] = {
-    userId: userId,
-    type: userId ? '代理' : '',
-  };
+  const main = nrMain_(loc);
+  const back = (userId && main && userId !== main.userId) ? !!nrCur_(loc).back : false;
+  state.nextRoute.modified[locId] = { userId: userId, back: back };
+  renderNextDayRoute();
+}
+
+function onPatrolBackToggle(locId, checked) {
+  const loc = state.nextRoute.locations.find(l => l.locationId === locId);
+  if (!loc) return;
+  const cur = nrCur_(loc);
+  state.nextRoute.modified[locId] = { userId: cur.userId, back: !!checked };
+  renderNextDayRoute();
+}
+
+function onDlvDriverSelect(orderNo, userId) {
+  const o = (((state.nextRoute.dlv || {}).options) || []).find(x => x.userId === userId);
+  state.nextRoute.dlvModified[orderNo] = { userId: userId, name: userId ? (o ? o.name : nrNameOf_(userId)) : '' };
   renderNextDayRoute();
 }
 
 function updateSaveRouteButton() {
   const btn = document.getElementById('save-nextroute-btn');
-  const count = Object.keys(state.nextRoute.modified).length;
-  if (count > 0) {
-    btn.textContent = `変更を保存（${count}件）`;
-    btn.disabled = false;
-  } else {
-    btn.textContent = '変更を保存';
-    btn.disabled = true;
-  }
+  const count = Object.keys(state.nextRoute.modified).length + Object.keys(state.nextRoute.dlvModified).length;
+  btn.textContent = count > 0 ? `変更を保存（${count}件）` : '変更を保存';
+  btn.disabled = count === 0;
 }
 
 async function saveNextDayRoute() {
-  const entries = Object.entries(state.nextRoute.modified);
-  if (entries.length === 0) return;
-
+  const locEntries = Object.entries(state.nextRoute.modified);
+  const dlvEntries = Object.entries(state.nextRoute.dlvModified);
+  if (!locEntries.length && !dlvEntries.length) return;
   const btn = document.getElementById('save-nextroute-btn');
   btn.disabled = true;
   btn.textContent = '保存中…';
-
-  const items = entries.map(([locId, m]) => ({
-    locationId: locId,
-    userId: m.userId,
-    type: m.type,
-  }));
-
-  const payload = {
-    action: 'setDriverExceptionBatch',
-    date: state.nextRoute.selectedDate,
-    items: items,
-  };
-
+  const date = state.nextRoute.selectedDate;
+  const errs = [];
   try {
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(payload) });
-    const json = await res.json();
-    if (json.success) {
-      alert(`保存しました（${items.length}件）`);
-      state.nextRoute.modified = {};
-      await loadNextDayRoute();
-    } else {
-      alert('保存エラー：' + (json.error || 'unknown'));
-      btn.disabled = false;
-      updateSaveRouteButton();
+    if (locEntries.length) {
+      const items = locEntries.map(([locId, m]) => {
+        const loc = state.nextRoute.locations.find(l => l.locationId === locId) || {};
+        const main = nrMain_(loc);
+        const isMain = !m.userId || (main && m.userId === main.userId);
+        return { locationId: locId, userId: isMain ? '' : m.userId, type: isMain ? '' : (m.back ? '納品' : '代理') };
+      });
+      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'setDriverExceptionBatch', date: date, items: items }) });
+      const json = await res.json();
+      if (!json.success) errs.push('拠点：' + (json.error || 'unknown'));
+    }
+    if (dlvEntries.length) {
+      const items = dlvEntries.map(([no, m]) => ({ orderNo: no, userId: m.userId, name: m.name }));
+      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'setDeliveryDrivers', date: date, by: state.userName || '', items: items }) });
+      const json = await res.json();
+      if (!json.ok) errs.push('配達：' + (json.error || 'unknown'));
     }
   } catch (e) {
-    alert('通信エラー：' + e.message);
+    errs.push('通信エラー：' + e.message);
+  }
+  if (errs.length) {
+    alert('保存できなかったものがあります\n' + errs.join('\n'));
     btn.disabled = false;
     updateSaveRouteButton();
+    return;
   }
+  alert(`保存しました（${locEntries.length + dlvEntries.length}件）`);
+  state.nextRoute.modified = {};
+  state.nextRoute.dlvModified = {};
+  await loadNextDayRoute();
 }
 
 // ★2026-08-14 v3.6 入口パスワードのボタン／Enterキー／名前タップで切替

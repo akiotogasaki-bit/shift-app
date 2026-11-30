@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.36 (2026-12-01) 【エリア配分：朝の納品の人のエリアへ拠点を移す】社長「持っていく人（朝納品する人）の担当になっている拠点が、そのエリアにプラスで入るように」「各担当ドライバーが自分の持っていくエリアに何個積めばいいのか、今日の担当個数が分かるように」→A案＝移す・注記なし。★拠点は getLocationsWithAssignment の deliveryArea（担当例外の「納品」＞代理＞応援＞主担当の人が主担当で持つエリア）の列に入る＝朝の予定表と同じ答え。エリア列の並びと色は拠点マスタのエリアで先に決める（移しても並び・色は変わらない）。拠点配分タブ・車載・合計は変更なし。要メインGAS @1025。 -->
 <!-- kanri.html v4.35 (2026-12-01) 【エリア配分：車載の並びをエリア列に揃える】社長「エリア別の配分の色並びと車載の色並びが違うの気持ちわるい。どっちかに統一して」→B案（エリアに合わせる）。★エリア配分タブだけ、車載5台を エリア列と同じ順（芝・神谷・お茶・赤坂・銀座）に並べ替える（arToAreaData・BM_VEH_AREA_ で対応）。拠点配分タブ・印刷の拠点配分・GASは変更なし。 -->
 <!-- kanri.html v4.34 (2026-11-30) 【翌日の仕込みでちくわを箱で切り上げ】社長「ちくわは切り上げ」。★一括印刷の「仕込み(翌日)」（金曜の土日月合算も）の食材直接で、ちくわ（ING:9・1箱50本）の箱数を切り上げて出す（例 724本・14.5P→724本・15P）。本数はそのまま。当日の紙・ポジション別の紙・画面表示は変えない。対象は S4_NEXT_PACK_CEIL。GAS変更なし。 -->
 <!-- kanri.html v4.33 (2026-11-29) 【揚げ場の指示書に揚げる順番】社長「揚げ場の指示書だけは必要量だけじゃなくて、順番も指示で入れたい」。★店の設定の order（ポジションごとの順番）で並べ替えて①②…を付ける。順番に無い品は後ろに番号なしで並ぶ。★「午前便の配達にささみかつ（商品名に“ささ”）が入っている日」は別の並び（alt）を使う。判定は一括印刷が取っている午前便盛り出し（getSheet2Data）の配達数。★本店の揚げ場＝アジフライ→ちくわ→とり天→（配達にささみかつ有：ささみかつ→とりかつ→塩山椒→秘伝→エビフライ／無：塩山椒→秘伝→ささみかつ→とりかつ→エビフライ）。全六あり_秘伝は秘伝のすぐ後、全六あり_塩山椒は塩山椒のすぐ後。GAS変更なし。 -->
@@ -2970,6 +2971,7 @@ async function loadDriverColorMap(dateStr) {
               areaColor: item.areaColor || '',   // ★2026-09-07 拠点マスタ エリア列の塗り
               name:  item.name  || '',
               type:  item.type  || '',
+              deliveryArea: item.deliveryArea || '',   // ★v4.36 朝の納品の人のエリア（エリア配分で拠点を移す先）
             };
           }
         });
@@ -5037,15 +5039,28 @@ function arToAreaData(data, colorMap) {
     }
     return aid;
   };
+  // ★v4.36（2026-12-01）社長「持っていく人（朝納品する人）の担当になっている拠点が、そのエリアにプラスで入るように」
+  //   「各担当ドライバーが自分の持っていくエリアに何個積めばいいのか、今日の担当個数が分かるように」→ A案＝移す・注記なし。
+  //   拠点は「朝の納品の人のエリア」（getLocationsWithAssignment の deliveryArea＝予定表と同じ答え）の列に入る。
+  //   エリアの列の並びと色は拠点マスタのエリアで先に決める（移した拠点で並びや色が変わらないように）。
+  const ownAreaOf = l => String(l.area || '').trim();
+  const usableArea = a => a && AR_NOMERGE_AREAS_.indexOf(a) < 0;
   locs.forEach(l => {
-    const area = String(l.area || '').trim();
+    const a = ownAreaOf(l);
+    if (AR_VEH_RE_.test(l.id) || l.isOkiben || !usableArea(a)) return;
+    const aid = areaCol(a, AR_KEEP_AREAS_.indexOf(a) >= 0);
+    if (l.isMain || !cm[aid]) cm[aid] = (colorMap || {})[l.id] || cm[aid];   // 色はメイン拠点の色（拠点マスタのエリアで）
+  });
+  locs.forEach(l => {
+    const own = ownAreaOf(l);
     if (AR_VEH_RE_.test(l.id)) { veh.push(l); groupOf[l.id] = 'veh'; return; }
-    const usable = area && !l.isOkiben && AR_NOMERGE_AREAS_.indexOf(area) < 0;
+    const usable = usableArea(own) && !l.isOkiben;
     if (!usable) { tail.push(l); groupOf[l.id] = 'tail'; return; }
+    const dA = String(((colorMap || {})[l.id] || {}).deliveryArea || '').trim();
+    const area = usableArea(dA) ? dA : own;
     const isKeep = AR_KEEP_AREAS_.indexOf(area) >= 0;
     const aid = areaCol(area, isKeep);
     members[aid].push(l);
-    if (l.isMain || !cm[aid]) cm[aid] = (colorMap || {})[l.id] || cm[aid];   // 色はメイン拠点の色
     if (isKeep) { keepCols.push(l); groupOf[l.id] = 'keep_' + area; }
   });
   // 右の拠点名パネル：エリア列は「何拠点ぶんか」を販売員欄に出す（その日に数がある拠点だけ数える）
