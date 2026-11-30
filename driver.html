@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.31 (2026-12-01) 【👥 担当：だれが変えたかを残す】社長決定C「全員で（変えられる）、記録を残す」。★拠点の振り分けを保存すると入力者（ログイン名）をメインGAS「担当例外ログ」に残し、各拠点の下に「最後に変えた人：◯◯ 12/1 21:40」（主担当に戻した時も出る）。配達はもともと「最後に入れた人」を表示。変えられる人は絞らない（今アプリに入る7人は全員が社員属性のため、社員で絞っても変わらないと確認済み）。要メインGAS 2026-12-01 以降。 -->
 <!-- driver v8.30 (2026-12-01) 【👥 担当タブ（旧📅 ルート）】社長「芝エリアのドライバーが配達に回って、担当エリアの分を他のドライバーに散らすことがある」。振り分けは大串さん。★日付＝「今日」（21時で翌日へ切替＝今の時刻＋3時間）から8日を並べる＋ほかの日はカレンダー。★🚚 配達＝案件ごとに担当（ドライバー＋社長）を選ぶ（getDeliveryAssign／setDeliveryDrivers・シート「配達担当」・Cockpit「今日の配達」と同じ所に書く・後勝ち・最後に入れた人を表示）。★拠点＝エリアごと（芝が一番上で開いた状態・ほかは畳む）。持つ人を1人選び、主担当と違う人の時だけ「巡回には主担当が戻る」☑（なし＝担当例外「代理」／あり＝「納品」）。主担当が配達に入るとエリア見出しに「◯◯さん配達あり」。★下に「この日の振り分け」。要メインGAS @1025。 -->
 <!-- driver v8.29 (2026-11-28) 【2次は「場所」に置く】社長決定（案A）「二次販売のレジが開く前に回収している場面は全然ある。持ち込み先を決める段階で開いていなかったら」。★「🛒 2次に置く」の置く先を、その日開いたレジ→2次の場所の一覧に（神谷・十番・小石川・芝商店街・銀座のセカンド＋神保町・茶2・森ビル・虎ノ門の2次）。開いているレジがある場所に「営業中」。★レジが開く前に置いた分は、その場所であとから開いたレジ（セカンドでも切り替えた2次でも）が自動で納品に拾う（メインGAS：拠点マスタ「同じ場所の1次」で場所をまとめる）。 -->
 <!-- driver v8.28 (2026-11-28) 【2次販売は車載経由・置いた時に納品】社長決定（2026-11-28・案1）「回収時は車載として持って、おいたときに初めて納品としてカウント。その時点での在庫を全部置くボタンと数を入力もできるようにする」。★回収の「🛒 2次販売」（行き先を選ぶ＝回収した瞬間に行き先の納品）をやめ「🚚 車に積む（2次販売へ）」に＝残りは自分の車載に入る（メインGAS submitCollectionCheck→collectToVehicle）。★移動タブに「🛒 2次に置く」＝その日レジを開いた2次だけを選べる・「車の在庫を全部置く」で車載の数を入れる・数は直せる→placeToSecond（車載が減り、300円/500円に換えて2次の納品へ）。11/27 セカンド神谷で「持ち込み102なのにレジ43・残0」と記録が割れた件と、開いていないセカンド神保町に14個が入った件の直し。要メインGAS 2026-11-28・register v3.45。→ 40_ドキュメント/引き継ぎ_2次販売の一本化と車載経由の持ち込み_2026-11-28.md -->
@@ -6869,6 +6870,7 @@ function renderNextDayRoute() {
           </div>
           <div class="nextroute-row2"><span class="nextroute-main-label">主担当: ${_esc(main ? main.name : '（未設定）')}</span>${pills ? '<div style="flex:1;"></div>' + pills : ''}</div>
           ${chk}
+          ${loc.changedBy ? `<div class="nr-by" style="color:inherit;opacity:.7;">最後に変えた人：${_esc(loc.changedBy)} ${_esc(loc.changedAt || '')}${loc.changedType === '主担当に戻す' ? '（主担当に戻す）' : ''}</div>` : ''}
         </div>`;
     }).join('');
     return `<div class="nr-sec">${head}${rows}</div>`;
@@ -6951,7 +6953,7 @@ async function saveNextDayRoute() {
         const isMain = !m.userId || (main && m.userId === main.userId);
         return { locationId: locId, userId: isMain ? '' : m.userId, type: isMain ? '' : (m.back ? '納品' : '代理') };
       });
-      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'setDriverExceptionBatch', date: date, items: items }) });
+      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'setDriverExceptionBatch', date: date, by: state.userName || '', items: items }) });
       const json = await res.json();
       if (!json.success) errs.push('拠点：' + (json.error || 'unknown'));
     }
