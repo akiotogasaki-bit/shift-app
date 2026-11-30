@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.49 (2026-11-30) 【残数の空欄を見分けやすく】銀座が v3.48 でも締められなかった。売り切れた商品の残数欄が空欄なのに薄い「0」（placeholder）が見えて、入れたつもりになっていた。★placeholder を「未入力」にし、空欄の間は赤枠・薄赤（.rc-res:placeholder-shown）。残数を空欄から数える決まりは変えない。GAS変更なし。 -->
 <!-- register v3.48 (2026-11-30) 【来ていない商品の残数は0を入れておく】販売員から「レジが閉められない」多数。★v3.46 で残数を全部空欄から入れる形にしたため、この拠点に1個も来ていない商品（納品0・移動＋なし・売れた0・車から下ろし中なし）にも0を打たないと「残りが空欄です」で締められなかった。来ていない商品だけ既定値0（rcDefaultResidualValue_）。来た商品は今までどおり空欄から数える。GAS変更なし。 -->
 <!-- register v3.47 (2026-11-28) 【有高を入れた時に「ギャラを抜きましたか」を1回聞く】社長指示「レジで有高を入力する時にギャラを抜いていますかと一度注意を入れてほしい」。★「集計する」を押した時に、ギャラの額と入れた有高を見せて確認（OK＝抜いた後の金額／キャンセル＝入れ直し）。同じ有高・同じギャラなら再集計では聞かない。ギャラ0円の人には出さない。 -->
 <!-- register v3.46 (2026-11-28) 【締めは「あるはずのお金」を先に出してからレジ有高】社長決定の順番＝締めるでPayPayデータを取得→販売員は残数を入力→納品数−残数で売上→ギャラを表示→PayPay・ギャラを引いてあるべき現金→販売員がレジ有高を入力。目的は「抜けない仕組み」を伝えること。★残数は空欄から数えて入れる（全レジ・空欄では締めない）。★「レジにあるはずのお金」＝（納品＋移動−賄い−残り）×値段＋お茶−クーポン−PayPayの実際の入金（メインGAS ppClient&mode=actual・取れなければアプリの額）−ギャラ＋開始金。★レジ有高はギャラを抜いた後で入れる（サーバーへは今までどおり抜く前＝入れた額＋ギャラ）。★合計が合っていてPayPayのアプリ入力だけ違う＝「PayPayと現金の入力ミスがあったようです（お金は合っています）」と柔らかく（理由は不要）。差がある時は理由を書いて提出。二次販売はPayPayをアプリの額で。 -->
@@ -1015,6 +1016,9 @@ html, body { overscroll-behavior-y: contain; }
 }
 .cash-clear-btn:active { background: rgba(255,255,255,0.3); }
 
+/* ★v3.49 残数の空欄を赤枠で（薄い0が入力済みに見えて締められなかった） */
+.rc-res:placeholder-shown { border:2px solid #d32f2f !important; background:#fff3f3 !important; }
+.rc-res::placeholder { color:#d32f2f; font-size:12px; font-weight:700; }
 </style>
 </head>
 <body>
@@ -5363,7 +5367,7 @@ function renderResidualInputs() {
     return `
     <div class="form-row">
       <span class="form-label">${p.name}</span>
-      <input type="number" class="form-input" id="residual-${p.id}" placeholder="0" inputmode="numeric" min="0"
+      <input type="number" class="form-input rc-res" id="residual-${p.id}" placeholder="未入力" inputmode="numeric" min="0"
              style="width:80px;text-align:right;" value="${val}"
              oninput="onResidualInput('${p.id}')">
       <span class="form-unit">個</span>
