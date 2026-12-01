@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.51 (2026-12-02) 【締めの「あるはずのお金」：移動を計算のたびに取り直す・数が合わない弁当を出す・サーバーに残す】12/1 赤坂4拠点のプラス差異の調査結果（引き継ぎ_赤坂の締めプラス差異_2026-12-01）。原因はPayPayではなく、在庫から出した売上がレジで打った売上より少なかったこと。★①「計算する」（と締めの送信前の再計算）のたびに移動±を取り直す（10秒で諦めて手持ち・残数の欄は書き換えない）。パソナは締め画面を開いた後に着いた車載補充7個が売上に入らず +4,900 になっていた。★②レジで打った数と在庫から出した数（納品＋移動−賄い−残り）が違う弁当を商品ごとに赤枠で出す（2次レジ・切替後は出さない）。青山は海苔弁2個＋賄いを残りにも数えた1個で +2,700（ギャラと同額は偶然）。★③あるはずのお金・使ったPayPayとその出どころ・ギャラ・差・合わない弁当・移動±を submitReport の expect で送り、メインGASが『締め検算ログ』に1行書く。古いGASは無視するだけ。要: メインGAS @2026-12-02。 -->
 <!-- register v3.50 (2026-12-01) 【締めを Firebase にも置く（M1 並走）】計画_Firebase移行の段取り_2026-12-01 の M1。★締め（submitReport）・2次切替の1次の締め・報告の修正を、GAS に送る前に同じ中身で Firebase の受け口 shadow にも送る（closingId 付き）。GAS の返事（届いたか・状態コード）と残数の2本目の結果も closingAck で送る。★画面の見た目・GAS への送り方は一切変えない。Firebase 側は毎日 17:40／23:40 に報告ログ・残数照合ログと突き合わせる（closingCompare）。 -->
 <!-- register v3.49 (2026-11-30) 【残数の空欄を見分けやすく】銀座が v3.48 でも締められなかった。売り切れた商品の残数欄が空欄なのに薄い「0」（placeholder）が見えて、入れたつもりになっていた。★placeholder を「未入力」にし、空欄の間は赤枠・薄赤（.rc-res:placeholder-shown）。残数を空欄から数える決まりは変えない。GAS変更なし。 -->
 <!-- register v3.48 (2026-11-30) 【来ていない商品の残数は0を入れておく】販売員から「レジが閉められない」多数。★v3.46 で残数を全部空欄から入れる形にしたため、この拠点に1個も来ていない商品（納品0・移動＋なし・売れた0・車から下ろし中なし）にも0を打たないと「残りが空欄です」で締められなかった。来ていない商品だけ既定値0（rcDefaultResidualValue_）。来た商品は今までどおり空欄から数える。GAS変更なし。 -->
@@ -4553,7 +4554,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.50';
+var REG_VER_ = 'v3.51';
 function closingIdOf_(locId) {
   return (String(locId || 'L') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).replace(/[^A-Za-z0-9_-]/g, '');
 }
@@ -4931,11 +4932,11 @@ function ppActualStart_() {
       if (j && j.ok && j.ready) {
         clearInterval(ppActualTimer);
         state.ppActual = { status: 'ok', found: !!j.found, sum: Number(j.sum) || 0, count: Number(j.count) || 0 };
-        if (state.expect) calcExpected_();
+        if (state.expect) calcExpected_({ refresh: false });
         return;
       }
     } catch (e) { /* 次の周回で聞き直す */ }
-    if (tries >= 20) { clearInterval(ppActualTimer); state.ppActual = { status: 'failed' }; if (state.expect) calcExpected_(); }
+    if (tries >= 20) { clearInterval(ppActualTimer); state.ppActual = { status: 'failed' }; if (state.expect) calcExpected_({ refresh: false }); }
   };
   ppActualTimer = setInterval(ask, 4000);   // 4秒 × 20 ＝ 約80秒で諦める
   setTimeout(ask, 1500);
@@ -4963,7 +4964,14 @@ function gigCalc_() {
   }
   return totalSalary + ((state.okibenGig && state.okibenGig.amount) || 0);
 }
-async function calcExpected_() {
+/* ★v3.51 (2026-12-02)【移動を計算のたびに取り直す・数が合わない商品を出す】
+   12/1 赤坂4拠点で「プラスの差異」。原因は PayPay ではなく、在庫から出した売上がレジで打った売上より少なかったこと。
+   ①パソナ：締め画面を開いた後に車載補充7個が着いた。移動±は締め画面を開いた時に1回取るだけだったので売上に入らず、
+     残りには数えられて +4,900。→ 「計算する」のたびに取り直す（opts.refresh=false の時だけ取らない）。
+   ②青山・元赤坂：海苔弁がレジで打った数より在庫の数が1個ずつ少ない（補充・回収の記録と実物のずれ）／賄いを残りにも数えた。
+     差の額だけ見ても理由が分からない → 商品ごとに「レジで打った数」と「在庫から」を並べて、合わない商品を出す。 */
+function withTimeout_(p, ms) { return Promise.race([p, new Promise(r => setTimeout(r, ms))]); }
+async function calcExpected_(opts) {
   const blank = rcBentoProducts().filter(p => { const el = document.getElementById(`residual-${p.id}`); return el && el.value === ''; });
   if (blank.length) {
     showToast('「' + blank.map(p => p.name).join('・') + '」の残りが空欄です。実物を数えて入れてください（0個は0）', 6000);
@@ -4972,14 +4980,24 @@ async function calcExpected_() {
   }
   recalcResidualState();
   if (!state.okibenGig) { try { await fetchOkibenGig_(); } catch (e) {} }
+  if (!(opts && opts.refresh === false)) {   // ★v3.51 移動±を取り直す（残数の欄は書き換えない）。10秒で諦めて手持ちで計算
+    const btn0 = document.getElementById('btn-expect');
+    if (btn0) btn0.textContent = '計算中…';
+    try { await withTimeout_(refreshMoveAdj_().then(() => { state._moveAdjAt = new Date().toISOString(); }), 10000); } catch (e) {}
+  }
   const yen = n => '¥' + (Number(n) || 0).toLocaleString();
   let sales = 0;
+  const mismatch = [];   // ★v3.51 レジで打った数と在庫から出した数が違う商品
+  const checkQty = !(IS_2ND || isSwitched_());   // 2次はレジが値段で打つので商品ごとには比べられない
   rcBentoProducts().forEach(p => {
     const delivery = Number((state.deliveryCount || {})[p.id]) || 0;
     const mv       = Number((state.moveAdj || {})[p.id]) || 0;
     const mk       = state['makanaiあり'] ? (Number((state.makanaiDetail || {})[p.id]) || 0) : 0;
     const res      = Number((state.residualDetail || {})[p.id]) || 0;
     sales += (delivery + mv - mk - res) * (Number(p.price) || 0);
+    const inv = delivery + mv - mk - res;
+    const reg = Number((state.productSales || {})[p.id]) || 0;
+    if (checkQty && inv !== reg) mismatch.push({ id: p.id, name: p.name, reg, inv, delivery, mv, mk, res, price: Number(p.price) || 0 });
   });
   (state.products || []).filter(p => String(p.name || '').indexOf('お茶') >= 0).forEach(p => {
     sales += (Number((state.productSales || {})[p.id]) || 0) * (Number(p.price) || 0);
@@ -4992,7 +5010,18 @@ async function calcExpected_() {
   const gig = gigCalc_();
   const start = Number(state.registerStart) || 0;
   const expectCash = start + sales - paypayUsed - gig;
-  state.expect = { sales, coupon, paypayUsed, paypaySrc: useActual ? 'actual' : 'app', gig, start, expectCash };
+  state.expect = { sales, coupon, paypayUsed, paypaySrc: useActual ? 'actual' : 'app', gig, start, expectCash,
+                   mismatch, moveAdj: Object.assign({}, state.moveAdj || {}), moveAdjAt: state._moveAdjAt || '',
+                   movePending: Object.assign({}, state.movePending || {}), ppStatus: pa.status || '' };
+  const pendN = Object.values(state.movePending || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+  const mmHtml = mismatch.length
+    ? `<div style="margin-top:8px;padding:8px;border:1px solid var(--red, #c0392b);border-radius:8px;font-size:12px;line-height:1.6;">`
+      + `<b>⚠ レジで打った数と在庫の数が合わない弁当</b>`
+      + mismatch.map(m => `<div>・${m.name}：レジ ${m.reg}個／在庫から ${m.inv}個`
+          + `（納品${m.delivery}・移動${m.mv >= 0 ? '+' : ''}${m.mv}${m.mk ? '・賄い' + m.mk : ''}・残り${m.res}）</div>`).join('')
+      + `<div style="opacity:.8;margin-top:4px;">残りの数え直し・賄いを残りに入れていないか・車の補充や回収の入れ忘れを確かめてください。合っていれば、そのまま進んでかまいません。</div></div>`
+    : '';
+  const pendHtml = pendN > 0 ? `<div style="margin-top:6px;font-size:12px;">🚚 車から下ろした ${pendN}個がまだ到着になっていません（到着を押すと売上に入ります）</div>` : '';
   const ppNote = useActual ? '（PayPayの記録）'
     : (pa.status === 'waiting' ? '（PayPayの記録を取得中のため、いまはアプリの入力。取れたら自動で直ります）'
        : (IS_2ND || isSwitched_()) ? '（アプリの入力）' : '（PayPayの記録が取れなかったので、アプリの入力）');
@@ -5004,6 +5033,7 @@ async function calcExpected_() {
     + `<div style="display:flex;justify-content:space-between;"><span>ギャラ</span><span>− ${yen(gig)}</span></div>`
     + `<div style="display:flex;justify-content:space-between;"><span>開始金</span><span>＋ ${yen(start)}</span></div>`
     + `<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:6px;padding-top:6px;font-size:16px;font-weight:800;color:var(--ink);"><span>レジに残っているはずの現金</span><span>${yen(expectCash)}</span></div>`
+    + mmHtml + pendHtml
     + `<div style="font-size:12px;margin-top:6px;">ギャラを受け取ってから、金庫の現金を数えて下の「レジ有高」に入れてください。<br>このあとドライバーも現金を数えて照合します。</div>`;
   const btn = document.getElementById('btn-expect');
   if (btn) btn.textContent = '計算し直す';
@@ -5128,6 +5158,7 @@ async function calcFinal() {
   const exp = state.expect;
   const expectCash = exp.start + exp.sales - exp.paypayUsed - totalSalary;   // ギャラはこの集計の値で（表示と同じ式）
   const xd  = regAfterGig - expectCash;
+  exp.regAfterGig = regAfterGig; exp.expectCashFinal = expectCash; exp.xd = xd;   // ★v3.51 サーバーへ残す（後から検算できるように）
   const missplit = (xd === 0 && exp.paypaySrc === 'actual' && exp.paypayUsed !== state.paypayAmount);
   const alertP = document.querySelector('#diff-alert p');
   if (xd === 0 && !missplit) {
@@ -5738,6 +5769,16 @@ async function submitFinal() {
          GAS の submitReport が報告ログを書いた直後に submitClosingResidual を呼ぶので、
          報告が通れば残数も必ず立つ。下の sendClosingResidual は判定表示と
          **古いGAS（residual を見ない版）への保険**として残す＝同じ日×拠点は作り直しなので二重にならない。 */
+    /* ★v3.51 (2026-12-02)「レジにあるはずのお金」とその材料を残す。12/1 赤坂のプラス差異は、この値がどこにも無く
+       移動の時刻から組み直すしかなかった。GAS は「締め検算ログ」へ1行書く（古いGASは無視するだけ＝壊れない）。 */
+    expect: state.expect ? {
+      sales: state.expect.sales, coupon: state.expect.coupon, paypayUsed: state.expect.paypayUsed, paypaySrc: state.expect.paypaySrc,
+      ppStatus: state.expect.ppStatus, gig: state.expect.gig, start: state.expect.start,
+      expectCash: state.expect.expectCashFinal != null ? state.expect.expectCashFinal : state.expect.expectCash,
+      regAfterGig: state.expect.regAfterGig, xd: state.expect.xd,
+      mismatch: state.expect.mismatch || [], moveAdj: state.expect.moveAdj || {}, moveAdjAt: state.expect.moveAdjAt || '',
+      movePending: state.expect.movePending || {}, regVer: REG_VER_,
+    } : null,
     residual: {
       residualCount:  Number(state.residualCount) || 0,
       residualDetail: state.residualDetail || {},
