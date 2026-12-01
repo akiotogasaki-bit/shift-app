@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.37 (2026-12-01) 【エリア配分：まとめるのは赤坂・銀座だけ／計は11/30の紙の形】社長「エリア別の配分について、昨日と先週の金曜の改良版。赤坂エリア・銀座エリアだけエリアの配分を出して、その他のエリアは今まで通り拠点別で」「計に関しては昨日の感じで」→A案（エリア配分タブを作り替え）。★並び＝車載前の拠点 → 前半計（緑）→ 車載（芝・神谷・お茶）→ 車載計 → 赤坂計・銀座計（オレンジ・そのエリアの拠点＋そのエリアの車載）→ 中計 → 残りの拠点 → 合計。中計＝前半計＋車載計＋赤坂計＋銀座計、中計＋残り＝合計。お茶計（v4.31）は廃止。まとめる拠点は v4.36 と同じ朝の納品の人のエリア。renderSheet1 に _headSum（前半計）・_afterVeh（車載の後ろ・中計に入る列）・_colCls を足した（渡さない拠点配分タブは今までどおり）。GAS変更なし。 -->
 <!-- kanri.html v4.36 (2026-12-01) 【エリア配分：朝の納品の人のエリアへ拠点を移す】社長「持っていく人（朝納品する人）の担当になっている拠点が、そのエリアにプラスで入るように」「各担当ドライバーが自分の持っていくエリアに何個積めばいいのか、今日の担当個数が分かるように」→A案＝移す・注記なし。★拠点は getLocationsWithAssignment の deliveryArea（担当例外の「納品」＞代理＞応援＞主担当の人が主担当で持つエリア）の列に入る＝朝の予定表と同じ答え。エリア列の並びと色は拠点マスタのエリアで先に決める（移しても並び・色は変わらない）。拠点配分タブ・車載・合計は変更なし。要メインGAS @1025。 -->
 <!-- kanri.html v4.35 (2026-12-01) 【エリア配分：車載の並びをエリア列に揃える】社長「エリア別の配分の色並びと車載の色並びが違うの気持ちわるい。どっちかに統一して」→B案（エリアに合わせる）。★エリア配分タブだけ、車載5台を エリア列と同じ順（芝・神谷・お茶・赤坂・銀座）に並べ替える（arToAreaData・BM_VEH_AREA_ で対応）。拠点配分タブ・印刷の拠点配分・GASは変更なし。 -->
 <!-- kanri.html v4.34 (2026-11-30) 【翌日の仕込みでちくわを箱で切り上げ】社長「ちくわは切り上げ」。★一括印刷の「仕込み(翌日)」（金曜の土日月合算も）の食材直接で、ちくわ（ING:9・1箱50本）の箱数を切り上げて出す（例 724本・14.5P→724本・15P）。本数はそのまま。当日の紙・ポジション別の紙・画面表示は変えない。対象は S4_NEXT_PACK_CEIL。GAS変更なし。 -->
@@ -309,6 +310,11 @@ body {
 /* ★2026-09-10 車載だけの合計（中計の1つ左）。中計と区別できるよう少し違う色にする */
 .matrix-table td.cell-veh  { background: #e0f2f1; font-weight: bold; }
 .matrix-table th.cell-veh  { background: #b2dfdb; }
+/* ★v4.37 エリア配分の「前半計」（車載前の拠点だけの合計）と「赤坂計・銀座計」 */
+.matrix-table td.cell-headsum { background: #e8f5e9; font-weight: bold; }
+.matrix-table th.cell-headsum { background: #a5d6a7; }
+.matrix-table td.cell-areasum { background: #fff3e0; font-weight: bold; }
+.matrix-table th.cell-areasum { background: #ffcc80; }
 .matrix-table td.cell-tot  { background: #c5cae9; font-weight: bold; }
 .matrix-table th.cell-sub  { background: #c5cae9; }
 .matrix-table th.cell-tot  { background: #9fa8da; color: #fff; }
@@ -1300,6 +1306,10 @@ body {
     padding: 0;
   }
   /* 中計・合計は3桁〜4桁が入る（中計600台／総合計1000台）ので下限を広めに取る */
+  #tab-area .matrix-table th.cell-headsum,
+  #tab-area .matrix-table td.cell-headsum,
+  #tab-area .matrix-table th.cell-areasum,
+  #tab-area .matrix-table td.cell-areasum,
   #tab-sheet1 .matrix-table th.cell-veh,
   #tab-area .matrix-table th.cell-veh,
   #tab-sheet1 .matrix-table td.cell-veh,
@@ -4458,11 +4468,15 @@ function renderSheet1(data) {
   const srcLocs  = data.locations || [];
   const srcSplit = Number(data.subtotalSplit) || 12;
   const VEH_RE_S1 = /^L9\d\d$/;
-  const s1HeadLocs = srcLocs.slice(0, srcSplit).filter(l => !VEH_RE_S1.test(l.id));
+  // ★v4.37 エリア配分：_afterVeh の列（赤坂計・銀座計）は車載の後ろ・中計の前に置き、中計に入れる
+  const s1AfterVehMap = data._afterVeh || {};
+  const s1IsAfterVeh = l => !!s1AfterVehMap[l.id];
+  const s1HeadLocs = srcLocs.slice(0, srcSplit).filter(l => !VEH_RE_S1.test(l.id) && !s1IsAfterVeh(l));
   const s1VehLocs  = srcLocs.filter(l => VEH_RE_S1.test(l.id));
-  const s1TailLocs = srcLocs.slice(srcSplit).filter(l => !VEH_RE_S1.test(l.id));
-  const locations     = s1HeadLocs.concat(s1VehLocs, s1TailLocs);
-  const subtotalSplit = s1HeadLocs.length + s1VehLocs.length;   // 中計の区切り
+  const s1AfterVehLocs = srcLocs.filter(s1IsAfterVeh);
+  const s1TailLocs = srcLocs.slice(srcSplit).filter(l => !VEH_RE_S1.test(l.id) && !s1IsAfterVeh(l));
+  const locations     = s1HeadLocs.concat(s1VehLocs, s1AfterVehLocs, s1TailLocs);
+  const subtotalSplit = s1HeadLocs.length + s1VehLocs.length + s1AfterVehLocs.length;   // 中計の区切り
 
   const locIds = locations.map(l => l.id);
   const colorMap = data._driverColorMap || {};  // Phase 4: ドライバー色マップ
@@ -4493,6 +4507,32 @@ function renderSheet1(data) {
   //   ★2026-08-24 v3.66 subtotalSplit は前半12＋車載5＝17。値は下の s1Subtotal で数え直す。
   let subtotalInsertAt = visLocIds.findIndex(lid => origIndexById[lid] >= subtotalSplit);
   if (subtotalInsertAt < 0) subtotalInsertAt = visLocIds.length;
+  // ★v4.37 エリア配分（社長 2026-12-01「赤坂エリア・銀座エリアだけエリアの配分、その他は拠点別」「計は昨日の感じで」）
+  //   並び＝車載前の拠点 →【前半計】→ 車載 →【車載計】→ 赤坂計・銀座計 →【中計】→ 残りの拠点。
+  //   拠点配分タブ（_headSum も _afterVeh も渡さない）は今までどおり 車載計・中計 が並んで出る。
+  const s1FirstVisAt = n => { const i = visLocIds.findIndex(lid => origIndexById[lid] >= n); return i < 0 ? visLocIds.length : i; };
+  const s1HeadSumOn = !!data._headSum;
+  const headSumAt = s1HeadSumOn ? s1FirstVisAt(s1HeadLocs.length) : -1;
+  const vehTotAt  = s1AfterVehLocs.length ? Math.min(s1FirstVisAt(s1HeadLocs.length + s1VehLocs.length), subtotalInsertAt) : subtotalInsertAt;
+  const s1ColCls  = data._colCls || {};
+  const s1CC = lid => s1ColCls[lid] ? ' ' + s1ColCls[lid] : '';
+  // 前半計＝車載前の拠点だけの合計（隠れた列も足す）。byLocOf(lid) で値を引く
+  const s1HeadSum = byLocOf => s1HeadLocs.reduce((a, l) => a + (s1NoSum[l.id] ? 0 : (Number(byLocOf(l.id)) || 0)), 0);
+  // 拠点の列の前に入る計の列（前半計／車載計／中計）。tag＝th か td
+  function s1InsCells(vIdx, tag, head, veh, sub) {
+    let h = '';
+    if (vIdx === headSumAt) h += tag === 'th'
+      ? `<th class="cell-headsum" title="車載前の拠点だけの合計（${s1HeadLocs.length}拠点）">前半計</th>`
+      : `<td class="cell-headsum">${head || ''}</td>`;
+    if (vIdx === vehTotAt) h += tag === 'th'
+      ? `<th class="cell-veh" title="車載だけの合計(${s1VehLocs.length}台)">車載計</th>`
+      : `<td class="cell-veh">${veh || ''}</td>`;
+    if (vIdx === subtotalInsertAt) h += tag === 'th'
+      ? `<th class="cell-sub" title="中間計(前${s1HeadLocs.length}拠点＋車載${s1VehLocs.length}列${s1AfterVehLocs.length ? '＋' + s1AfterVehLocs.map(l => l.displayName || l.name).join('・') : ''})">中計</th>`
+      : `<td class="cell-sub">${sub || ''}</td>`;
+    return h;
+  }
+  const s1InsCount = (s1HeadSumOn ? 1 : 0) + (vehTotAt !== subtotalInsertAt ? 1 : 0);   // 他社の横断1マスを広げる分
 
   // 商品行の中計：サーバーの row.subtotal（先頭12拠点）ではなく、並べ替え後の
   //   先頭 subtotalSplit 列＝前半12＋車載 から数え直す。0拠点で隠れた列も足す
@@ -4557,7 +4597,12 @@ function renderSheet1(data) {
 
   /* ★2026-10-02 v3.99 他社弁当に車載の内訳があるか（GAS getSheet1Data が車載のG列を返す）。
      無い日（按分前など）は従来どおり「総数 N 個（拠点ごとの内訳なし）」の1マスで出す。 */
-  function s1ExtHasVeh(row) { return !!(row && row.isExternal && s1VehTotal(row) > 0); }
+  // ★v4.37 エリア配分では赤坂・銀座の車載が赤坂計・銀座計の列に入っているので、それも車載の積み数として数える
+  function s1VehLoaded(row) {
+    if (!row || !row.byLocation) return 0;
+    return s1VehTotal(row) + s1AfterVehLocs.reduce((a, l) => a + (Number(row.byLocation[l.id]) || 0), 0);
+  }
+  function s1ExtHasVeh(row) { return !!(row && row.isExternal && s1VehLoaded(row) > 0); }
 
   // 区切り線（本来位置ベース・左詰め集約）：
   //   可視 vIdx と次の可視拠点の「本来位置」の間に元の境界があれば vIdx の右に線。
@@ -4604,15 +4649,12 @@ function renderSheet1(data) {
       const showName = (loc && loc.displayName && loc.displayName.length > 0)
                         ? loc.displayName
                         : fullName.slice(0, 2);
-      if (vIdx === subtotalInsertAt) {
-        html += `<th class="cell-veh" title="車載だけの合計(${s1VehLocs.length}台)">車載計</th>`;
-        html += `<th class="cell-sub" title="中間計(前${s1HeadLocs.length}拠点＋車載${s1VehLocs.length}列)">中計</th>`;
-      }
+      html += s1InsCells(vIdx, 'th');   // ★v4.37 前半計・車載計・中計
       // Phase 4: ドライバー色を背景色として適用
       const styleAttr = driverColorStyleAttr(lid, colorMap);
       // v3.9/v3.40: 拠点グループ区切り線（本来位置ベース・左詰め）
       const bcls = visBoundaryCls(vIdx);
-      html += `<th class="${bcls.trim()}" title="${escHtml(fullName)}"${styleAttr}>${escHtml(showName)}</th>`;
+      html += `<th class="${(bcls + s1CC(lid)).trim()}" title="${escHtml(fullName)}"${styleAttr}>${escHtml(showName)}</th>`;
     });
     html += '<th class="cell-tot">合計</th>';
     html += '</tr>';
@@ -4632,15 +4674,12 @@ function renderSheet1(data) {
             + '</td>';
       if (row.isExternal && !s1ExtHasVeh(row)) {
         // 拠点列は横断して1マス＝「1まとめ」であることが印刷でも分かるようにする
-        const span = visLocIds.length + (subtotalInsertAt <= visLocIds.length ? 2 : 0);
+        const span = visLocIds.length + (subtotalInsertAt <= visLocIds.length ? 2 : 0) + s1InsCount;
         html += `<td class="cell-data" colspan="${span}" style="text-align:center;font-weight:700;">`
               + `総数 ${row.total} 個（拠点ごとの内訳なし）</td>`;
       } else {
         visLocIds.forEach((lid, vIdx) => {
-          if (vIdx === subtotalInsertAt) {
-            html += `<td class="cell-veh">${(s1VehTotal(row) + s1ManVehExtra(row)) || ''}</td>`;
-            html += `<td class="cell-sub">${s1Subtotal(row) || ''}</td>`;
-          }
+          html += s1InsCells(vIdx, 'td', s1HeadSum(id => row.byLocation[id]), s1VehTotal(row) + s1ManVehExtra(row), s1Subtotal(row));
           const q = row.byLocation[lid];
           // v3.9/v3.40: 拠点グループ区切り線（本来位置ベース・左詰め）
           const bcls = visBoundaryCls(vIdx);
@@ -4651,12 +4690,12 @@ function renderSheet1(data) {
             html += `<td class="cell-data${bcls}" style="color:#1b5e20;font-weight:800;" title="エリア（${escHtml(BM_VEH_AREA_[lid] || '')}）の満腹合計＝${a}個（置き弁を除く・置き弁は拠点の列）">${txt}</td>`;
             return;
           }
-          html += `<td class="cell-data${bcls}">${q ? q : ''}</td>`;
+          html += `<td class="cell-data${bcls}${s1CC(lid)}">${q ? q : ''}</td>`;
         });
       }
       // ★v3.99 他社は合計＝納品総数。車載計と食い違う日は赤で「車載計 / 総数」
-      if (s1ExtHasVeh(row) && s1VehTotal(row) !== (Number(row.total) || 0)) {
-        html += `<td class="cell-tot" style="color:#c62828;" title="車載計と納品総数が合っていません">${s1VehTotal(row)} / ${row.total}</td>`;
+      if (s1ExtHasVeh(row) && s1VehLoaded(row) !== (Number(row.total) || 0)) {
+        html += `<td class="cell-tot" style="color:#c62828;" title="車載計と納品総数が合っていません">${s1VehLoaded(row)} / ${row.total}</td>`;
       } else {
         html += `<td class="cell-tot">${row.total || ''}</td>`;
       }
@@ -4711,11 +4750,8 @@ function renderSheet1(data) {
     let html = `<tr class="s1-sep-row${isBrown ? ' brown-row' : ''}">`;
     html += `<td class="cell-name" title="おかずとご飯を別に出す商品（単価マスタ「セパレート」○）のお米の数${note}">${escHtml(label)}</td>`;
     visLocIds.forEach((lid, vIdx) => {
-      if (vIdx === subtotalInsertAt) {
-        html += `<td class="cell-veh">${veh || ''}</td>`;
-        html += `<td class="cell-sub">${sub || ''}</td>`;
-      }
-      html += `<td class="cell-data${visBoundaryCls(vIdx)}">${byLoc[lid] || ''}</td>`;
+      html += s1InsCells(vIdx, 'td', s1HeadSum(id => byLoc[id]), veh, sub);
+      html += `<td class="cell-data${visBoundaryCls(vIdx)}${s1CC(lid)}">${byLoc[lid] || ''}</td>`;
     });
     html += `<td class="cell-tot">${tot}</td>`;
     html += '</tr>';
@@ -4743,11 +4779,8 @@ function renderSheet1(data) {
     let h = `<tr class="cat-row g-${color}" style="font-weight:800;">`;
     h += `<td class="cell-name cat-label">${label}</td>`;
     visLocIds.forEach((lid, vIdx) => {
-      if (vIdx === subtotalInsertAt) {
-        h += `<td class="cell-veh">${veh || ''}</td>`;
-        h += `<td class="cell-sub">${sub || ''}</td>`;
-      }
-      h += `<td class="cell-data${visBoundaryCls(vIdx)}">${byLoc[lid] || ''}</td>`;
+      h += s1InsCells(vIdx, 'td', s1HeadSum(id => byLoc[id]), veh, sub);
+      h += `<td class="cell-data${visBoundaryCls(vIdx)}${s1CC(lid)}">${byLoc[lid] || ''}</td>`;
     });
     h += `<td class="cell-tot">${tot}</td></tr>`;
     return h;
@@ -4785,12 +4818,9 @@ function renderSheet1(data) {
     html += '<tr class="cat-row cat-grand">';
     html += '<td class="cell-name cat-label">拠点合計</td>';
     visLocIds.forEach((lid, vIdx) => {
-      if (vIdx === subtotalInsertAt) {
-        html += `<td class="cell-veh">${grandVeh || ''}</td>`;
-        html += `<td class="cell-sub">${grandSub || ''}</td>`;
-      }
+      html += s1InsCells(vIdx, 'td', s1HeadSum(id => grandByLoc[id]), grandVeh, grandSub);
       const bcls = visBoundaryCls(vIdx);
-      html += `<td class="cell-data${bcls}">${grandByLoc[lid] || ''}</td>`;
+      html += `<td class="cell-data${bcls}${s1CC(lid)}">${grandByLoc[lid] || ''}</td>`;
     });
     html += `<td class="cell-tot">${grandTotal}</td>`;
     html += '</tr>';
@@ -4838,7 +4868,7 @@ function renderSheet1(data) {
             + (catIsAllExternal ? '<span class="s2-ext-badge" title="他社弁当：拠点ごとの配分は決めない（総数のみ）">他社</span>' : '')
             + '</td>';
       if (catIsAllExternal) {
-        const span = visLocIds.length + (subtotalInsertAt <= visLocIds.length ? 2 : 0);
+        const span = visLocIds.length + (subtotalInsertAt <= visLocIds.length ? 2 : 0) + s1InsCount;
         html += `<td class="cell-data" colspan="${span}" style="text-align:center;font-weight:700;">`
               + `総数 ${extTotal} 個（拠点ごとの内訳なし）</td>`;
         html += `<td class="cell-tot">${total}</td>`;
@@ -4846,10 +4876,7 @@ function renderSheet1(data) {
         return;
       }
       visLocIds.forEach((lid, vIdx) => {
-        if (vIdx === subtotalInsertAt) {
-          html += `<td class="cell-veh">${catVeh || ''}</td>`;
-          html += `<td class="cell-sub">${subtotal || ''}</td>`;
-        }
+        html += s1InsCells(vIdx, 'td', s1HeadSum(id => byLocation[id]), catVeh, subtotal);
         const v = byLocation[lid];
         // v3.9/v3.40: 拠点グループ区切り線（本来位置ベース・左詰め）
         const bcls = visBoundaryCls(vIdx);
@@ -4873,7 +4900,7 @@ function renderSheet1(data) {
     const extGrand = allRows.reduce((a, r) => a + ((r.isExternal && !s1ExtHasVeh(r)) ? (Number(r.total) || 0) : 0), 0);
     s1GrandAll = grandTotal + extGrand;
     if (extGrand > 0) {
-      const spanG = visLocIds.length + (subtotalInsertAt <= visLocIds.length ? 2 : 0);
+      const spanG = visLocIds.length + (subtotalInsertAt <= visLocIds.length ? 2 : 0) + s1InsCount;
       html += '<tr class="cat-row cat-grand">';
       html += '<td class="cell-name cat-label">総合計</td>';
       html += `<td class="cell-data" colspan="${spanG}" style="text-align:center;">`
@@ -5007,7 +5034,9 @@ function s1PackagingHTML(data, allRows) {
 //   エリアにまとめる＝エリア列が入っていて、銀座・車載・二次販売ではなく、置き弁でもない拠点。
 //   並び＝拠点マスタの順（芝→神谷→お茶の水→赤坂→銀座の各拠点）→ 車載5台 → 車載計・中計 → 置き弁・セカンド。
 // ═══════════════════════════════════════
-const AR_KEEP_AREAS_ = ['お茶の水'];   // ★v4.31 社長「詳細出すの、銀座エリアじゃなくてお茶の水エリアだった」（銀座は他と同じく1列に畳む）          // 拠点ごとに出すエリア
+// ★v4.37（2026-12-01）社長「赤坂エリア・銀座エリアだけエリアの配分を出して、その他のエリアは今まで通り拠点別で」「計は昨日の感じで」
+//   （11/27・11/30 に手で刷った「赤坂抜き」の紙の改良版）。エリアにまとめるのはこの2つだけ。お茶計などの詳細つきの計は出さない。
+const AR_FOLD_AREAS_ = ['赤坂', '銀座'];   // 1列（○○計）にまとめるエリア。この順で車載計の後ろ・中計の前に並ぶ
 const AR_NOMERGE_AREAS_ = ['車載', '二次販売'];
 const AR_VEH_RE_ = /^L9\d\d$/;
 
@@ -5018,83 +5047,79 @@ function arSetStatus(msg, isErr) {
 }
 
 function arToAreaData(data, colorMap) {
+  // ★v4.37 並び＝車載前の拠点（赤坂・銀座を抜く）→ 前半計 → 車載（赤坂・銀座を抜く）→ 車載計 → 赤坂計 → 銀座計 → 中計 → 残りの拠点（同じく抜く）→ 合計。
+  //   赤坂計・銀座計＝そのエリアの拠点＋そのエリアの車載。中計＝前半計＋車載計＋赤坂計＋銀座計。中計＋残りの拠点＝合計。
+  //   どの拠点をまとめるかは v4.36 と同じ「朝の納品の人のエリア」（deliveryArea）。車載は BM_VEH_AREA_ で引く。
   const locs = data.locations || [];
+  const split = Number(data.subtotalSplit) || 12;
   const rows = [].concat(data.rice || [], data.brown || []);
   const qtyOf = lid => rows.reduce((a, r) => a + (Number((r.byLocation || {})[lid]) || 0), 0);
-  // ★v4.28 社長「銀座エリアもエリアの合計数を出して欲しい。その上で詳細も」
-  //   銀座＝エリア計の列（見せるだけ・合計に入れない＝_noSum）＋拠点ごとの列（詳細）。
-  //   並び＝エリア計の列（芝・神谷・お茶・赤坂・銀座計）｜銀座の拠点｜車載｜…
-  const areaCols = [], keepCols = [], tail = [], groupOf = {}, members = {}, noSum = {};
-  let veh = [];
   const cm = Object.assign({}, colorMap || {});
-  const areaCol = (area, isKeep) => {
-    const aid = 'AREA_' + area;
-    if (!members[aid]) {
-      members[aid] = [];
-      const short = area.replace(/[バパ]ーク$/, '');
-      areaCols.push({ id: aid, name: short + 'エリア', displayName: isKeep ? short.slice(0, 2) + '計' : short.slice(0, 2),
-                      area: area, isMain: false, isOkiben: false, salesPerson: '' });
-      groupOf[aid] = 'area';
-      if (isKeep) noSum[aid] = true;
-    }
-    return aid;
-  };
-  // ★v4.36（2026-12-01）社長「持っていく人（朝納品する人）の担当になっている拠点が、そのエリアにプラスで入るように」
-  //   「各担当ドライバーが自分の持っていくエリアに何個積めばいいのか、今日の担当個数が分かるように」→ A案＝移す・注記なし。
-  //   拠点は「朝の納品の人のエリア」（getLocationsWithAssignment の deliveryArea＝予定表と同じ答え）の列に入る。
-  //   エリアの列の並びと色は拠点マスタのエリアで先に決める（移した拠点で並びや色が変わらないように）。
   const ownAreaOf = l => String(l.area || '').trim();
   const usableArea = a => a && AR_NOMERGE_AREAS_.indexOf(a) < 0;
-  locs.forEach(l => {
-    const a = ownAreaOf(l);
-    if (AR_VEH_RE_.test(l.id) || l.isOkiben || !usableArea(a)) return;
-    const aid = areaCol(a, AR_KEEP_AREAS_.indexOf(a) >= 0);
-    if (l.isMain || !cm[aid]) cm[aid] = (colorMap || {})[l.id] || cm[aid];   // 色はメイン拠点の色（拠点マスタのエリアで）
-  });
-  locs.forEach(l => {
+  const isFold = a => AR_FOLD_AREAS_.indexOf(a) >= 0;
+  const foldOf = l => {
+    if (AR_VEH_RE_.test(l.id)) { const v = BM_VEH_AREA_[l.id] || ''; return isFold(v) ? v : ''; }
     const own = ownAreaOf(l);
-    if (AR_VEH_RE_.test(l.id)) { veh.push(l); groupOf[l.id] = 'veh'; return; }
-    const usable = usableArea(own) && !l.isOkiben;
-    if (!usable) { tail.push(l); groupOf[l.id] = 'tail'; return; }
+    if (l.isOkiben || !usableArea(own)) return '';
     const dA = String(((colorMap || {})[l.id] || {}).deliveryArea || '').trim();
     const area = usableArea(dA) ? dA : own;
-    const isKeep = AR_KEEP_AREAS_.indexOf(area) >= 0;
-    const aid = areaCol(area, isKeep);
-    members[aid].push(l);
-    if (isKeep) { keepCols.push(l); groupOf[l.id] = 'keep_' + area; }
+    return isFold(area) ? area : '';
+  };
+  const areaCols = [], members = {}, afterVeh = {}, colCls = {}, groupOf = {};
+  AR_FOLD_AREAS_.forEach(a => {
+    const aid = 'AREA_' + a;
+    members[aid] = [];
+    afterVeh[aid] = true; colCls[aid] = 'cell-areasum'; groupOf[aid] = 'area_' + a;
+    areaCols.push({ id: aid, name: a + 'エリア計', displayName: a.slice(0, 2) + '計', area: a,
+                    isMain: false, isOkiben: false, salesPerson: '' });
   });
-  // 右の拠点名パネル：エリア列は「何拠点ぶんか」を販売員欄に出す（その日に数がある拠点だけ数える）
+  // エリア計の色＝拠点マスタでそのエリアのメイン拠点の色
+  locs.forEach(l => {
+    const a = ownAreaOf(l);
+    if (AR_VEH_RE_.test(l.id) || l.isOkiben || !isFold(a)) return;
+    const aid = 'AREA_' + a;
+    if (l.isMain || !cm[aid]) cm[aid] = (colorMap || {})[l.id] || cm[aid];
+  });
+  const head = [], veh = [], tail = [];
+  locs.forEach((l, i) => {
+    const fa = foldOf(l);
+    if (fa) { members['AREA_' + fa].push(l); return; }
+    if (AR_VEH_RE_.test(l.id)) { veh.push(l); groupOf[l.id] = 'veh'; return; }
+    (i < split ? head : tail).push(l);
+  });
+  // 車載前の拠点の区切り線＝その日に出ている拠点を3つずつ（拠点配分の紙と同じ見え方）
+  let k = 0;
+  head.forEach(l => { groupOf[l.id] = 'h' + Math.floor(k / 3); if (qtyOf(l.id) > 0) k++; });
+  tail.forEach(l => { groupOf[l.id] = 'tail'; });
+  // 右の一覧：エリア計は中の拠点を1行ずつ（車載は出さない・その日に数がある拠点だけ）
   areaCols.forEach(h => {
-    const used = members[h.id].filter(m => qtyOf(m.id) > 0);
-    h._members = used;   // ★v4.29 右の一覧で拠点ごとに出す
+    const used = members[h.id].filter(m => !AR_VEH_RE_.test(m.id) && qtyOf(m.id) > 0);
+    h._members = used;
     h.salesPerson = used.length + '拠点';
-    h.name = h.name + (noSum[h.id] ? '計' : '') + '（' + used.map(m => m.name).join('・') + '）';
+    h.name = h.name + '（' + used.map(m => m.name).join('・') + '）';
   });
   const fold = r => {
     const bl = Object.assign({}, r.byLocation || {});
     Object.keys(members).forEach(aid => {
       let s = 0;
-      members[aid].forEach(m => { s += Number(bl[m.id]) || 0; if (!noSum[aid]) delete bl[m.id]; });
+      members[aid].forEach(m => { s += Number(bl[m.id]) || 0; delete bl[m.id]; });
       bl[aid] = s;
     });
     return Object.assign({}, r, { byLocation: bl });
   };
-  const head = areaCols.concat(keepCols);
-  // ★v4.35 社長「エリア別の配分の色並びと車載の色並びが違うの気持ちわるい」→B案＝車載をエリア列の順に並べ替える（このタブだけ）。
-  //   エリアは BM_VEH_AREA_ で引く。エリア列に無い車載は元の順のまま後ろへ。
-  const areaRank = {}; areaCols.forEach((h, i) => { areaRank[h.area] = i; });
-  const vRank = l => { const r = areaRank[BM_VEH_AREA_[l.id]]; return r == null ? 99 : r; };
-  veh = veh.map((l, i) => [l, i]).sort((a, b) => (vRank(a[0]) - vRank(b[0])) || (a[1] - b[1])).map(x => x[0]);
   return Object.assign({}, data, {
-    locations: head.concat(veh, tail),
-    subtotalSplit: head.length,
+    locations: head.concat(veh, areaCols, tail),
+    subtotalSplit: head.length + veh.length + areaCols.length,
     rice: (data.rice || []).map(fold),
     brown: (data.brown || []).map(fold),
     _driverColorMap: cm,
     _bodyId: 'area-body',
     _title: '🗺 ' + (data.dateLabel || '') + '　エリア配分表',
     _groupOf: groupOf,
-    _noSum: noSum
+    _headSum: true,
+    _afterVeh: afterVeh,
+    _colCls: colCls
   });
 }
 
