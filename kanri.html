@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.38 (2026-12-02) 【ラベル・帳票の配達日は21時で切り替え】社長「配分表のラベル印刷・帳票印刷の日付変更線を21時にして、翌日分がそこで見れるように。0時すぎたら当日」。★拠点配分タブの「配達日」欄の初期値＝21時より前は今日／21時以降は明日（以前は常に明日＝0時すぎに開くと翌々日）。手で選ぶまでは1分ごとと押した時に時刻で決め直す（開きっぱなしでも切り替わる）。手で選んだ日付は優先。拠点配分の日付・一括印刷・23:40の自動印刷は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.37 (2026-12-01) 【エリア配分：まとめるのは赤坂・銀座だけ／計は11/30の紙の形】社長「エリア別の配分について、昨日と先週の金曜の改良版。赤坂エリア・銀座エリアだけエリアの配分を出して、その他のエリアは今まで通り拠点別で」「計に関しては昨日の感じで」→A案（エリア配分タブを作り替え）。★並び＝車載前の拠点 → 前半計（緑）→ 車載（芝・神谷・お茶）→ 車載計 → 赤坂計・銀座計（オレンジ・そのエリアの拠点＋そのエリアの車載）→ 中計 → 残りの拠点 → 合計。中計＝前半計＋車載計＋赤坂計＋銀座計、中計＋残り＝合計。お茶計（v4.31）は廃止。まとめる拠点は v4.36 と同じ朝の納品の人のエリア。renderSheet1 に _headSum（前半計）・_afterVeh（車載の後ろ・中計に入る列）・_colCls を足した（渡さない拠点配分タブは今までどおり）。GAS変更なし。 -->
 <!-- kanri.html v4.36 (2026-12-01) 【エリア配分：朝の納品の人のエリアへ拠点を移す】社長「持っていく人（朝納品する人）の担当になっている拠点が、そのエリアにプラスで入るように」「各担当ドライバーが自分の持っていくエリアに何個積めばいいのか、今日の担当個数が分かるように」→A案＝移す・注記なし。★拠点は getLocationsWithAssignment の deliveryArea（担当例外の「納品」＞代理＞応援＞主担当の人が主担当で持つエリア）の列に入る＝朝の予定表と同じ答え。エリア列の並びと色は拠点マスタのエリアで先に決める（移しても並び・色は変わらない）。拠点配分タブ・車載・合計は変更なし。要メインGAS @1025。 -->
 <!-- kanri.html v4.35 (2026-12-01) 【エリア配分：車載の並びをエリア列に揃える】社長「エリア別の配分の色並びと車載の色並びが違うの気持ちわるい。どっちかに統一して」→B案（エリアに合わせる）。★エリア配分タブだけ、車載5台を エリア列と同じ順（芝・神谷・お茶・赤坂・銀座）に並べ替える（arToAreaData・BM_VEH_AREA_ で対応）。拠点配分タブ・印刷の拠点配分・GASは変更なし。 -->
@@ -9330,12 +9331,25 @@ async function macPrintDriverPlan() {
 }
 
 /** ★v4.18 配達ラベル・帳票の配達日（初めは明日。拠点配分の日付とは別） */
+// ★v4.38 日付変更線は21時：21時より前＝今日／21時以降＝明日。手で選ぶまでは押した時点の時刻で毎回決め直す
+function lblAutoDate() {
+  const d = new Date();
+  if (d.getHours() >= 21) d.setDate(d.getDate() + 1);
+  return d.toLocaleDateString('sv-SE');
+}
 function lblDate() {
   const el = document.getElementById('lbl-date-input');
-  if (!el.value) { const d = new Date(); d.setDate(d.getDate() + 1); el.value = d.toLocaleDateString('sv-SE'); }
+  if (!el.value || el.dataset.auto === '1') { el.value = lblAutoDate(); el.dataset.auto = '1'; }
   return el.value;
 }
-document.addEventListener('DOMContentLoaded', () => { try { lblDate(); } catch (e) {} });
+document.addEventListener('DOMContentLoaded', () => {
+  try {
+    const el = document.getElementById('lbl-date-input');
+    el.addEventListener('change', () => { el.dataset.auto = el.value ? '0' : '1'; lblDate(); });
+    lblDate();
+    setInterval(lblDate, 60000);   // 開きっぱなしでも21時・0時で表示が切り替わる
+  } catch (e) {}
+});
 
 async function _macPost(path, body) {
   try {
