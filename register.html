@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.50 (2026-12-01) 【締めを Firebase にも置く（M1 並走）】計画_Firebase移行の段取り_2026-12-01 の M1。★締め（submitReport）・2次切替の1次の締め・報告の修正を、GAS に送る前に同じ中身で Firebase の受け口 shadow にも送る（closingId 付き）。GAS の返事（届いたか・状態コード）と残数の2本目の結果も closingAck で送る。★画面の見た目・GAS への送り方は一切変えない。Firebase 側は毎日 17:40／23:40 に報告ログ・残数照合ログと突き合わせる（closingCompare）。 -->
 <!-- register v3.49 (2026-11-30) 【残数の空欄を見分けやすく】銀座が v3.48 でも締められなかった。売り切れた商品の残数欄が空欄なのに薄い「0」（placeholder）が見えて、入れたつもりになっていた。★placeholder を「未入力」にし、空欄の間は赤枠・薄赤（.rc-res:placeholder-shown）。残数を空欄から数える決まりは変えない。GAS変更なし。 -->
 <!-- register v3.48 (2026-11-30) 【来ていない商品の残数は0を入れておく】販売員から「レジが閉められない」多数。★v3.46 で残数を全部空欄から入れる形にしたため、この拠点に1個も来ていない商品（納品0・移動＋なし・売れた0・車から下ろし中なし）にも0を打たないと「残りが空欄です」で締められなかった。来ていない商品だけ既定値0（rcDefaultResidualValue_）。来た商品は今までどおり空欄から数える。GAS変更なし。 -->
 <!-- register v3.47 (2026-11-28) 【有高を入れた時に「ギャラを抜きましたか」を1回聞く】社長指示「レジで有高を入力する時にギャラを抜いていますかと一度注意を入れてほしい」。★「集計する」を押した時に、ギャラの額と入れた有高を見せて確認（OK＝抜いた後の金額／キャンセル＝入れ直し）。同じ有高・同じギャラなら再集計では聞かない。ギャラ0円の人には出さない。 -->
@@ -4550,6 +4551,16 @@ function fbLoadScript_(src) {
   return new Promise(function (ok, ng) { var s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = ng; document.head.appendChild(s); });
 }
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
+/* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
+   ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
+var REG_VER_ = 'v3.50';
+function closingIdOf_(locId) {
+  return (String(locId || 'L') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).replace(/[^A-Za-z0-9_-]/g, '');
+}
+function closingAck_(part, p, closingId, ok, status, t0, err) {
+  shadowSend_({ action: 'closingAck', part: part, locationId: p && p.locationId, date: p && p.date, closingId: closingId,
+                ok: !!ok, status: status || 0, ms: t0 ? (Date.now() - t0) : 0, err: err ? String(err).slice(0, 150) : '' });
+}
 function fbProbe_(o) { shadowSend_(Object.assign({ action: 'fbProbe', app: FB_APP_NAME_ }, o)); }
 function fbSdk_() {
   if (window.firebase && firebase.apps && firebase.apps.length) return Promise.resolve();
@@ -4772,7 +4783,11 @@ async function confirmSw2nd_() {
   sw2ndBusy = true;
   const okBtn = document.getElementById('sw2nd-ok');
   okBtn.disabled = true; okBtn.textContent = '切り替え中…';
+  // ★v3.50 M1 並走：1次の締めを Firebase にも
+  const _swId = closingIdOf_(payload.first.locationId), _swT0 = Date.now();
+  try { shadowSend_(Object.assign({}, payload.first, { action: 'submitReport', via: 'sw2nd', closingId: _swId, clientTs: new Date().toISOString(), regVer: REG_VER_ })); } catch (e) {}
   const r = await postJson(payload);
+  try { closingAck_('sw2nd', payload.first, _swId, !!(r.ok && r.data && r.data.success === true), r.ok ? 200 : 0, _swT0, (r.data && r.data.error) || ''); } catch (e) {}
   sw2ndBusy = false;
   okBtn.disabled = false; okBtn.textContent = 'この内容で切り替える';
   // 届いた確認が取れない時は切り替えない（もう一度押しても二重にならない）
@@ -5530,7 +5545,7 @@ async function rcPostWithRetry_(payload, budgetMs) {
   throw lastErr || new Error('時間内に送信できませんでした');
 }
 
-async function sendClosingResidual() {
+async function sendClosingResidual(closingId) {
   if (!state.location || !state.location.id) return;
   const payload = {
     action: 'submitClosingResidual',
@@ -5546,12 +5561,15 @@ async function sendClosingResidual() {
   };
   // 先に端末へ置く＝この関数の途中でアプリが落ちても、次の起動で再送される
   rcQueueSave_(payload);
+  const _t0 = Date.now();
   try {
     const j = await rcPostWithRetry_(payload, 180000);
     rcQueueClear_();
+    try { closingAck_('residual', payload, closingId, true, 200, _t0); } catch (e) {}   // ★v3.50
     renderResidualVerdict(j);
   } catch (e) {
     console.warn('残数の送信に失敗:', e);
+    try { closingAck_('residual', payload, closingId, false, 0, _t0, e && e.message); } catch (e2) {}   // ★v3.50
     rcRenderResidualFailed_();     // ★黙らない
   }
 }
@@ -5739,12 +5757,22 @@ async function submitFinal() {
   }
   // ★2026-07-31 報告の送信を待ってから残数を送る。
   //   submitClosingResidual は報告ログの販売数を読むので、書かれる前に送ると理論残が狂う。
+  // ★v3.50 M1 並走：GAS に送る前に同じ中身を Firebase へ（GAS が落ちても締めが残る）
+  const _closingId = closingIdOf_(payload.locationId), _t0 = Date.now();
+  try { shadowSend_(Object.assign({}, payload, { closingId: _closingId, clientTs: new Date().toISOString(), regVer: REG_VER_ })); } catch (e) {}
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' })
-    .then(() => { try { sendClosingResidual(); } catch (e) { console.error(e); } })
+    .then((res) => {
+      try {   // ★v3.50 GAS の返事を Firebase へ（流れは変えない＝待たない）
+        res.clone().text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) {}
+          closingAck_('report', payload, _closingId, !!(j && j.success === true), res.status, _t0, j ? '' : String(t).slice(0, 80)); },
+          e => closingAck_('report', payload, _closingId, false, res.status, _t0, e && e.message));
+      } catch (e) {}
+      try { sendClosingResidual(_closingId); } catch (e) { console.error(e); } })
     .catch(e => {
       console.error(e);
+      try { closingAck_('report', payload, _closingId, false, 0, _t0, e && e.message); } catch (e3) {}
       // 報告の送信結果が取れなくても残数だけは送っておく（後追いで突き合わせできる）
-      try { sendClosingResidual(); } catch (e2) { console.error(e2); }
+      try { sendClosingResidual(_closingId); } catch (e2) { console.error(e2); }
     });
   showScreen('complete');
   // ★2026-07-31 締め送信後にPayPay照合を開始（結果は数十秒後にこの画面へ出る）
@@ -6121,9 +6149,13 @@ function submitEdit() {
     diffComment:   document.getElementById('edit-diff-comment').value.trim(),
     memo:          document.getElementById('edit-memo').value.trim(),
   };
+  // ★v3.50 M1 並走：修正した数字も Firebase へ
+  try { shadowSend_(payload); } catch (e) {}
+  const _edT0 = Date.now();
   // ★v3.32 直せたかを確かめてから出す（旧版は返事を見ずに常に「保存しました」と出していた）
   postJson(payload).then(r => {
     const d = r && r.data;
+    try { closingAck_('edit', payload, '', !!(r.ok && !(d && d.updated === false)), r.ok ? 200 : 0, _edT0, (d && d.reason) || ''); } catch (e) {}
     if (!r.ok) { showToast('保存に失敗しました。再度お試しください。'); return; }
     if (d && d.updated === false) { showToast('直せませんでした：' + (d.reason || '報告が見つかりません')); return; }
     showToast('修正を保存しました');
