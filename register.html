@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.58 (2026-12-03) 【二次販売の締め：置いた弁当の数を必ず取り直す】12/2 茶2（2次）で、TAKEさんが置いた8個がサーバーにあったのに、締めの直前の取り直し（sd2ndTopUp_）がお昼の混雑で15秒を超えて黙って空振りし、納品2個のまま計算されて締めの差 +9,600円の見かけになった。★sd2ndGateBeforeClose_：25秒まで時間で粘る・取れなければ締めを止めて「もう一度押してください」・2回続けて取れない時だけ「このまま締める」を選べる（振替の hoGateBeforeClose_ と同じ作り）。二次販売レジと切り替えた2次だけ。★Firebase化は M3（12/21〜並走）に回した（社長決定 12/3）。GAS変更なし。 -->
 <!-- register v3.57 (2026-12-03) 【振替：ドライバーが先に運んだ分を引く】社長決定 C。12/2 芝パーク②の残り18個を柚木さんが車で芝パークへ運んで記録し、さらに芝パークのレジが振替で同じ18個を受け取って、②+11,900円・芝パーク−10,700円の締めの差になった。★GAS getPendingHandover が既定値（申告残数）から、②から出た移動のうち販売員がまだ確かめていない分を引き、alreadyMoved（引いた個数）を返す。受け取り画面に「ドライバーが先に運んで記録した◯個を引いています」を出す。ドライバー v8.35 は振替元の終わり際の［回収］を止める。要: メインGAS 2026-12-03。 -->
 <!-- register v3.56 (2026-12-03) 【商品の並び】社長「種類毎に白米・玄米の順で」。★各タブの中を 銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他→他社製品→お茶、種類の中は白米→玄米に（これまでは単価マスタの行の順で、全六タブは白米を全部並べてから玄米・エビハンの白と玄が離れていた）。applyMasterToState で1回並べ替え（sortProductsForDisplay_）。タブの順は変わらない。driver v8.33 と同じ並び。GAS変更なし。 -->
 <!-- register v3.55 (2026-12-02) 【移動の確認：押したら「送信中…」】12/2 六楽内「合ってる」が何回押しても押せない。実際は記録できていたが、昼は返事まで10〜20秒かかり、その間ボタンが何も変わらず押し直しは黙って捨てていた。押した瞬間に灰色の「送信中…」、25秒で返事が無ければ打ち切って押し直しを促す。GAS変更なし。 -->
@@ -4724,7 +4725,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.57';
+var REG_VER_ = 'v3.58';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6185,9 +6186,11 @@ function resumeForAdditionalSales() {
    ・その場の2次（切り替え・300円/500円になった端末）＝切り替えた時の納品（sw2nd.base）＋車から置いた分。
    締めの画面に入る時と、開いている間は3分おき（SD2ND_POLL_MS）に呼ぶ。2次のレジは多くて数台なので /exec の負担は小さい。 */
 function sd2ndActive_() { return IS_2ND || !!(state.sw2nd && state.sw2nd.unified); }
+/* ★v3.58 (2026-12-03) 戻り値を付けた：true＝納品の予定を取れた（足す物が無かった時も true）／false＝取れなかった。
+   締めの前（sd2ndGateBeforeClose_）が、取れたかどうかで止めるか決める。3分おきの見回りは戻り値を使わない（従来どおり）。 */
 async function sd2ndTopUp_() {
-  if (!sd2ndActive_() || !state.location || !state.location.id) return;
-  if (!IS_2ND && !state.startReported) return;
+  if (!sd2ndActive_() || !state.location || !state.location.id) return true;
+  if (!IS_2ND && !state.startReported) return true;
   try {
     const url = `${state.GAS_URL}?action=getPlannedDelivery&date=${encodeURIComponent(ppToday())}`
               + `&loc=${encodeURIComponent(state.location.id)}&_cb=${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
@@ -6195,7 +6198,7 @@ async function sd2ndTopUp_() {
       fetch(url, { redirect: 'follow' }).then(r => r.json()),
       new Promise(res => setTimeout(() => res(null), 15000)),
     ]);
-    if (!j || !j.ok) return;
+    if (!j || !j.ok) return false;
     const plan = j.deliveryCount || {};
     const base = (!IS_2ND && state.sw2nd && state.sw2nd.base) || {};
     const up = [];
@@ -6204,21 +6207,52 @@ async function sd2ndTopUp_() {
       const cur  = Number((state.deliveryCount || {})[pid]) || 0;
       if (want > cur) up.push({ pid, want, cur });
     });
-    if (!up.length) return;
+    if (!up.length) return true;
     const nm = pid => { const p = (state.allProducts || state.products || []).find(x => String(x.id) === String(pid)); return p ? p.name : pid; };
     up.forEach(u => { state.deliveryCount[u.pid] = u.want; sendDeliveryUpdate(u.pid, u.want); });
     saveState();
     try { renderStockList(); renderProducts(); } catch (e) {}
     try { syncResidualDefaults(); } catch (e) {}
     showToast('🚚 ドライバーが置いた分を納品に足しました（' + up.map(u => nm(u.pid) + ' +' + (u.want - u.cur)).join('・') + '）', 5000);
-  } catch (e) { console.warn('sd2ndTopUp_', e); }
+    return true;
+  } catch (e) { console.warn('sd2ndTopUp_', e); return false; }
+}
+/* ★v3.58 (2026-12-03)【締めの前に、置いた弁当の数を必ず取り直す】
+   12/2 茶2（2次）：TAKEさんが置いた8個（500円×5・300円×3）はサーバーにあったのに、締めの直前の取り直しが
+   お昼の混雑で15秒を超えて黙って空振り → 納品は切り替えた時の2個のまま計算され「在庫から出す売上」が −300円、
+   締めの差 +9,600円の見かけになった。→ 振替の取り直し（hoGateBeforeClose_）と同じ作りにする：
+   ・25秒まで時間で粘る ・取れなければ締めを止める ・2回続けて取れない時だけ「このまま締める」を選べる
+   （/exec が止まった日に永久に締められなくなるのを避ける）。二次販売レジ・切り替えた2次だけが対象。 */
+let sd2ndGateFails = 0, sd2ndGateBusy = false;
+async function sd2ndGateBeforeClose_() {
+  if (!sd2ndActive_()) return true;
+  if (sd2ndGateBusy) return false;
+  sd2ndGateBusy = true;
+  showToast('置いた弁当の数を確認中…', 2500);
+  let ok = false;
+  try {
+    const until = Date.now() + 25000;
+    while (!ok && Date.now() < until) {
+      ok = await sd2ndTopUp_();
+      if (!ok) await new Promise(r => setTimeout(r, 3000));
+    }
+  } finally { sd2ndGateBusy = false; }
+  if (ok) { sd2ndGateFails = 0; return true; }
+  sd2ndGateFails++;
+  if (sd2ndGateFails < 2) {
+    alert('ドライバーが置いた弁当の数を確認できませんでした。\n\n電波を確かめて、もう一度「締め」を押してください。');
+    return false;
+  }
+  return confirm('置いた弁当の数の確認が2回続けてできませんでした。\n\n'
+    + 'ドライバーから弁当を置いてもらっていない場合だけ、OK で締めに進んでください。\n'
+    + '置いてもらっている場合はキャンセルして、少し待ってからもう一度押してください。');
 }
 const SD2ND_POLL_MS = 3 * 60 * 1000;
 setInterval(() => { try { if (sd2ndActive_() && document.visibilityState === 'visible') sd2ndTopUp_(); } catch (e) {} }, SD2ND_POLL_MS);
 
 async function enterFinalScreen() {
   if (!(await hoGateBeforeClose_())) return;   // ★v3.39 必ず取り直してから下の判定をする
-  await sd2ndTopUp_();   // ★v3.40 二次販売レジだけ：開店後の持ち込みを納品数へ
+  if (!(await sd2ndGateBeforeClose_())) return;   // ★v3.58 二次販売・切り替えた2次：置いた分を必ず取り直す（取れなければ止める）
   /* ★2026-08-20 v3.27【拠点振替】受け取っていない振替があれば締めさせない。
      社長選択の逃げ道＝「すぐ確認できない時があるから後からでもできるように」。
      ここで引き留めれば、残数を申告する前に必ず目に入る。
