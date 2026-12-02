@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.33 (2026-12-03) 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で」。★銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他（満腹・カツ重・豚丼・カキフライ等）→他社製品→お茶。種類の中は白米→玄米。マスタを読んだ直後に1回並べ替える（sortProductsForDisplay_）＝回収・車載・移動・巡回すべて同じ順。レジ v3.56 と同じ並び。GAS変更なし。 -->
 <!-- driver v8.32 (2026-12-01) 【巡回の到着を残す】社長「到着の記録と照らし合わせて」→ 巡回で拠点をタップしても端末の中だけで記録が無かった。★タップした瞬間に「誰が・どの拠点に・何時」を Firebase（shadow の ptVisit → t/{FC}/ops/ptVisits/days/{日付}/v）へ1行送る（同じ拠点を3分以内に選び直した時は送らない）。画面の見た目・動きは変えない。見る＝shadowReport?visits=1。目的＝主力がピーク前に切れた拠点に、ドライバーが寄っていたか（送らなかっただけか）を分ける。 -->
 <!-- driver v8.31 (2026-12-01) 【👥 担当：だれが変えたかを残す】社長決定C「全員で（変えられる）、記録を残す」。★拠点の振り分けを保存すると入力者（ログイン名）をメインGAS「担当例外ログ」に残し、各拠点の下に「最後に変えた人：◯◯ 12/1 21:40」（主担当に戻した時も出る）。配達はもともと「最後に入れた人」を表示。変えられる人は絞らない（今アプリに入る7人は全員が社員属性のため、社員で絞っても変わらないと確認済み）。要メインGAS 2026-12-01 以降。 -->
 <!-- driver v8.30 (2026-12-01) 【👥 担当タブ（旧📅 ルート）】社長「芝エリアのドライバーが配達に回って、担当エリアの分を他のドライバーに散らすことがある」。振り分けは大串さん。★日付＝「今日」（21時で翌日へ切替＝今の時刻＋3時間）から8日を並べる＋ほかの日はカレンダー。★🚚 配達＝案件ごとに担当（ドライバー＋社長）を選ぶ（getDeliveryAssign／setDeliveryDrivers・シート「配達担当」・Cockpit「今日の配達」と同じ所に書く・後勝ち・最後に入れた人を表示）。★拠点＝エリアごと（芝が一番上で開いた状態・ほかは畳む）。持つ人を1人選び、主担当と違う人の時だけ「巡回には主担当が戻る」☑（なし＝担当例外「代理」／あり＝「納品」）。主担当が配達に入るとエリア見出しに「◯◯さん配達あり」。★下に「この日の振り分け」。要メインGAS @1025。 -->
@@ -2706,6 +2707,39 @@ function fbLogin_() {
 })();
 const GAS_URL = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec';
 
+/* ★2026-12-03 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で
+     銀しゃけ／あいもり／日替わり海苔弁／全六あり・なし／エビハン／他社製品 の順で」。
+   指定外（満腹・カツ重・豚丼・カキフライ等）はエビハンの後・他社の前（社長選択）。お茶は最後。
+   種類の中は白米→玄米。種類同士の前後は単価マスタの行の順（新商品も自動でその他に入る）。
+   ⚠ 単価マスタの行の順は白米と玄米が離れている（例 エビハン白はP128・玄はP129で間に14品）ので、マスタの順だけでは揃わない。 */
+function sortProductsForDisplay_(list) {
+  if (!Array.isArray(list)) return list;
+  const rank = p => {
+    const n = String(p.name || ''), c = String(p.category || '').trim(), g = String(p.aggGroup || '');
+    if (c === '二次販売') return 9;
+    if (c === '全' || n.indexOf('お茶') >= 0) return 8;
+    if (c === '他社商品') return 7;
+    if (/銀鮭|銀しゃけ/.test(n)) return 1;
+    if (n.indexOf('あいもり') >= 0) return 2;
+    if (g.indexOf('日替わりのり弁') === 0) return 3;
+    if (/^全六(あり|なし)/.test(n)) return 4;
+    if (n.indexOf('エビフライ・ハンバーグ') >= 0) return 5;
+    return 6;
+  };
+  const kind = p => String(p.name || '').replace(/「[^」]*」|『[^』]*』/g, '').trim();
+  const rice = p => /玄米/.test(String(p.name || '')) ? 1 : 0;
+  const cat = p => String(p.category || '').trim();
+  const first = {}, catFirst = {};
+  list.forEach((p, i) => {
+    const k = kind(p); if (!(k in first)) first[k] = i;
+    const c = cat(p);  if (!(c in catFirst)) catFirst[c] = i;
+  });
+  // その他（6）はカテゴリーごとにまとめる（満腹が全六系の間で割れないように）
+  return list.map((p, i) => { const r = rank(p); return { p, i, r, c: r === 6 ? catFirst[cat(p)] : 0, k: first[kind(p)], w: rice(p) }; })
+    .sort((a, b) => (a.r - b.r) || (a.c - b.c) || (a.k - b.k) || (a.w - b.w) || (a.i - b.i))
+    .map(x => x.p);
+}
+
 const STORAGE_KEY_REMINDERS = 'oedo_driver_reminders';
 const SELF_ACTION_GRACE_MS = 5000;       // 自操作後5秒はサーバー同期を抑制（A3）
 const DRIVER_STATE_POLL_MS = 10000;      // 10秒間隔ポーリング（A3）
@@ -3402,7 +3436,7 @@ async function init() {
 
     if (cachedMaster) {
       state.locations = cachedMaster.locations || [];
-      state.products  = cachedMaster.products  || [];
+      state.products  = sortProductsForDisplay_(cachedMaster.products  || []);
     }
     if (cachedReports && typeof cachedReports === 'object') {
       state.reportsByLoc = cachedReports;
@@ -3457,7 +3491,7 @@ async function init() {
     const intermediateRes = collectionRes.intermediateRes;
     const driverStateRes  = collectionRes.driverStateRes || { collected: [], inactive: [] };
     state.locations = masterRes.locations || [];
-    state.products  = masterRes.products  || [];
+    state.products  = sortProductsForDisplay_(masterRes.products  || []);
     state.staffList = masterRes.staffList || [];               // ★ NEW
     state.driverColors = colorsRes || {};                      // ★ NEW
     state.todayAssignment = {};                                // ★ NEW
@@ -9672,6 +9706,7 @@ async function rtLoadAll() {
 
     if (cachedMaster) {
       rtMasterData = cachedMaster;
+      if (rtMasterData && rtMasterData.products) rtMasterData.products = sortProductsForDisplay_(rtMasterData.products);
     }
     if (cachedRealtime) {
       /* ★2026-09-25 キー名のズレを直した。**保存は `rtAllData:`（saveDashRealtimeCache の呼び出し
@@ -9729,6 +9764,7 @@ async function rtLoadAll() {
     const reports = _rb.reports, driverState = _rb.driverState, moveAdj = _rb.moveAdj;
     const intermediate = _snapInter ? { data: _snapInter } : _rb.intermediate;
     rtMasterData = master;
+    if (rtMasterData && rtMasterData.products) rtMasterData.products = sortProductsForDisplay_(rtMasterData.products);
     // ★v8.7 Firebase の行で拠点名が無いもの（開始だけの拠点など）はマスタから補う（ランキングが名前を直接出すため）
     if (_fbInter && master && Array.isArray(master.locations)) {
       const nm = {}; master.locations.forEach(l => { if (l && l.id) nm[l.id] = l.name || ''; });
