@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.55 (2026-12-02) 【移動の確認：押したら「送信中…」】12/2 六楽内「合ってる」が何回押しても押せない。実際は記録できていたが、昼は返事まで10〜20秒かかり、その間ボタンが何も変わらず押し直しは黙って捨てていた。押した瞬間に灰色の「送信中…」、25秒で返事が無ければ打ち切って押し直しを促す。GAS変更なし。 -->
 <!-- register v3.54 (2026-12-02) 【提出ボタンの二重送信を止める】平河町で39秒に5回押され、同じ締めが5本送られ現金差異アラートが5件。押したら「送信中…」で押せなくし、送らずに止まった時だけ戻す。GAS変更なし。 -->
 <!-- register v3.53 (2026-12-02) 【版の番号を画面に出す】社長指示。販売画面の上「販売レジ v3.53 ・ 拠点を選び直す」。開き直して新しくなったかを販売員が自分で確かめる。GAS変更なし。 -->
 <!-- register v3.52 (2026-12-02) 【移動のダブルチェック：レジの上の黄色い帯】社長決定 A案。ドライバーが登録した移動（車からの補充・車への回収・通常の移動）を、受け取った／出した拠点の販売員が販売画面の上の帯で［数えて合ってる］［違う］。違う時は担当ドライバーへLINE（数を直すのはドライバー）。在庫への反映は今までどおり確認を待たない＝レジは止めない。一覧は Firebase（live/{日}.moveConfirmJson）を1分おきに読む。読めない時だけ GAS getMoveConfirms（5分おき）。締めの画面に未確認の件数を出す。要: メインGAS 2026-12-02b（confirmMoveReg・getMoveConfirms・車載補充/回収を未確認で記録）・Firebase ingest（moveConfirmJson）。 -->
@@ -3778,6 +3779,7 @@ async function hoGateBeforeClose_() {
    ・在庫の数は確認を待たずに動いている。帯は「記録と実物が合っているか」を見るためだけのもの。 */
 let mvcItems = [], mvcFbAt = 0, mvcGasAt = 0, mvcBusy = false;
 const mvcDone = {};
+const mvcSending = {};   // ★v3.55 送信中の行（灰色の「送信中…」を出す）
 function mvcKey_(it) { return it.id + '|' + it.leg; }
 async function mvcFromFb_(locId) {
   try {
@@ -3836,8 +3838,11 @@ function renderMoveConfirmBanner_() {
           + `<span style="line-height:1.4;">${head}<br><span style="font-size:12px;">${mvcQtyText_(it.qty)}</span>`
           + (it.driver ? `<span style="font-size:11px;opacity:.7;">（${escHo_(it.driver)}）</span>` : '') + `</span>`
           + `<span style="display:flex;gap:6px;flex-shrink:0;">`
-          + `<button onclick="mvcAnswer_(${i}, true)" style="${btn}background:#1B5E20;color:#FFF;">合ってる</button>`
-          + `<button onclick="mvcAnswer_(${i}, false)" style="${btn}background:#C0392B;color:#FFF;">違う</button>`
+          + (mvcSending[mvcKey_(it)]
+              // ★v3.55 押したら「送信中…」。昼は返事まで10〜20秒かかり、何も変わらないので「押せない」と言われた（12/2 六楽内）
+              ? `<span style="${btn}background:#9E9E9E;color:#FFF;cursor:default;">送信中…</span>`
+              : `<button onclick="mvcAnswer_(${i}, true)" style="${btn}background:#1B5E20;color:#FFF;">合ってる</button>`
+              + `<button onclick="mvcAnswer_(${i}, false)" style="${btn}background:#C0392B;color:#FFF;">違う</button>`)
           + `</span></div>`;
       }).join('');
 }
@@ -3850,21 +3855,36 @@ async function mvcAnswer_(i, ok) {
     if (note === null) return;
   }
   mvcBusy = true;
+  const key = mvcKey_(it);
+  mvcSending[key] = 1;
+  renderMoveConfirmBanner_();
+  // ★v3.55 25秒で返事が無ければ打ち切って押し直してもらう（GASのロック待ち20秒＋処理）。
+  //   打ち切っても裏で記録されていることがある＝1分おきの読み直しで帯から消える。押し直しても同じ「確認済」を書くだけ。
+  const ctl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const tm = setTimeout(() => { try { ctl && ctl.abort(); } catch (x) {} }, 25000);
   try {
-    const j = await (await fetch(state.GAS_URL, {
-      method: 'POST', redirect: 'follow',
-      body: JSON.stringify({ action: 'confirmMoveReg', id: it.id, leg: it.leg, ok: !!ok, note: note,
-                             locationId: state.location && state.location.id,
-                             userId: state.userId, userName: state.userName })
-    })).json();
+    let j;
+    try {
+      j = await (await fetch(state.GAS_URL, {
+        method: 'POST', redirect: 'follow', signal: ctl ? ctl.signal : undefined,
+        body: JSON.stringify({ action: 'confirmMoveReg', id: it.id, leg: it.leg, ok: !!ok, note: note,
+                               locationId: state.location && state.location.id,
+                               userId: state.userId, userName: state.userName })
+      })).json();
+    } catch (eF) {
+      if (eF && eF.name === 'AbortError') throw new Error('返事がありません（混み合っています）');
+      throw eF;
+    }
     if (!j || !j.ok) throw new Error((j && j.error) || '記録できませんでした');
     mvcDone[mvcKey_(it)] = 1;
     mvcItems = mvcItems.filter(x => !mvcDone[mvcKey_(x)]);
     renderMoveConfirmBanner_();
     showToast(ok ? '確認しました' : 'ドライバーに「違う」と伝えました', 2500);
   } catch (e) {
+    delete mvcSending[key];
+    renderMoveConfirmBanner_();
     alert('⚠️ ' + (e && e.message ? e.message : e) + '\n\n電波を確かめて、もう一度押してください。');
-  } finally { mvcBusy = false; }
+  } finally { clearTimeout(tm); delete mvcSending[key]; mvcBusy = false; }
 }
 setInterval(() => {
   try {
@@ -4664,7 +4684,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.54';
+var REG_VER_ = 'v3.55';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
