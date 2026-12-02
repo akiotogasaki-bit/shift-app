@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.56 (2026-12-03) 【商品の並び】社長「種類毎に白米・玄米の順で」。★各タブの中を 銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他→他社製品→お茶、種類の中は白米→玄米に（これまでは単価マスタの行の順で、全六タブは白米を全部並べてから玄米・エビハンの白と玄が離れていた）。applyMasterToState で1回並べ替え（sortProductsForDisplay_）。タブの順は変わらない。driver v8.33 と同じ並び。GAS変更なし。 -->
 <!-- register v3.55 (2026-12-02) 【移動の確認：押したら「送信中…」】12/2 六楽内「合ってる」が何回押しても押せない。実際は記録できていたが、昼は返事まで10〜20秒かかり、その間ボタンが何も変わらず押し直しは黙って捨てていた。押した瞬間に灰色の「送信中…」、25秒で返事が無ければ打ち切って押し直しを促す。GAS変更なし。 -->
 <!-- register v3.54 (2026-12-02) 【提出ボタンの二重送信を止める】平河町で39秒に5回押され、同じ締めが5本送られ現金差異アラートが5件。押したら「送信中…」で押せなくし、送らずに止まった時だけ戻す。GAS変更なし。 -->
 <!-- register v3.53 (2026-12-02) 【版の番号を画面に出す】社長指示。販売画面の上「販売レジ v3.53 ・ 拠点を選び直す」。開き直して新しくなったかを販売員が自分で確かめる。GAS変更なし。 -->
@@ -2187,6 +2188,39 @@ function saveMenuCache(data) {
   } catch(e) { console.warn('saveMenuCache error:', e); }
 }
 
+/* ★2026-12-03 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で
+     銀しゃけ／あいもり／日替わり海苔弁／全六あり・なし／エビハン／他社製品 の順で」。
+   指定外（満腹・カツ重・豚丼・カキフライ等）はエビハンの後・他社の前（社長選択）。お茶は最後。
+   種類の中は白米→玄米。種類同士の前後は単価マスタの行の順（新商品も自動でその他に入る）。
+   ⚠ 単価マスタの行の順は白米と玄米が離れている（例 エビハン白はP128・玄はP129で間に14品）ので、マスタの順だけでは揃わない。 */
+function sortProductsForDisplay_(list) {
+  if (!Array.isArray(list)) return list;
+  const rank = p => {
+    const n = String(p.name || ''), c = String(p.category || '').trim(), g = String(p.aggGroup || '');
+    if (c === '二次販売') return 9;
+    if (c === '全' || n.indexOf('お茶') >= 0) return 8;
+    if (c === '他社商品') return 7;
+    if (/銀鮭|銀しゃけ/.test(n)) return 1;
+    if (n.indexOf('あいもり') >= 0) return 2;
+    if (g.indexOf('日替わりのり弁') === 0) return 3;
+    if (/^全六(あり|なし)/.test(n)) return 4;
+    if (n.indexOf('エビフライ・ハンバーグ') >= 0) return 5;
+    return 6;
+  };
+  const kind = p => String(p.name || '').replace(/「[^」]*」|『[^』]*』/g, '').trim();
+  const rice = p => /玄米/.test(String(p.name || '')) ? 1 : 0;
+  const cat = p => String(p.category || '').trim();
+  const first = {}, catFirst = {};
+  list.forEach((p, i) => {
+    const k = kind(p); if (!(k in first)) first[k] = i;
+    const c = cat(p);  if (!(c in catFirst)) catFirst[c] = i;
+  });
+  // その他（6）はカテゴリーごとにまとめる（満腹が全六系の間で割れないように）
+  return list.map((p, i) => { const r = rank(p); return { p, i, r, c: r === 6 ? catFirst[cat(p)] : 0, k: first[kind(p)], w: rice(p) }; })
+    .sort((a, b) => (a.r - b.r) || (a.c - b.c) || (a.k - b.k) || (a.w - b.w) || (a.i - b.i))
+    .map(x => x.p);
+}
+
 // マスタデータを state に反映（キャッシュ復元・API取得 両方から使う）
 function applyMasterToState(data) {
   if (!data || !data.products || data.products.length === 0) return false;
@@ -2199,8 +2233,8 @@ function applyMasterToState(data) {
   // ★2026-08-04 絞り込み前の原本を必ず持つ。
   //   商品スイッチの絞り込み（filterStoppedProducts）が state.products を破壊的に上書きしていたため、
   //   一度絞られると元に戻す手段が無く、古いキャッシュで欠けた商品リストのまま営業していた。
-  state.allProducts   = normalized;
-  state.products      = normalized.slice();
+  state.allProducts   = sortProductsForDisplay_(normalized);   // ★v3.56 種類ごとに白米→玄米
+  state.products      = state.allProducts.slice();
   // ★v3.45 (2026-11-28) その場の2次も300円・500円で打つ（社長「500円と300円の表示に統一して」）。
   //   通常レジは2次の2品を一覧から外しているので、切り替えた時に使う原本をここで持っておく。
   state.secondProducts = rawProducts.map(p => ({ ...p, price: Number(p.price) })).filter(is2ndProd_);
@@ -4684,7 +4718,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.55';
+var REG_VER_ = 'v3.56';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
