@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.41 (2026-12-03) 【ポジション別の指示書が夜に抜けた】12/2 23:40 の自動印刷で店の設定の読み口（Firebase store）が起動直後の 500 を返し、1回で諦めて揚げ場・調理場・スチコン前の3枚が黙って抜けた（社長「今日のポジション別指示書がプリントアウトされていない」）。★s4LoadPosCfg を最大4回（2・4・8秒あけて）読み直す。取れなかった時は window.__posSkipped を立て、夜の印刷ログに ⚠ を出す。GAS変更なし。 -->
 <!-- kanri.html v4.40 (2026-12-02) 【既定の配分表をエリア配分に】社長「明日からはこのエリア配分の赤坂・銀座だけエリアの数字を出すパターンでやる」「デフォの配分表はエリア配分表になります」→A案。★一括印刷（📚ボタン・夜23:40の自動印刷＝kanri-print-all.mjs も同じ printAllForDay）の配分表を 拠点配分2部 → エリア配分2部 に。s1Res の写しを arToAreaData で畳んで area-body に描く（Mac印刷の2部まとめも area で効く・_printAllLabel に「エリア配分」）。★開いた時の最初のタブ＝🗺エリア配分（タブの先頭・開いたら今日を自動取得）。一括印刷が終わって戻るのもエリア配分。★一括印刷・予定表・ラベル・帳票のボタン（#s1-shared-btns）は、エリア配分／拠点配分の開いている方の操作欄へ移す（DOMは1組だけ＝idの重複なし）。日付は ar⇔s1 を同期。📋拠点配分タブは残す。GAS変更なし。 -->
 <!-- kanri.html v4.39 (2026-12-02) 【エリア配分：中計より右の太線を3拠点ごと】社長「エリア別の配分表 後半の拠点の太線を3拠点毎にして」（A案＝エリア配分だけ）。★visBoundaryCls の中計より右の数え方を、data._groupOf がある時（🗺エリア配分）だけ 4→3 に。📋拠点配分は4拠点ごとのまま。中計より左の線は不変。GAS変更なし。 -->
 <!-- kanri.html v4.38 (2026-12-02) 【ラベル・帳票の配達日は21時で切り替え】社長「配分表のラベル印刷・帳票印刷の日付変更線を21時にして、翌日分がそこで見れるように。0時すぎたら当日」。★拠点配分タブの「配達日」欄の初期値＝21時より前は今日／21時以降は明日（以前は常に明日＝0時すぎに開くと翌々日）。手で選ぶまでは1分ごとと押した時に時刻で決め直す（開きっぱなしでも切り替わる）。手で選んだ日付は優先。拠点配分の日付・一括印刷・23:40の自動印刷は変更なし。GAS変更なし。 -->
@@ -3392,11 +3393,18 @@ function s4OrderFor(cfg, pos) {
 }
 const S4_POS_URL = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/store?mode=shikomiPos&store=honten';
 async function s4LoadPosCfg() {
-  try {
-    const r = await fetch(S4_POS_URL + '&_cb=' + Date.now(), { cache: 'no-store' });
-    const j = await r.json();
-    return (j && j.ok && Array.isArray(j.positions) && j.positions.length) ? j : null;
-  } catch (e) { console.warn('ポジションの設定が取れません:', e); return null; }
+  // ★v4.41 起動直後の 500 を1回で諦めない（12/2 23:40 に 500 で3枚が黙って抜けた）。2・4・8秒あけて最大4回
+  const waits = [0, 2000, 4000, 8000];
+  for (let i = 0; i < waits.length; i++) {
+    if (waits[i]) await new Promise(r => setTimeout(r, waits[i]));
+    try {
+      const r = await fetch(S4_POS_URL + '&_cb=' + Date.now(), { cache: 'no-store' });
+      const j = await r.json();
+      if (j && j.ok && Array.isArray(j.positions) && j.positions.length) return j;
+      console.warn('ポジションの設定が取れません（' + (i + 1) + '回目・' + r.status + '）');
+    } catch (e) { console.warn('ポジションの設定が取れません（' + (i + 1) + '回目）:', e); }
+  }
+  return null;
 }
 /** そのキー（SHK…／ING:…／RICE）がポジションの紙に載るか */
 function s4PosHas(cfg, pos, key) {
@@ -9165,6 +9173,7 @@ async function printAllForDay(viaMac) {
       s4LoadPosCfg()                                                                        // ★v4.32 取れなければ null（3枚を飛ばすだけ）
     ]);
     s4PosCfg = pc;
+    window.__posSkipped = !pc;   // ★v4.41 夜の印刷ログに出す
     if (!t || !t.ok) throw new Error('当日: ' + ((t && t.error) || '不明'));
     prepToday = t;
     // 翌日ぶんは取れなくても当日ぶんの印刷は止めない（3枚目だけ飛ばす）
