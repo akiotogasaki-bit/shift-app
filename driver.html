@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.35 (2026-12-03) 【振替元の終わり際は［回収］を止める】社長決定 C（レジ v3.57・GAS 2026-12-03 と両方）。12/2 芝パーク②の残り18個を柚木さんが車で芝パークへ運んで記録（12:47 回収→12:55 補充）し、芝パークのレジも振替で同じ18個を受け取った＝実物1回・記録2回（②+11,900円／芝パーク−10,700円）。★hoCollectBlock_：振替元（拠点マスタ「自動振替先」あり＝芝パーク②・パソナ②・ソフバン②）が締めた／営業終了の20分前を過ぎた後は、［回収］・巡回の「下げる」・回収チェック後の自動の［回収］を止めて「残りは◯◯のレジが振替で受け取ります」と出す。受け取り側がもう締めている日（ソフバン②→ソフバン）や「受取なし」で片付いた日は止めない。昼の引き上げは止めない。★すり抜けた分は、GAS getPendingHandover が振替の既定値から引く。 -->
 <!-- driver v8.34 (2026-12-03) 【回収チェックは「確認だけ」・積んだ記録は［回収］1本に】社長決定 A2。★12/2 にソフバン・ソフバン②で同じ弁当が2回「車載回収」になった。原因＝回収チェックの［🚚 車に積む］が**確認と同時に積んだ記録まで立てていた**のに、ドライバーは先に車の画面の［回収］で積んだ記録を入れていた（入口が2つ）。社長「残数を確かめることと車に積むことは別」。★**直した形**＝回収チェックのボタンは［✅ 確認して回収済みにする］1つ（kind='' で送る＝サーバーは残数の照合と現金だけ記録し、移動を立てない）。［🔄 移動］［🚚 車に積む］は出さない。確認が済んだら**車の画面の［回収］を、その拠点と残数が入った状態で開く**（openCollectAfterCheck_）。ドライバーは中身を見て［この内容で引き上げる］を押すだけ＝手間は1タップ増えるだけ。★**二重を防ぐ引き算**＝この拠点から出た移動のうち、販売員がまだ確かめていない（J列＝未確認）ものは、申告残数にまだ数えられている可能性が高いので、既定値から引く（GAS getMoveConfirms&loc=）。引いた時は画面に「すでに回収登録済み◯個を引いています」と出す。取れなかった時は引かずに開き、その旨を出す。★GAS変更なし。 -->
 <!-- driver v8.33(2026-12-03) 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で」。★銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他（満腹・カツ重・豚丼・カキフライ等）→他社製品→お茶。種類の中は白米→玄米。マスタを読んだ直後に1回並べ替える（sortProductsForDisplay_）＝回収・車載・移動・巡回すべて同じ順。レジ v3.56 と同じ並び。GAS変更なし。 -->
 <!-- driver v8.32 (2026-12-01) 【巡回の到着を残す】社長「到着の記録と照らし合わせて」→ 巡回で拠点をタップしても端末の中だけで記録が無かった。★タップした瞬間に「誰が・どの拠点に・何時」を Firebase（shadow の ptVisit → t/{FC}/ops/ptVisits/days/{日付}/v）へ1行送る（同じ拠点を3分以内に選び直した時は送らない）。画面の見た目・動きは変えない。見る＝shadowReport?visits=1。目的＝主力がピーク前に切れた拠点に、ドライバーが寄っていたか（送らなかっただけか）を分ける。 -->
@@ -9188,6 +9189,15 @@ async function ptSubmit() {
   }
   const name = _moveLocName_(ptPicked);
   const done = [];
+  // ★v8.35 振替元（芝パーク②など）の終わり際は「下げる」を止める（残りはレジの振替で渡す）
+  if (Object.keys(back).length) {
+    const hoMsg = await hoCollectBlock_(ptPicked);
+    if (hoMsg) {
+      showToast(hoMsg, 'error', 8000);
+      if (btn) { btn.disabled = false; btn.textContent = 'この内容で反映する'; }
+      return;
+    }
+  }
   try {
     if (Object.keys(put).length) {
       const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
@@ -9377,12 +9387,52 @@ async function openCollectModal() {
       : '車載の残りが取れませんでした。回収の登録はできます。';
   }
 }
+/* ★v8.35 (2026-12-03) 社長決定 C：振替元（拠点マスタ「自動振替先」がある拠点＝芝パーク②・パソナ②・ソフバン②）の
+   残りは、受け取り側のレジの「振替」で渡す。ドライバーが車で運んで記録すると、振替ともう一度数えて二重になる
+   （12/2 芝パーク②→芝パーク 18個。②+11,900円／芝パーク−10,700円）。
+   止める条件（全部満たす時だけ）：
+     ①振替元である ②受け取り側がまだ締めていない（締めていれば振替は起きない＝ソフバン②→ソフバンは毎日これ）
+     ③振替がまだ「受取なし」で片付いていない ④振替元が締めた／営業終了の20分前を過ぎた
+   ④より前（昼の引き上げ）は止めない。止めた時は理由の文を返す。止めない時は ''。
+   受け取り待ちが取れない時は ①②④だけで決める（止める側に倒す）。 */
+async function hoCollectBlock_(fromId) {
+  try {
+    const from = (state.locations || []).find(l => String(l.id) === String(fromId));
+    const raw = from && String(from.handoverTo || '').trim();
+    if (!raw) return '';
+    const to = (state.locations || []).find(l => String(l.id) === raw || String(l.name) === raw);
+    if (!to) return '';
+    const toRep = (state.reportsByLoc || {})[to.id];
+    if (toRep && toRep.status === 'final') return '';                 // 受け取り側が締めた＝振替は起きない
+    const fromClosed = !!((state.reportsByLoc || {})[from.id] && state.reportsByLoc[from.id].status === 'final');
+    let nearEnd = false;
+    const m = String(from.closeTime || '').match(/^(\d{1,2}):(\d{2})/);
+    if (m) {
+      const now = new Date(), endMin = (+m[1]) * 60 + (+m[2]);
+      nearEnd = (now.getHours() * 60 + now.getMinutes()) >= endMin - 20;
+    }
+    if (!fromClosed && !nearEnd) return '';                           // 昼の引き上げは止めない
+    try {
+      const j = await fetchJsonWithTimeout_(`${GAS_URL}?action=getPendingHandover&loc=${encodeURIComponent(to.id)}&_cb=${Date.now()}`,
+                                            COLLECTION_FETCH_TIMEOUT_MS);
+      const d = j && j.ok && (j.done || []).find(x => String(x.fromLocationId) === String(from.id));
+      if (d && d.state === '受取なし') return '';                     // 今日は振替しなかった
+      if (d && d.state === '確定')
+        return from.name + ' の残りは、' + to.name + ' のレジで振替として受け取り済みです。車には積まないでください';
+    } catch (e) { console.warn('getPendingHandover:', e); }
+    return from.name + ' の残りは、' + to.name + ' のレジが「振替」で受け取ります。車には積まず、そのまま ' + to.name + ' へ渡してください';
+  } catch (e) { console.warn('hoCollectBlock_:', e); return ''; }
+}
+
 /* ★v8.34 (2026-12-03) 社長決定 A2：回収チェック（確認だけ）の後に、拠点と残りの数が入った［回収］を開く。
    【なぜ引き算するか】12/2 ソフバン・ソフバン②で、先に［回収］で積んだ弁当を回収チェックの［車に積む］が
      もう一度積み、同じ弁当が2回車載に入った。販売員がまだ確かめていない（J列＝未確認）この拠点からの持ち出しは、
      申告残数にまだ数えられている可能性が高いので、既定値から引いておく。数はドライバーが見て直せる。
    取れなかった時は引かずに開き、その旨を出す（開かないと積んだ記録が丸ごと抜ける方が痛い）。 */
 async function openCollectAfterCheck_(locId, detail) {
+  // ★v8.35 振替元（芝パーク②など）は残りをレジの振替で渡すので、車への回収を開かない
+  const hoMsg = await hoCollectBlock_(locId);
+  if (hoMsg) { showToast(hoMsg, 'success', 8000); return; }
   const preset = {};
   Object.keys(detail || {}).forEach(pid => { const q = Number(detail[pid]) || 0; if (q > 0) preset[pid] = q; });
   let subTotal = 0, gotConfirms = false;
@@ -9440,6 +9490,9 @@ async function submitCollect() {
   if (!cvPickedLoc) { showToast('引き上げる拠点を選んでください', 'error'); return; }
   const qty = collectMoveQtys_('cv-products');
   if (Object.keys(qty).length === 0) { showToast('個数を入れてください', 'error'); return; }
+  // ★v8.35 振替元（芝パーク②など）の終わり際は［回収］を止める（残りはレジの振替で渡す）
+  const hoMsg = await hoCollectBlock_(cvPickedLoc);
+  if (hoMsg) { showToast(hoMsg, 'error', 8000); return; }
 
   const btn = document.getElementById('cv-send-btn');
   if (btn) { btn.disabled = true; btn.textContent = '送信中…'; }

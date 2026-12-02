@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.57 (2026-12-03) 【振替：ドライバーが先に運んだ分を引く】社長決定 C。12/2 芝パーク②の残り18個を柚木さんが車で芝パークへ運んで記録し、さらに芝パークのレジが振替で同じ18個を受け取って、②+11,900円・芝パーク−10,700円の締めの差になった。★GAS getPendingHandover が既定値（申告残数）から、②から出た移動のうち販売員がまだ確かめていない分を引き、alreadyMoved（引いた個数）を返す。受け取り画面に「ドライバーが先に運んで記録した◯個を引いています」を出す。ドライバー v8.35 は振替元の終わり際の［回収］を止める。要: メインGAS 2026-12-03。 -->
 <!-- register v3.56 (2026-12-03) 【商品の並び】社長「種類毎に白米・玄米の順で」。★各タブの中を 銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他→他社製品→お茶、種類の中は白米→玄米に（これまでは単価マスタの行の順で、全六タブは白米を全部並べてから玄米・エビハンの白と玄が離れていた）。applyMasterToState で1回並べ替え（sortProductsForDisplay_）。タブの順は変わらない。driver v8.33 と同じ並び。GAS変更なし。 -->
 <!-- register v3.55 (2026-12-02) 【移動の確認：押したら「送信中…」】12/2 六楽内「合ってる」が何回押しても押せない。実際は記録できていたが、昼は返事まで10〜20秒かかり、その間ボタンが何も変わらず押し直しは黙って捨てていた。押した瞬間に灰色の「送信中…」、25秒で返事が無ければ打ち切って押し直しを促す。GAS変更なし。 -->
 <!-- register v3.54 (2026-12-02) 【提出ボタンの二重送信を止める】平河町で39秒に5回押され、同じ締めが5本送られ現金差異アラートが5件。押したら「送信中…」で押せなくし、送らずに止まった時だけ戻す。GAS変更なし。 -->
@@ -3957,9 +3958,14 @@ function openHandoverModal(i) {
   hoVals = {};
   (p.items || []).forEach(it => { hoVals[it.productId] = String(Number(it.qty) || 0); });
   document.getElementById('handover-title').textContent = '📥 ' + p.fromLocationName + ' から受け取り';
-  document.getElementById('handover-note').innerHTML = p.closed
+  document.getElementById('handover-note').innerHTML = (p.closed
     ? `${escHo_(p.fromLocationName)} が締めた時の残数が入っています。<b>実際に受け取った数と違う時だけ直してください。</b>`
-    : `${escHo_(p.fromLocationName)} はまだ締めていません（スポットの日など）。<b>受け取った数を入れてください。</b>`;
+    : `${escHo_(p.fromLocationName)} はまだ締めていません（スポットの日など）。<b>受け取った数を入れてください。</b>`)
+    /* ★v3.57 (2026-12-03) ドライバーが先に車で運んで記録した分は、GAS が既定値から引いて返す（二重に受け取らない） */
+    + (Number(p.alreadyMoved) > 0
+        ? `<br><span style="color:#F4C430;">※ ドライバーが先に運んで記録した <b>${Number(p.alreadyMoved)}個</b> を引いています。`
+          + (Number(p.total) > 0 ? '' : 'ほかに受け取った物が無ければ「今日は受け取りが無かった」を押してください。') + `</span>`
+        : '');
   renderHandoverList_();
   document.getElementById('handover-modal').classList.add('show');
 }
@@ -4718,7 +4724,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.56';
+var REG_VER_ = 'v3.57';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
