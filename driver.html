@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- driver v8.33 (2026-12-03) 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で」。★銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他（満腹・カツ重・豚丼・カキフライ等）→他社製品→お茶。種類の中は白米→玄米。マスタを読んだ直後に1回並べ替える（sortProductsForDisplay_）＝回収・車載・移動・巡回すべて同じ順。レジ v3.56 と同じ並び。GAS変更なし。 -->
+<!-- driver v8.34 (2026-12-03) 【回収チェックは「確認だけ」・積んだ記録は［回収］1本に】社長決定 A2。★12/2 にソフバン・ソフバン②で同じ弁当が2回「車載回収」になった。原因＝回収チェックの［🚚 車に積む］が**確認と同時に積んだ記録まで立てていた**のに、ドライバーは先に車の画面の［回収］で積んだ記録を入れていた（入口が2つ）。社長「残数を確かめることと車に積むことは別」。★**直した形**＝回収チェックのボタンは［✅ 確認して回収済みにする］1つ（kind='' で送る＝サーバーは残数の照合と現金だけ記録し、移動を立てない）。［🔄 移動］［🚚 車に積む］は出さない。確認が済んだら**車の画面の［回収］を、その拠点と残数が入った状態で開く**（openCollectAfterCheck_）。ドライバーは中身を見て［この内容で引き上げる］を押すだけ＝手間は1タップ増えるだけ。★**二重を防ぐ引き算**＝この拠点から出た移動のうち、販売員がまだ確かめていない（J列＝未確認）ものは、申告残数にまだ数えられている可能性が高いので、既定値から引く（GAS getMoveConfirms&loc=）。引いた時は画面に「すでに回収登録済み◯個を引いています」と出す。取れなかった時は引かずに開き、その旨を出す。★GAS変更なし。 -->
+<!-- driver v8.33(2026-12-03) 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で」。★銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他（満腹・カツ重・豚丼・カキフライ等）→他社製品→お茶。種類の中は白米→玄米。マスタを読んだ直後に1回並べ替える（sortProductsForDisplay_）＝回収・車載・移動・巡回すべて同じ順。レジ v3.56 と同じ並び。GAS変更なし。 -->
 <!-- driver v8.32 (2026-12-01) 【巡回の到着を残す】社長「到着の記録と照らし合わせて」→ 巡回で拠点をタップしても端末の中だけで記録が無かった。★タップした瞬間に「誰が・どの拠点に・何時」を Firebase（shadow の ptVisit → t/{FC}/ops/ptVisits/days/{日付}/v）へ1行送る（同じ拠点を3分以内に選び直した時は送らない）。画面の見た目・動きは変えない。見る＝shadowReport?visits=1。目的＝主力がピーク前に切れた拠点に、ドライバーが寄っていたか（送らなかっただけか）を分ける。 -->
 <!-- driver v8.31 (2026-12-01) 【👥 担当：だれが変えたかを残す】社長決定C「全員で（変えられる）、記録を残す」。★拠点の振り分けを保存すると入力者（ログイン名）をメインGAS「担当例外ログ」に残し、各拠点の下に「最後に変えた人：◯◯ 12/1 21:40」（主担当に戻した時も出る）。配達はもともと「最後に入れた人」を表示。変えられる人は絞らない（今アプリに入る7人は全員が社員属性のため、社員で絞っても変わらないと確認済み）。要メインGAS 2026-12-01 以降。 -->
 <!-- driver v8.30 (2026-12-01) 【👥 担当タブ（旧📅 ルート）】社長「芝エリアのドライバーが配達に回って、担当エリアの分を他のドライバーに散らすことがある」。振り分けは大串さん。★日付＝「今日」（21時で翌日へ切替＝今の時刻＋3時間）から8日を並べる＋ほかの日はカレンダー。★🚚 配達＝案件ごとに担当（ドライバー＋社長）を選ぶ（getDeliveryAssign／setDeliveryDrivers・シート「配達担当」・Cockpit「今日の配達」と同じ所に書く・後勝ち・最後に入れた人を表示）。★拠点＝エリアごと（芝が一番上で開いた状態・ほかは畳む）。持つ人を1人選び、主担当と違う人の時だけ「巡回には主担当が戻る」☑（なし＝担当例外「代理」／あり＝「納品」）。主担当が配達に入るとエリア見出しに「◯◯さん配達あり」。★下に「この日の振り分け」。要メインGAS @1025。 -->
@@ -2445,6 +2446,7 @@ body {
     <div class="sv-box">
       <div class="mv-title">📥 車へ回収</div>
       <div class="sv-stock" id="cv-stock">車載の残り …</div>
+      <div class="sv-stock" id="cv-prefill-note" style="display:none;background:#FFF6D6;color:#7A5A00;"></div>
       <div class="sv-sec">どこから引き上げる？</div>
       <div class="sv-loc-grid" id="cv-loc-grid"></div>
       <div class="sv-sec">何を何個？</div>
@@ -5295,10 +5297,16 @@ function renderCashModal_(net) {
   }
 
   const okBtn = document.getElementById('cash-modal-ok');
-  if (okBtn) { okBtn.style.display = (onStep1 || hasResidual) ? 'none' : ''; okBtn.disabled = okDisabled; }
+  /* ★v8.34 (2026-12-03) 社長決定 A2：回収チェックは「確認だけ」。残りがあっても［移動］［車に積む］は出さず、
+     ［✅ 確認して回収済みにする］1つ。積んだ記録は確認の後に開く車の画面の［回収］で付ける（openCollectAfterCheck_）。 */
+  if (okBtn) {
+    okBtn.style.display = onStep1 ? 'none' : '';
+    okBtn.disabled = okDisabled;
+    if (okBtn.textContent !== '保存中…') okBtn.textContent = hasResidual ? '✅ 確認して回収済みにする' : '回収済みにする';
+  }
   const kindBox  = document.getElementById('cc-kind-btns');
   const kindHint = document.getElementById('cc-kind-hint');
-  if (kindBox)  kindBox.style.display  = (!onStep1 && hasResidual) ? '' : 'none';
+  if (kindBox)  kindBox.style.display  = 'none';
   if (kindHint) kindHint.style.display = (!onStep1 && hasResidual) ? '' : 'none';
   ['cc-btn-move', 'cc-btn-second'].forEach(function (bid) {
     const b = document.getElementById(bid);
@@ -5343,6 +5351,8 @@ async function confirmCash(kind) {
   const planned = (kind === '移動') ? ccPlannedTo.slice() : [];   // ★v8.28 2次販売は行き先を選ばない（車載に積む）
   // ★2026-08-18 当日欠勤（レジ未開始）。closeCashModal() で ccNoRegister が戻るので控えを取る。
   const noReg = ccNoRegister;
+  // ★v8.34 確認の後に開く［回収］の既定値。closeCashModal() で ccVals が消えるので先に控える。
+  const afterDetail = (!kind && (ccResidualTotal_() || 0) > 0) ? ccResidualDetail_() : null;
   // ★2026-08-18 当日欠勤は「まだ売っていない弁当を丸ごと動かす」操作なので、必ず一度止めて確認する。
   //   サーバー側でも `開始ログ` に行が無い拠点にしか出さないが、押し間違いは現場で必ず起きる。
   if (noReg) {
@@ -5581,6 +5591,10 @@ async function confirmCash(kind) {
       }
     } else {
       showToast('現金有高を記録し回収済みにしました', 'success');
+    }
+    // ★v8.34 確認が済んだら、残りの数が入った［回収］を開く（積んだ記録はここで付ける）
+    if (afterDetail) {
+      try { openCollectAfterCheck_(id, afterDetail); } catch (e) { console.warn('openCollectAfterCheck_:', e); }
     }
   } catch (e) {
     console.warn('confirmCash error:', e);
@@ -9349,6 +9363,8 @@ let cvPickedLoc = '';
 
 async function openCollectModal() {
   cvPickedLoc = '';
+  const pn = document.getElementById('cv-prefill-note');
+  if (pn) { pn.style.display = 'none'; pn.textContent = ''; }
   const m = document.getElementById('cv-modal');
   if (m) m.classList.add('show');
   renderMoveProducts_('cv-products', {});
@@ -9359,6 +9375,49 @@ async function openCollectModal() {
     box.innerHTML = st && st.remaining
       ? ('車載の残り <b>' + st.remaining.total + '個</b>　（' + _esc(st.vehicle.name) + '）引き上げるとここに戻ります')
       : '車載の残りが取れませんでした。回収の登録はできます。';
+  }
+}
+/* ★v8.34 (2026-12-03) 社長決定 A2：回収チェック（確認だけ）の後に、拠点と残りの数が入った［回収］を開く。
+   【なぜ引き算するか】12/2 ソフバン・ソフバン②で、先に［回収］で積んだ弁当を回収チェックの［車に積む］が
+     もう一度積み、同じ弁当が2回車載に入った。販売員がまだ確かめていない（J列＝未確認）この拠点からの持ち出しは、
+     申告残数にまだ数えられている可能性が高いので、既定値から引いておく。数はドライバーが見て直せる。
+   取れなかった時は引かずに開き、その旨を出す（開かないと積んだ記録が丸ごと抜ける方が痛い）。 */
+async function openCollectAfterCheck_(locId, detail) {
+  const preset = {};
+  Object.keys(detail || {}).forEach(pid => { const q = Number(detail[pid]) || 0; if (q > 0) preset[pid] = q; });
+  let subTotal = 0, gotConfirms = false;
+  try {
+    const j = await fetchJsonWithTimeout_(`${GAS_URL}?action=getMoveConfirms&loc=${encodeURIComponent(locId)}&_cb=${Date.now()}`,
+                                          COLLECTION_FETCH_TIMEOUT_MS);
+    if (j && j.ok && Array.isArray(j.items)) {
+      gotConfirms = true;
+      j.items.filter(it => it && it.leg === 'depart').forEach(it => {
+        Object.keys(it.qty || {}).forEach(pid => {
+          const have = Number(preset[pid]) || 0;
+          const take = Math.min(have, Number(it.qty[pid]) || 0);
+          if (take > 0) { preset[pid] = have - take; subTotal += take; }
+        });
+      });
+    }
+  } catch (e) { console.warn('getMoveConfirms:', e); }
+  Object.keys(preset).forEach(pid => { if (!(preset[pid] > 0)) delete preset[pid]; });
+  const nonTea = {};
+  _moveNonTeaProducts_().forEach(p => { if (preset[p.id]) nonTea[p.id] = preset[p.id]; });
+  const name = _moveLocName_(locId);
+  if (!Object.keys(nonTea).length) {
+    if (subTotal > 0) showToast(name + ' の残りは、すでに［回収］で ' + subTotal + '個 登録済みです。追加で積む分はありません', 'success', 6000);
+    return;
+  }
+  openCollectModal();               // 同期部分で中身を空にしてから、下で拠点と数を入れる
+  cvPickedLoc = locId;
+  renderCollectLocs_();
+  renderMoveProducts_('cv-products', nonTea);
+  const pn = document.getElementById('cv-prefill-note');
+  if (pn) {
+    pn.innerHTML = '<b>' + _esc(name) + '</b> の残りを入れてあります。車に積んだ数を確かめて［この内容で引き上げる］を押してください'
+      + (subTotal > 0 ? '<br>※ すでに［回収］で登録済みの <b>' + subTotal + '個</b> を引いています' : '')
+      + (gotConfirms ? '' : '<br>※ 登録済みの回収を確かめられませんでした。二重にならないよう数を見てください');
+    pn.style.display = '';
   }
 }
 function closeCollectModal() {
@@ -11219,8 +11278,8 @@ function rtEscapeHtml(s) {
       <button class="cash-modal-btn second" id="cc-btn-second" onclick="confirmCash('2次販売')" disabled>🚚 車に積む（2次販売へ）</button>
     </div>
     <div class="cc-kind-hint" id="cc-kind-hint" style="display:none;">
-      移動＝残った弁当を別の拠点へ運ぶ（下ろす拠点は移動タブで登録）<br>
-      車に積む＝残りを自分の車載に入れる。2次販売の場所に着いたら、移動タブの「🛒 2次に置く」で置く（置いた時に2次の納品になります）
+      確認が済むと、残りの数が入った「📥 車へ回収」の画面が開きます。<br>
+      車に積んだ数を確かめて［この内容で引き上げる］を押してください（2次販売へは、着いてから移動タブの「🛒 2次に置く」）
     </div>
   </div>
 </div>
