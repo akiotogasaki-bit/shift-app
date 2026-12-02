@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.40 (2026-12-02) 【既定の配分表をエリア配分に】社長「明日からはこのエリア配分の赤坂・銀座だけエリアの数字を出すパターンでやる」「デフォの配分表はエリア配分表になります」→A案。★一括印刷（📚ボタン・夜23:40の自動印刷＝kanri-print-all.mjs も同じ printAllForDay）の配分表を 拠点配分2部 → エリア配分2部 に。s1Res の写しを arToAreaData で畳んで area-body に描く（Mac印刷の2部まとめも area で効く・_printAllLabel に「エリア配分」）。★開いた時の最初のタブ＝🗺エリア配分（タブの先頭・開いたら今日を自動取得）。一括印刷が終わって戻るのもエリア配分。★一括印刷・予定表・ラベル・帳票のボタン（#s1-shared-btns）は、エリア配分／拠点配分の開いている方の操作欄へ移す（DOMは1組だけ＝idの重複なし）。日付は ar⇔s1 を同期。📋拠点配分タブは残す。GAS変更なし。 -->
 <!-- kanri.html v4.39 (2026-12-02) 【エリア配分：中計より右の太線を3拠点ごと】社長「エリア別の配分表 後半の拠点の太線を3拠点毎にして」（A案＝エリア配分だけ）。★visBoundaryCls の中計より右の数え方を、data._groupOf がある時（🗺エリア配分）だけ 4→3 に。📋拠点配分は4拠点ごとのまま。中計より左の線は不変。GAS変更なし。 -->
 <!-- kanri.html v4.38 (2026-12-02) 【ラベル・帳票の配達日は21時で切り替え】社長「配分表のラベル印刷・帳票印刷の日付変更線を21時にして、翌日分がそこで見れるように。0時すぎたら当日」。★拠点配分タブの「配達日」欄の初期値＝21時より前は今日／21時以降は明日（以前は常に明日＝0時すぎに開くと翌々日）。手で選ぶまでは1分ごとと押した時に時刻で決め直す（開きっぱなしでも切り替わる）。手で選んだ日付は優先。拠点配分の日付・一括印刷・23:40の自動印刷は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.38 (2026-12-02) 【エリア配分：ビズ・パソナ・銀座は前半に1列】社長「今日のエリア配分表　前半ビズ・パソナ・銀座を入れて。赤坂エリア・銀座エリアの合計からは今いった3箇所を抜いた個数にして」。★AR_KEEP_LOCS_（Bizタワー・パソナ・銀座、拠点名の完全一致）はエリア計に入れず、車載前の拠点として前半計に入る。赤坂計・銀座計はこの3拠点を抜いた数（エリアの車載は入ったまま）。GAS変更なし。 -->
@@ -2442,8 +2443,8 @@ body {
 </div>
 
 <div class="tab-bar">
-  <button class="tab-btn active" data-tab="sheet1">📋 拠点配分</button>
-  <button class="tab-btn" data-tab="area">🗺 エリア配分</button>
+  <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
+  <button class="tab-btn" data-tab="sheet1">📋 拠点配分</button>
   <button class="tab-btn" data-tab="sheet2">📦 午前盛り出し</button>
   <button class="tab-btn" data-tab="sheet3">🚚 午後便盛り出し</button>
   <button class="tab-btn" data-tab="sheet4">🍳 仕込み</button>
@@ -2457,13 +2458,14 @@ body {
 </div>
 
 <!-- シート1 -->
-<div class="tab-pane active" id="tab-sheet1">
+<div class="tab-pane" id="tab-sheet1">
   <div class="ctrl-bar">
     <label>日付：</label>
     <input type="date" id="s1-date-input">
     <button class="btn btn-primary" id="s1-btn-fetch">取得</button>
     <button class="btn btn-print" onclick="window.print()">🖨 印刷</button>
     <button class="btn btn-print" onclick="macPrintCurrent()" title="この Mac の印刷係が軽いPDFにしてプリンターへ送ります（Brother で止まる時用）">🖨 Macで印刷</button>
+    <span id="s1-shared-btns" style="display:contents;">
     <button class="btn btn-print" id="s1-btn-print-all" onclick="printAllForDay()" style="background:#ef6c00;color:#fff;border-color:#ef6c00;font-weight:bold;">📚 一括印刷</button>
     <button class="btn btn-print" onclick="printAllForDay(true)" style="background:#2e7d32;color:#fff;border-color:#2e7d32;font-weight:bold;" title="印刷画面を出さずに、この Mac の印刷係がまとめてプリンターへ送ります">📚 Macで一括印刷</button>
     <button class="btn btn-print" onclick="macPrintDriverPlan()" style="background:#1565c0;color:#fff;border-color:#1565c0;font-weight:bold;" title="この日のドライバー予定表（全エリア）を、いまの配分で作ってこの Mac からプリンターへ送ります">🚚 予定表 全エリア印刷</button>
@@ -2473,13 +2475,14 @@ body {
       <button class="btn btn-print" onclick="macPrintLabels()" style="background:#6d4c41;color:#fff;border-color:#6d4c41;font-weight:bold;" title="この配達日の段ボールラベル（A4 2面・1箱1枚）を、いまの注文で作ってこの Mac からプリンターへ送ります">📦 ラベル</button>
       <button class="btn btn-print" onclick="macPrintDocs()" style="background:#455a64;color:#fff;border-color:#455a64;font-weight:bold;" title="この配達日の請求書・納品書・領収書を freee から読んで、この Mac からプリンターへ送ります（普通紙）">🧾 帳票</button>
     </span>
+    </span>
     <span class="status-msg" id="s1-status-msg"></span>
   </div>
   <div id="sheet1-body"></div>
 </div>
 
 <!-- ★v4.27 エリア配分（拠点配分と同じデータ。芝・神谷・お茶の水・赤坂はエリア1列、銀座は拠点ごと、車載は別列） -->
-<div class="tab-pane" id="tab-area">
+<div class="tab-pane active" id="tab-area">
   <div class="ctrl-bar">
     <label>日付：</label>
     <input type="date" id="ar-date-input">
@@ -5135,6 +5138,7 @@ function arToAreaData(data, colorMap) {
 async function fetchArea() {
   const dateVal = document.getElementById('ar-date-input').value;
   if (!dateVal) { arSetStatus('日付を選択してください', true); return; }
+  document.getElementById('s1-date-input').value = dateVal;   // ★v4.40 一括印刷・予定表はこの日付を読む
   arSetStatus('取得中…');
   document.getElementById('area-body').innerHTML = '';
   try {
@@ -5162,6 +5166,25 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
     fetchArea();
   });
 });
+/* ★v4.40 一括印刷・予定表・ラベル・帳票のボタンは1組だけ持ち、開いている配分タブの操作欄へ移す */
+function arMoveSharedBtns(tab) {
+  const g = document.getElementById('s1-shared-btns');
+  const pane = document.getElementById('tab-' + tab);
+  if (!g || !pane) return;
+  const bar = pane.querySelector('.ctrl-bar');
+  const st = bar && bar.querySelector('.status-msg');
+  if (bar && g.parentNode !== bar) bar.insertBefore(g, st || null);
+}
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  if (btn.dataset.tab !== 'area' && btn.dataset.tab !== 'sheet1') return;
+  btn.addEventListener('click', () => arMoveSharedBtns(btn.dataset.tab));
+});
+document.getElementById('s1-date-input').addEventListener('change', e => { document.getElementById('ar-date-input').value = e.target.value; });
+document.getElementById('ar-date-input').addEventListener('change', e => { document.getElementById('s1-date-input').value = e.target.value; });
+// 開いた時＝エリア配分が先頭。今日を取りに行く
+arMoveSharedBtns('area');
+document.getElementById('ar-date-input').value = document.getElementById('s1-date-input').value || TODAY;
+fetchArea();
 
 // ═══════════════════════════════════════
 // シート2
@@ -9055,12 +9078,12 @@ async function printAllForDay(viaMac) {
   // ② 事前確認
   const okConfirm = viaMac ? confirm(
     dateVal + ' を Mac の印刷係でまとめて印刷します。\n\n' +
-    '拠点配分(2部) → 午前便 → (午後便) →\n' +
+    'エリア配分(2部) → 午前便 → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n\n' +
     '印刷画面は出ません。1枚あたり数秒〜20秒ほどかかります。\n開始しますか?'
   ) : confirm(
     dateVal + ' の一括印刷を開始します。\n\n' +
-    '拠点配分(2部) → 午前便 → (午後便) →\n' +
+    'エリア配分(2部) → 午前便 → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n' +
     '※金曜は3枚目が「土日月」の合算になります。\n\n' +
     '印刷ダイアログが順番に 6〜7 回開きます。\n' +
@@ -9109,6 +9132,11 @@ async function printAllForDay(viaMac) {
     s1Res._driverColorMap = colorMap;
     s1Res._s2 = s2Res; s1Res._s3 = s3Res;   // ★v4.29 包材の配達ぶん
     s4DelivNames = s4DelivNamesFrom(s2Res);   // ★v4.33 揚げる順番の切り替え（配達にささみかつ）
+    // ★v4.40 配分表はエリア配分を刷る（写しを畳む＝拠点配分の描画と混ざらない）
+    const arSrc = JSON.parse(JSON.stringify(s1Res));
+    arSrc._s2 = s2Res; arSrc._s3 = s3Res;
+    renderSheet1(arToAreaData(arSrc, colorMap));
+    document.getElementById('ar-date-input').value = dateVal;
     renderSheet1(s1Res);
     renderSheet2(s2Res);
 
@@ -9149,7 +9177,7 @@ async function printAllForDay(viaMac) {
   _printAllPrepToday = prepToday;
 
   // ⑦ 印刷キュー構築（要素はオブジェクト。仕込みは data と区分を持つ）
-  _printAllQueue = [{ tab: 'sheet1' }, { tab: 'sheet1' }, { tab: 'sheet2' }];  // 拠点配分は2部
+  _printAllQueue = [{ tab: 'area' }, { tab: 'area' }, { tab: 'sheet2' }];  // ★v4.40 エリア配分を2部（以前は拠点配分2部）
   if (hasAfternoon) {
     _printAllQueue.push({ tab: 'sheet3' });
   }
@@ -9246,8 +9274,8 @@ function _printAllFinish() {
   // sheet1に戻す
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
-  const sheet1Btn = document.querySelector('.tab-btn[data-tab="sheet1"]');
-  const sheet1Pane = document.getElementById('tab-sheet1');
+  const sheet1Btn = document.querySelector('.tab-btn[data-tab="area"]');   // ★v4.40 戻るのはエリア配分
+  const sheet1Pane = document.getElementById('tab-area');
   if (sheet1Btn) sheet1Btn.classList.add('active');
   if (sheet1Pane) sheet1Pane.classList.add('active');
   s1SetStatus('✅ 一括印刷完了');
@@ -9427,7 +9455,7 @@ async function _macPrintQueue() {
   try {
     for (let i = 0; i < _printAllQueue.length; i++) {
       const item = _printAllQueue[i];
-      if (item.tab === 'sheet1' && i > 0 && _printAllQueue[i - 1].tab === 'sheet1') { docs[docs.length - 1].copies++; continue; }
+      if ((item.tab === 'sheet1' || item.tab === 'area') && i > 0 && _printAllQueue[i - 1].tab === item.tab) { docs[docs.length - 1].copies++; continue; }
       s1SetStatus('Macで一括印刷の準備中... (' + (i + 1) + '/' + _printAllQueue.length + ') ' + _printAllLabel(item));
       _printAllActivate(item);
       await new Promise(r => setTimeout(r, 150));
@@ -9488,6 +9516,7 @@ async function s4PrintPositions() {
 function _printAllLabel(item) {
   const labels = {
     'sheet1': '拠点配分',
+    'area': 'エリア配分',
     'sheet2': '午前便盛り出し',
     'sheet3': '午後便盛り出し'
   };
