@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.52 (2026-12-02) 【移動のダブルチェック：レジの上の黄色い帯】社長決定 A案。ドライバーが登録した移動（車からの補充・車への回収・通常の移動）を、受け取った／出した拠点の販売員が販売画面の上の帯で［数えて合ってる］［違う］。違う時は担当ドライバーへLINE（数を直すのはドライバー）。在庫への反映は今までどおり確認を待たない＝レジは止めない。一覧は Firebase（live/{日}.moveConfirmJson）を1分おきに読む。読めない時だけ GAS getMoveConfirms（5分おき）。締めの画面に未確認の件数を出す。要: メインGAS 2026-12-02b（confirmMoveReg・getMoveConfirms・車載補充/回収を未確認で記録）・Firebase ingest（moveConfirmJson）。 -->
 <!-- register v3.51 (2026-12-02) 【締めの「あるはずのお金」：移動を計算のたびに取り直す・数が合わない弁当を出す・サーバーに残す】12/1 赤坂4拠点のプラス差異の調査結果（引き継ぎ_赤坂の締めプラス差異_2026-12-01）。原因はPayPayではなく、在庫から出した売上がレジで打った売上より少なかったこと。★①「計算する」（と締めの送信前の再計算）のたびに移動±を取り直す（10秒で諦めて手持ち・残数の欄は書き換えない）。パソナは締め画面を開いた後に着いた車載補充7個が売上に入らず +4,900 になっていた。★②レジで打った数と在庫から出した数（納品＋移動−賄い−残り）が違う弁当を商品ごとに赤枠で出す（2次レジ・切替後は出さない）。青山は海苔弁2個＋賄いを残りにも数えた1個で +2,700（ギャラと同額は偶然）。★③あるはずのお金・使ったPayPayとその出どころ・ギャラ・差・合わない弁当・移動±を submitReport の expect で送り、メインGASが『締め検算ログ』に1行書く。古いGASは無視するだけ。要: メインGAS @2026-12-02。 -->
 <!-- register v3.50 (2026-12-01) 【締めを Firebase にも置く（M1 並走）】計画_Firebase移行の段取り_2026-12-01 の M1。★締め（submitReport）・2次切替の1次の締め・報告の修正を、GAS に送る前に同じ中身で Firebase の受け口 shadow にも送る（closingId 付き）。GAS の返事（届いたか・状態コード）と残数の2本目の結果も closingAck で送る。★画面の見た目・GAS への送り方は一切変えない。Firebase 側は毎日 17:40／23:40 に報告ログ・残数照合ログと突き合わせる（closingCompare）。 -->
 <!-- register v3.49 (2026-11-30) 【残数の空欄を見分けやすく】銀座が v3.48 でも締められなかった。売り切れた商品の残数欄が空欄なのに薄い「0」（placeholder）が見えて、入れたつもりになっていた。★placeholder を「未入力」にし、空欄の間は赤枠・薄赤（.rc-res:placeholder-shown）。残数を空欄から数える決まりは変えない。GAS変更なし。 -->
@@ -1241,6 +1242,9 @@ html, body { overscroll-behavior-y: contain; }
   <!-- ★2026-08-20 v3.27【拠点振替】②から回ってきた弁当の受け取りバナー。
        押されるまで消えない（社長選択の逃げ道＝締めでも引き留める）。 -->
   <div id="handover-banner" style="display:none;"></div>
+
+  <!-- ★v3.52 移動のダブルチェック。押されるまで消えない（販売は止めない） -->
+  <div id="mvc-banner" style="display:none;"></div>
 
   <!-- ★v3.38 2次販売への切り替え（切り替えた後は「2次販売中」の表示になる） -->
   <div id="sw2nd-bar" style="display:none;"></div>
@@ -2554,7 +2558,7 @@ function showScreen(name) {
   // ★2026-08-20 v3.27【拠点振替】販売画面に入るたびに受け取り待ちを取り直す。
   //   入口が7か所（通常フロー・引き継ぎ・復元・締めから戻る…）あるので、
   //   個別に呼ぶと必ずどれか付け忘れる。ここ1か所に集約する（60秒スロットル）。
-  if (name === 'register') { try { loadHandover_(false); } catch (e) {} }
+  if (name === 'register') { try { loadHandover_(false); } catch (e) {} try { loadMoveConfirms_(false); } catch (e) {} }
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -3764,6 +3768,110 @@ async function hoGateBeforeClose_() {
     + '受け取っている場合はキャンセルして、少し待ってからもう一度押してください。');
 }
 
+/* ★v3.52 (2026-12-02)【移動のダブルチェック】社長決定 A案。
+   ドライバーが登録した移動を、販売員が販売画面の上の黄色い帯で確かめる。
+   ・一覧は Firebase の live/{日}.moveConfirmJson（GAS が移動のたびに1分以内に送る）を1分おきに読む。
+     Firebase が読めない時だけ GAS getMoveConfirms（/exec を混ませないよう5分おき）。
+   ・押した分は手元で即座に消す（Firebase に反映されるまで最大1〜2分かかるため、mvcDone で隠し続ける）。
+   ・在庫の数は確認を待たずに動いている。帯は「記録と実物が合っているか」を見るためだけのもの。 */
+let mvcItems = [], mvcFbAt = 0, mvcGasAt = 0, mvcBusy = false;
+const mvcDone = {};
+function mvcKey_(it) { return it.id + '|' + it.leg; }
+async function mvcFromFb_(locId) {
+  try {
+    if (typeof fbReady_ === 'undefined' || !fbReady_) return null;
+    const who = await Promise.race([fbReady_, new Promise(r => setTimeout(() => r(null), 3000))]);
+    if (!who || !who.tenant || !window.firebase) return null;
+    const d = await firebase.firestore().doc('t/' + who.tenant + '/live/' + fbJstYmd_()).get();
+    const v = d.exists ? d.data() : null;
+    if (!v || typeof v.moveConfirmJson !== 'string') return null;
+    const all = JSON.parse(v.moveConfirmJson || '{}') || {};
+    return Array.isArray(all[locId]) ? all[locId] : [];
+  } catch (e) { return null; }
+}
+async function loadMoveConfirms_(force) {
+  try {
+    if (IS_2ND || isSwitched_()) { mvcItems = []; renderMoveConfirmBanner_(); return; }
+    const locId = state.location && state.location.id;
+    if (!locId) return;
+    const now = Date.now();
+    if (!force && now - mvcFbAt < 45000) return;
+    mvcFbAt = now;
+    let list = await mvcFromFb_(locId);
+    if (list === null) {
+      if (!force && now - mvcGasAt < 5 * 60000) return;
+      mvcGasAt = now;
+      const j = await (await fetch(`${state.GAS_URL}?action=getMoveConfirms&loc=${encodeURIComponent(locId)}&_cb=${now}`,
+                                   { method: 'GET', redirect: 'follow', cache: 'no-store' })).json();
+      if (!j || !j.ok) return;
+      list = Array.isArray(j.items) ? j.items : [];
+    }
+    mvcItems = list.filter(it => it && it.id && !mvcDone[mvcKey_(it)]);
+    renderMoveConfirmBanner_();
+  } catch (e) { console.warn('移動の確認の取得に失敗:', e); }
+}
+function mvcQtyText_(qty) {
+  const names = {};
+  (state.products || []).forEach(p => { names[p.id] = p.displayName || p.name; });
+  return Object.keys(qty || {}).filter(k => Number(qty[k]) > 0)
+    .map(k => `${escHo_(names[k] || k)}×${Number(qty[k])}`).join('・');
+}
+function renderMoveConfirmBanner_() {
+  const box = document.getElementById('mvc-banner');
+  if (!box) return;
+  if (!mvcItems.length) { box.style.display = 'none'; box.innerHTML = ''; return; }
+  box.style.display = 'block';
+  const btn = 'border:none;border-radius:6px;padding:7px 10px;font-size:13px;font-weight:700;cursor:pointer;flex-shrink:0;';
+  box.innerHTML = `<div style="background:#F4C430;color:#000;padding:6px 14px;font-size:12px;font-weight:700;">`
+    + `🔎 移動を確かめてください（${mvcItems.length}件）— 実物を数えてから押してください</div>`
+    + mvcItems.map((it, i) => {
+        const total = Object.values(it.qty || {}).reduce((a, v) => a + (Number(v) || 0), 0);
+        const head = it.leg === 'arrive'
+          ? `🚚 ${escHo_(it.at)} ${escHo_(it.other)} から <b>${total}個 入りました</b>`
+          : `📤 ${escHo_(it.at)} ${escHo_(it.other)} へ <b>${total}個 出しました</b>`;
+        return `<div style="background:#FFF6D5;color:#222;padding:8px 14px;font-size:13px;border-bottom:1px solid #E8D58A;`
+          + `display:flex;align-items:center;justify-content:space-between;gap:8px;">`
+          + `<span style="line-height:1.4;">${head}<br><span style="font-size:12px;">${mvcQtyText_(it.qty)}</span>`
+          + (it.driver ? `<span style="font-size:11px;opacity:.7;">（${escHo_(it.driver)}）</span>` : '') + `</span>`
+          + `<span style="display:flex;gap:6px;flex-shrink:0;">`
+          + `<button onclick="mvcAnswer_(${i}, true)" style="${btn}background:#1B5E20;color:#FFF;">合ってる</button>`
+          + `<button onclick="mvcAnswer_(${i}, false)" style="${btn}background:#C0392B;color:#FFF;">違う</button>`
+          + `</span></div>`;
+      }).join('');
+}
+async function mvcAnswer_(i, ok) {
+  const it = mvcItems[i];
+  if (!it || mvcBusy) return;
+  let note = '';
+  if (!ok) {
+    note = prompt('何が違いましたか？\n（例：白米ではなく玄米が2個／1個少なかった／来ていない）');
+    if (note === null) return;
+  }
+  mvcBusy = true;
+  try {
+    const j = await (await fetch(state.GAS_URL, {
+      method: 'POST', redirect: 'follow',
+      body: JSON.stringify({ action: 'confirmMoveReg', id: it.id, leg: it.leg, ok: !!ok, note: note,
+                             locationId: state.location && state.location.id,
+                             userId: state.userId, userName: state.userName })
+    })).json();
+    if (!j || !j.ok) throw new Error((j && j.error) || '記録できませんでした');
+    mvcDone[mvcKey_(it)] = 1;
+    mvcItems = mvcItems.filter(x => !mvcDone[mvcKey_(x)]);
+    renderMoveConfirmBanner_();
+    showToast(ok ? '確認しました' : 'ドライバーに「違う」と伝えました', 2500);
+  } catch (e) {
+    alert('⚠️ ' + (e && e.message ? e.message : e) + '\n\n電波を確かめて、もう一度押してください。');
+  } finally { mvcBusy = false; }
+}
+setInterval(() => {
+  try {
+    if (document.hidden) return;
+    const sc = document.getElementById('screen-register');
+    if (sc && sc.classList.contains('active')) loadMoveConfirms_(false);
+  } catch (e) {}
+}, 60000);
+
 function renderHandoverBanner_() {
   const box = document.getElementById('handover-banner');
   if (!box) return;
@@ -4554,7 +4662,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.51';
+var REG_VER_ = 'v3.52';
 function closingIdOf_(locId) {
   return (String(locId || 'L') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).replace(/[^A-Za-z0-9_-]/g, '');
 }
@@ -4984,6 +5092,7 @@ async function calcExpected_(opts) {
     const btn0 = document.getElementById('btn-expect');
     if (btn0) btn0.textContent = '計算中…';
     try { await withTimeout_(refreshMoveAdj_().then(() => { state._moveAdjAt = new Date().toISOString(); }), 10000); } catch (e) {}
+    try { await withTimeout_(loadMoveConfirms_(true), 5000); } catch (e) {}   // ★v3.52 未確認の移動の件数
   }
   const yen = n => '¥' + (Number(n) || 0).toLocaleString();
   let sales = 0;
@@ -5021,6 +5130,8 @@ async function calcExpected_(opts) {
           + `（納品${m.delivery}・移動${m.mv >= 0 ? '+' : ''}${m.mv}${m.mk ? '・賄い' + m.mk : ''}・残り${m.res}）</div>`).join('')
       + `<div style="opacity:.8;margin-top:4px;">残りの数え直し・賄いを残りに入れていないか・車の補充や回収の入れ忘れを確かめてください。合っていれば、そのまま進んでかまいません。</div></div>`
     : '';
+  const mvcN = (IS_2ND || isSwitched_()) ? 0 : mvcItems.length;   // ★v3.52
+  const mvcHtml = mvcN > 0 ? `<div style="margin-top:6px;font-size:12px;color:#C0392B;font-weight:700;">🔎 まだ確かめていない移動が ${mvcN}件あります。販売画面に戻り、上の黄色い帯で確かめてください（違っていれば差の原因です）</div>` : '';
   const pendHtml = pendN > 0 ? `<div style="margin-top:6px;font-size:12px;">🚚 車から下ろした ${pendN}個がまだ到着になっていません（到着を押すと売上に入ります）</div>` : '';
   const ppNote = useActual ? '（PayPayの記録）'
     : (pa.status === 'waiting' ? '（PayPayの記録を取得中のため、いまはアプリの入力。取れたら自動で直ります）'
@@ -5033,7 +5144,7 @@ async function calcExpected_(opts) {
     + `<div style="display:flex;justify-content:space-between;"><span>ギャラ</span><span>− ${yen(gig)}</span></div>`
     + `<div style="display:flex;justify-content:space-between;"><span>開始金</span><span>＋ ${yen(start)}</span></div>`
     + `<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:6px;padding-top:6px;font-size:16px;font-weight:800;color:var(--ink);"><span>レジに残っているはずの現金</span><span>${yen(expectCash)}</span></div>`
-    + mmHtml + pendHtml
+    + mmHtml + pendHtml + mvcHtml
     + `<div style="font-size:12px;margin-top:6px;">ギャラを受け取ってから、金庫の現金を数えて下の「レジ有高」に入れてください。<br>このあとドライバーも現金を数えて照合します。</div>`;
   const btn = document.getElementById('btn-expect');
   if (btn) btn.textContent = '計算し直す';
