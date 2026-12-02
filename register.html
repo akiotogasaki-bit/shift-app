@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.54 (2026-12-02) 【提出ボタンの二重送信を止める】平河町で39秒に5回押され、同じ締めが5本送られ現金差異アラートが5件。押したら「送信中…」で押せなくし、送らずに止まった時だけ戻す。GAS変更なし。 -->
 <!-- register v3.53 (2026-12-02) 【版の番号を画面に出す】社長指示。販売画面の上「販売レジ v3.53 ・ 拠点を選び直す」。開き直して新しくなったかを販売員が自分で確かめる。GAS変更なし。 -->
 <!-- register v3.52 (2026-12-02) 【移動のダブルチェック：レジの上の黄色い帯】社長決定 A案。ドライバーが登録した移動（車からの補充・車への回収・通常の移動）を、受け取った／出した拠点の販売員が販売画面の上の帯で［数えて合ってる］［違う］。違う時は担当ドライバーへLINE（数を直すのはドライバー）。在庫への反映は今までどおり確認を待たない＝レジは止めない。一覧は Firebase（live/{日}.moveConfirmJson）を1分おきに読む。読めない時だけ GAS getMoveConfirms（5分おき）。締めの画面に未確認の件数を出す。要: メインGAS 2026-12-02b（confirmMoveReg・getMoveConfirms・車載補充/回収を未確認で記録）・Firebase ingest（moveConfirmJson）。 -->
 <!-- register v3.51 (2026-12-02) 【締めの「あるはずのお金」：移動を計算のたびに取り直す・数が合わない弁当を出す・サーバーに残す】12/1 赤坂4拠点のプラス差異の調査結果（引き継ぎ_赤坂の締めプラス差異_2026-12-01）。原因はPayPayではなく、在庫から出した売上がレジで打った売上より少なかったこと。★①「計算する」（と締めの送信前の再計算）のたびに移動±を取り直す（10秒で諦めて手持ち・残数の欄は書き換えない）。パソナは締め画面を開いた後に着いた車載補充7個が売上に入らず +4,900 になっていた。★②レジで打った数と在庫から出した数（納品＋移動−賄い−残り）が違う弁当を商品ごとに赤枠で出す（2次レジ・切替後は出さない）。青山は海苔弁2個＋賄いを残りにも数えた1個で +2,700（ギャラと同額は偶然）。★③あるはずのお金・使ったPayPayとその出どころ・ギャラ・差・合わない弁当・移動±を submitReport の expect で送り、メインGASが『締め検算ログ』に1行書く。古いGASは無視するだけ。要: メインGAS @2026-12-02。 -->
@@ -4663,7 +4664,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.53';
+var REG_VER_ = 'v3.54';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5806,7 +5807,25 @@ function recalcFinal() {
   window.scrollTo(0, 0);
 }
 
+/* ★v3.54 (2026-12-02) 提出ボタンの二重送信を止める。12/2 平河町で「報告を提出する」が39秒に5回押され、同じ締めが5本
+   報告ログに入り現金差異アラートが5件飛んだ。v3.51〜3.52 で送る前に移動の取り直し（最大10秒＋5秒）を待つようになったのに、
+   ボタンが押せるまま・何も表示が変わらなかったため。押したら「送信中…」にして押せなくし、送らずに止まった時だけ戻す。 */
+let _submitBusy = false;
 async function submitFinal() {
+  if (_submitBusy) return;
+  _submitBusy = true;
+  const b = document.getElementById('btn-submit-final');
+  const label = b ? b.textContent : '';
+  if (b) { b.disabled = true; b.textContent = '送信中…（そのままお待ちください）'; }
+  let sent = false;
+  try { sent = await submitFinalInner_(); }
+  finally {
+    // 送った後も数秒は押せないままにする（完了画面へ移った後の連打を拾わない）。修正画面から送り直す時には戻っている。
+    setTimeout(() => { _submitBusy = false; if (b) { b.disabled = false; b.textContent = label || '報告を提出する'; } }, sent ? 5000 : 0);
+  }
+}
+
+async function submitFinalInner_() {
   // ★2026-07-29 B案：送信直前に必ず再集計する。集計後に賄い／遅刻を触っても
   //   totalSalary・makanaiBonus が古いまま送られ、現金誤差が±300になっていた。
   // ★2026-08-06 calcFinal を async にしたので await する。await しないと
@@ -5935,6 +5954,7 @@ async function submitFinal() {
   showScreen('complete');
   // ★2026-07-31 締め送信後にPayPay照合を開始（結果は数十秒後にこの画面へ出る）
   try { startPayPayCheck(); } catch (e) { console.error('PayPay照合の開始に失敗:', e); }
+  return true;
 }
 
 // ═══════════════════════════════════════════════════════════════
