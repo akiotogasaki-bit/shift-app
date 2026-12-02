@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.53 (2026-12-02) 【版の番号を画面に出す】社長指示。販売画面の上「販売レジ v3.53 ・ 拠点を選び直す」。開き直して新しくなったかを販売員が自分で確かめる。GAS変更なし。 -->
 <!-- register v3.52 (2026-12-02) 【移動のダブルチェック：レジの上の黄色い帯】社長決定 A案。ドライバーが登録した移動（車からの補充・車への回収・通常の移動）を、受け取った／出した拠点の販売員が販売画面の上の帯で［数えて合ってる］［違う］。違う時は担当ドライバーへLINE（数を直すのはドライバー）。在庫への反映は今までどおり確認を待たない＝レジは止めない。一覧は Firebase（live/{日}.moveConfirmJson）を1分おきに読む。読めない時だけ GAS getMoveConfirms（5分おき）。締めの画面に未確認の件数を出す。要: メインGAS 2026-12-02b（confirmMoveReg・getMoveConfirms・車載補充/回収を未確認で記録）・Firebase ingest（moveConfirmJson）。 -->
 <!-- register v3.51 (2026-12-02) 【締めの「あるはずのお金」：移動を計算のたびに取り直す・数が合わない弁当を出す・サーバーに残す】12/1 赤坂4拠点のプラス差異の調査結果（引き継ぎ_赤坂の締めプラス差異_2026-12-01）。原因はPayPayではなく、在庫から出した売上がレジで打った売上より少なかったこと。★①「計算する」（と締めの送信前の再計算）のたびに移動±を取り直す（10秒で諦めて手持ち・残数の欄は書き換えない）。パソナは締め画面を開いた後に着いた車載補充7個が売上に入らず +4,900 になっていた。★②レジで打った数と在庫から出した数（納品＋移動−賄い−残り）が違う弁当を商品ごとに赤枠で出す（2次レジ・切替後は出さない）。青山は海苔弁2個＋賄いを残りにも数えた1個で +2,700（ギャラと同額は偶然）。★③あるはずのお金・使ったPayPayとその出どころ・ギャラ・差・合わない弁当・移動±を submitReport の expect で送り、メインGASが『締め検算ログ』に1行書く。古いGASは無視するだけ。要: メインGAS @2026-12-02。 -->
 <!-- register v3.50 (2026-12-01) 【締めを Firebase にも置く（M1 並走）】計画_Firebase移行の段取り_2026-12-01 の M1。★締め（submitReport）・2次切替の1次の締め・報告の修正を、GAS に送る前に同じ中身で Firebase の受け口 shadow にも送る（closingId 付き）。GAS の返事（届いたか・状態コード）と残数の2本目の結果も closingAck で送る。★画面の見た目・GAS への送り方は一切変えない。Firebase 側は毎日 17:40／23:40 に報告ログ・残数照合ログと突き合わせる（closingCompare）。 -->
@@ -1040,7 +1041,7 @@ html, body { overscroll-behavior-y: contain; }
   <div class="app-header">
     <div>
       <div class="header-title">🍱 お江戸弁当</div>
-      <div class="header-sub">本日の拠点を選択してください</div>
+      <div class="header-sub">本日の拠点を選択してください <span class="reg-ver" style="opacity:.6;"></span></div>
     </div>
     <div class="header-user" id="user-name-location">読み込み中...</div>
   </div>
@@ -1223,7 +1224,7 @@ html, body { overscroll-behavior-y: contain; }
   <div class="app-header" style="background:#111;">
     <div>
       <div class="header-title" id="reg-location-name" onclick="switchLocation_()" style="cursor:pointer;">拠点名</div>
-      <div class="header-sub" style="color:rgba(255,255,255,.6);" onclick="switchLocation_()">販売レジ ・ <u>拠点を選び直す</u></div>
+      <div class="header-sub" style="color:rgba(255,255,255,.6);" onclick="switchLocation_()">販売レジ <span class="reg-ver"></span> ・ <u>拠点を選び直す</u></div>
     </div>
     <div style="display:flex;align-items:center;gap:6px;">
       <span class="header-user" id="reg-sales-count" style="color:#F4C430;">0個</span>
@@ -4662,7 +4663,12 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.52';
+var REG_VER_ = 'v3.53';
+/* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
+(function () {
+  const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
+})();
 function closingIdOf_(locId) {
   return (String(locId || 'L') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)).replace(/[^A-Za-z0-9_-]/g, '');
 }
