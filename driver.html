@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.36 (2026-12-03) 【版の番号を画面に出す】社長決定 A。それまで版は先頭コメントにしか無く、相談・Firebase の記録に載る FB_PROBE_VER_ は v8.20 から上げ忘れて全員「8.20」だった＝古い画面の端末を見分けられなかった。★DRIVER_VER_ を1つ置き、①ヘッダーの日付の横 ②読み込み画面 に「v8.36」と薄く出す（レジ v3.53 の .reg-ver と同じ形・class drv-ver）。★FB_PROBE_VER_（相談の「版」・fbProbe）と巡回の到着記録（ptVisit）の ver も DRIVER_VER_ から取る＝版を上げる場所は DRIVER_VER_ の1か所だけ。GAS変更なし。 -->
 <!-- driver v8.35 (2026-12-03) 【振替元の終わり際は［回収］を止める】社長決定 C（レジ v3.57・GAS 2026-12-03 と両方）。12/2 芝パーク②の残り18個を柚木さんが車で芝パークへ運んで記録（12:47 回収→12:55 補充）し、芝パークのレジも振替で同じ18個を受け取った＝実物1回・記録2回（②+11,900円／芝パーク−10,700円）。★hoCollectBlock_：振替元（拠点マスタ「自動振替先」あり＝芝パーク②・パソナ②・ソフバン②）が締めた／営業終了の20分前を過ぎた後は、［回収］・巡回の「下げる」・回収チェック後の自動の［回収］を止めて「残りは◯◯のレジが振替で受け取ります」と出す。受け取り側がもう締めている日（ソフバン②→ソフバン）や「受取なし」で片付いた日は止めない。昼の引き上げは止めない。★すり抜けた分は、GAS getPendingHandover が振替の既定値から引く。 -->
 <!-- driver v8.34 (2026-12-03) 【回収チェックは「確認だけ」・積んだ記録は［回収］1本に】社長決定 A2。★12/2 にソフバン・ソフバン②で同じ弁当が2回「車載回収」になった。原因＝回収チェックの［🚚 車に積む］が**確認と同時に積んだ記録まで立てていた**のに、ドライバーは先に車の画面の［回収］で積んだ記録を入れていた（入口が2つ）。社長「残数を確かめることと車に積むことは別」。★**直した形**＝回収チェックのボタンは［✅ 確認して回収済みにする］1つ（kind='' で送る＝サーバーは残数の照合と現金だけ記録し、移動を立てない）。［🔄 移動］［🚚 車に積む］は出さない。確認が済んだら**車の画面の［回収］を、その拠点と残数が入った状態で開く**（openCollectAfterCheck_）。ドライバーは中身を見て［この内容で引き上げる］を押すだけ＝手間は1タップ増えるだけ。★**二重を防ぐ引き算**＝この拠点から出た移動のうち、販売員がまだ確かめていない（J列＝未確認）ものは、申告残数にまだ数えられている可能性が高いので、既定値から引く（GAS getMoveConfirms&loc=）。引いた時は画面に「すでに回収登録済み◯個を引いています」と出す。取れなかった時は引かずに開き、その旨を出す。★GAS変更なし。 -->
 <!-- driver v8.33(2026-12-03) 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で」。★銀しゃけ→あいもり→日替わり海苔弁→全六あり・なし→エビハン→その他（満腹・カツ重・豚丼・カキフライ等）→他社製品→お茶。種類の中は白米→玄米。マスタを読んだ直後に1回並べ替える（sortProductsForDisplay_）＝回収・車載・移動・巡回すべて同じ順。レジ v3.56 と同じ並び。GAS変更なし。 -->
@@ -1947,7 +1948,7 @@ body {
 <div id="screen-loading" class="screen active">
   <div class="loading-logo">
     <h1>🚚 ドライバー報告</h1>
-    <p>お江戸弁当 回収・残数入力</p>
+    <p>お江戸弁当 回収・残数入力 <span class="drv-ver" style="opacity:.6;"></span></p>
     <div class="loader"></div>
   </div>
 </div>
@@ -1978,7 +1979,7 @@ body {
   <div class="app-header">
     <div>
       <div class="header-title">🚚 ドライバー報告</div>
-      <div class="header-sub" id="main-date">--</div>
+      <div class="header-sub"><span id="main-date">--</span> <span class="drv-ver" style="opacity:.6;"></span></div>
     </div>
     <div style="display:flex;align-items:center;gap:8px;">
       <button type="button" class="drr-btn" id="cst-btn" onclick="cstOpen()" style="display:none;">💬 相談</button>
@@ -2615,7 +2616,13 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
-var FB_PROBE_VER_ = '8.20';
+/* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
+var DRIVER_VER_ = '8.36';
+(function () {
+  var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
+})();
+var FB_PROBE_VER_ = DRIVER_VER_;
 function fbProbe_(o) {
   var who = '', via = '';
   try { who = (state && state.userName) || ''; } catch (e) {}
@@ -8420,7 +8427,7 @@ function ptSendVisit_(id) {
     if (ptVisitLast_[id] && now - ptVisitLast_[id] < 180000) return;
     ptVisitLast_[id] = now;
     var who = ''; try { who = (state && state.userName) || ''; } catch (e) {}
-    shadowSend_({ action: 'ptVisit', locationId: id, who: who, ver: '8.32', clientTs: new Date(now).toISOString() });
+    shadowSend_({ action: 'ptVisit', locationId: id, who: who, ver: DRIVER_VER_, clientTs: new Date(now).toISOString() });
   } catch (e) {}
 }
 function ptPickLoc(id) { ptPicked = id; ptSendVisit_(id); ptRenderRows_(); }
