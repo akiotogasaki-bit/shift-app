@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.64 (2026-12-04) 【締めた後に売れた分をワンタップで記録】社長「締めて片付けている時にお客様が来て残りを売ることがちょくちょくある。その度に誤差が出る」→ A案。★完了画面に「🍱 締めた後に売れた」。商品の数を入れて［💴 現金で売れた］か［📱 PayPayで売れた］を押すだけ（お金は数え直さない）。★メインGAS afterCloseSale が締めの報告（レジ金額・販売数・現金/PayPay売上・商品別）と残数照合ログ（申告残数・残数詳細）にその分を足し引きする＝ドライバーの残数の既定値・金庫の差・PayPay突合がそのまま合う。★端末の数字にも足す＝あとで「＋ 追加販売する」から締め直しても二重にならない（締め直したら記録済みの一覧は消す）。★記録済みは完了画面に一覧で出て［取消］できる。ドライバーが回収チェックを済ませた後は受け付けない。告知あり（販売員のやることが増える）。 -->
 <!-- register v3.63 (2026-12-04) 【2次のギャラを返済に充てる人】社長決定A案（森ビル事案）。★スタッフ設定O列「2次ギャラ返済」に○の人は、2次販売のレジでギャラを抜かない＝あるはずのお金からギャラを引かず、画面に「返済に充当（抜かない）」と出す。送るのは totalSalary=0・repay2nd=額（メインGAS @1042 が報告ログ「返済充当」列へ）。古い版のレジから来てもサーバー側で同じ形に直す。告知なし（本人だけ）。 -->
 <!-- register v3.62 (2026-12-04) 【社員・ドライバーの締めにギャラが乗る】社長「直す」B案。★役割（社員・ドライバー＝0円）と固定給を、締めの計算のたびに最新のスタッフ一覧から引き直す（refreshStaffRole_）。これまでは朝の拠点選択で1回だけ、最大24時間前に端末が覚えた一覧で決まることがあり、12/1〜12/3 銀座新規（めぐさん・社員）に2,800〜3,000円が乗って締めのあとに手で抜いていた。★サーバー側（メインGAS submitReport）でも社員・ドライバーは0円で書く。告知あり（版の番号）。 -->
 <!-- register v3.61 (2026-12-03) 【申し送りに種類を付けて届け先を分けた】社長決定 A案・案1。★申し送り欄の上に「販売にまつわる事／システム／お金／その他」の4ボタン。本文を書いたのに種類を選んでいなければ締めを止める。★送る本文の頭に【販売】【システム】【お金】【その他】を付け、`memoKind` も一緒に送る。★届け先＝システム→Cockpit の確認事項（Firebase closing.js）／それ以外→今どおり担当ドライバーへ LINE（メインGAS submitReport）。★古いGAS・古いレジでも壊れない（種類が無ければ今どおりドライバーへ）。 -->
@@ -1542,6 +1543,9 @@ html, body { overscroll-behavior-y: contain; }
   </div>
 
   <div style="display:flex;flex-direction:column;gap:10px;width:100%;max-width:320px;margin-bottom:16px;">
+    <!-- ★v3.64 (2026-12-04) 締めた後に売れた分。お金は数え直さず、商品と現金/PayPayを押すだけ -->
+    <button onclick="openAfterClose_()" style="background:#F4C430;color:#1A1A1A;border:none;border-radius:12px;padding:15px 24px;font-size:16px;font-weight:800;font-family:inherit;cursor:pointer;">🍱 締めた後に売れた</button>
+    <div id="ac-list" style="display:none;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.3);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.7;"></div>
     <button onclick="resumeForAdditionalSales()" style="background:rgba(244,196,48,.25);color:#FFF;border:1px solid rgba(244,196,48,.7);border-radius:12px;padding:14px 24px;font-size:15px;font-weight:700;font-family:inherit;cursor:pointer;">＋ 追加販売する</button>
     <button id="btn-goto-edit" onclick="goToEdit()" style="background:rgba(255,255,255,.2);color:#FFF;border:1px solid rgba(255,255,255,.4);border-radius:12px;padding:12px 24px;font-size:14px;font-family:inherit;cursor:pointer;">📝 報告内容を確認・修正する</button>
   </div>
@@ -1674,6 +1678,25 @@ html, body { overscroll-behavior-y: contain; }
       <div class="change-amount" id="paypay-diff-amount">¥ —</div>
     </div>
     <button class="modal-confirm-btn" onclick="confirmPayPay()">会計を確定する</button>
+  </div>
+</div>
+
+<!-- ★v3.64 締めた後に売れた -->
+<div class="modal-overlay" id="ac-modal" onclick="if(event.target===this)closeAfterClose_()">
+  <div class="modal-sheet">
+    <button class="modal-close-x" onclick="closeAfterClose_()" aria-label="閉じる">✕</button>
+    <div class="modal-handle"></div>
+    <div class="modal-title">🍱 締めた後に売れた</div>
+    <p style="color:#aaa;margin:0 0 10px;font-size:12px;line-height:1.6;">売れた商品を押して数を入れ、最後に<span style="color:#F4C430;font-weight:700;">現金かPayPay</span>を押してください。<br>お金を数え直す必要はありません。</p>
+    <div id="ac-items" style="max-height:46vh;overflow-y:auto;"></div>
+    <div class="modal-row" style="margin-top:8px;">
+      <span class="modal-label">お会計</span>
+      <span class="modal-value accent" id="ac-total">¥0</span>
+    </div>
+    <div style="display:flex;gap:10px;margin-top:10px;">
+      <button id="ac-btn-cash"   class="modal-confirm-btn" style="flex:1;margin:0;" onclick="submitAfterClose_('cash')">💴 現金で売れた</button>
+      <button id="ac-btn-paypay" class="modal-confirm-btn" style="flex:1;margin:0;background:#E53935;color:#FFF;" onclick="submitAfterClose_('paypay')">📱 PayPayで売れた</button>
+    </div>
   </div>
 </div>
 
@@ -2614,6 +2637,7 @@ function showScreen(name) {
   //   入口が7か所（通常フロー・引き継ぎ・復元・締めから戻る…）あるので、
   //   個別に呼ぶと必ずどれか付け忘れる。ここ1か所に集約する（60秒スロットル）。
   if (name === 'register') { try { loadHandover_(false); } catch (e) {} try { loadMoveConfirms_(false); } catch (e) {} }
+  if (name === 'complete') { try { renderAfterCloseList_(); } catch (e) {} }   // ★v3.64
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -4742,7 +4766,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.63';
+var REG_VER_ = 'v3.64';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6071,6 +6095,7 @@ async function submitFinalInner_() {
       // 報告の送信結果が取れなくても残数だけは送っておく（後追いで突き合わせできる）
       try { sendClosingResidual(_closingId); } catch (e2) { console.error(e2); }
     });
+  try { acSave_([]); renderAfterCloseList_(); } catch (e) {}   // ★v3.64 締め直し＝締め後の分はこの締めに含まれた
   showScreen('complete');
   // ★2026-07-31 締め送信後にPayPay照合を開始（結果は数十秒後にこの画面へ出る）
   try { startPayPayCheck(); } catch (e) { console.error('PayPay照合の開始に失敗:', e); }
@@ -6227,6 +6252,141 @@ function resumeForAdditionalSales() {
   // レジ画面に戻る
   showScreen('register');
   showToast('追加販売モード：販売後、再度「締め →」で報告してください');
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ★v3.64 (2026-12-04) 締めた後に売れた分
+//   社長「締めて片付けている時にお客様が来て残りを売ることがちょくちょくある。その度に誤差が出る」→ A案。
+//   ・完了画面の「🍱 締めた後に売れた」→ 商品の数 → 現金／PayPay を押すだけ（お金は数え直さない）。
+//   ・メインGAS afterCloseSale が、締めの報告と残数の行にその分を足し引きする
+//     （ドライバーの残数の既定値・金庫の差・PayPay突合がそのまま合う）。
+//   ・この端末の数字（売上・販売数・残数）にも足す＝あとで「＋ 追加販売する」から締め直しても二重にならない。
+//   ・送れなかった時は端末の数字を変えない（押し直してもらう）。同じ売上IDは二度足さない。
+// ═══════════════════════════════════════════════════════════════
+let acQty = {};
+let acBusy = false;
+function acKey_() {
+  const d = new Date(), p = n => String(n).padStart(2, '0');
+  return 'oedo_afterclose_' + d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) + '_' + ((state.location && state.location.id) || '');
+}
+function acLoad_() { try { return JSON.parse(localStorage.getItem(acKey_()) || '[]') || []; } catch (e) { return []; } }
+function acSave_(list) { try { localStorage.setItem(acKey_(), JSON.stringify(list || [])); } catch (e) {} }
+function acProducts_() {
+  const sold = state.productSales || {}, deliv = state.deliveryCount || {}, adj = state.moveAdj || {};
+  return (state.products || []).filter(p => (Number(deliv[p.id]) || 0) + (Number(adj[p.id]) || 0) > 0 || (Number(sold[p.id]) || 0) > 0);
+}
+function openAfterClose_() {
+  acQty = {};
+  renderAfterCloseItems_();
+  document.getElementById('ac-modal').classList.add('show');
+}
+function closeAfterClose_() { document.getElementById('ac-modal').classList.remove('show'); }
+function acStep_(pid, d) {
+  acQty[pid] = Math.max(0, (acQty[pid] || 0) + d);
+  renderAfterCloseItems_();
+}
+function acTotal_() {
+  return acProducts_().reduce((s, p) => s + (acQty[p.id] || 0) * (Number(p.price) || 0), 0);
+}
+function renderAfterCloseItems_() {
+  const res = state.residualDetail || {};
+  const btn = 'width:40px;height:40px;border-radius:10px;border:1px solid #555;background:#2A2A2A;color:#FFF;font-size:20px;font-weight:700;';
+  document.getElementById('ac-items').innerHTML = acProducts_().map(p => {
+    const q = acQty[p.id] || 0;
+    const left = (res[p.id] !== undefined && res[p.id] !== '') ? `<span style="color:#888;font-size:11px;">（残り ${Number(res[p.id]) || 0}）</span>` : '';
+    return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #333;">
+      <div style="flex:1;font-size:14px;${q ? 'color:#F4C430;font-weight:700;' : ''}">${escapeAc_(p.name)} ${left}<div style="font-size:11px;color:#888;">¥${(Number(p.price) || 0).toLocaleString()}</div></div>
+      <button style="${btn}" onclick="acStep_('${p.id}',-1)">−</button>
+      <div style="width:28px;text-align:center;font-size:18px;font-weight:700;">${q}</div>
+      <button style="${btn}" onclick="acStep_('${p.id}',1)">＋</button>
+    </div>`;
+  }).join('') || '<div style="color:#aaa;font-size:13px;">商品がありません</div>';
+  const t = acTotal_();
+  document.getElementById('ac-total').textContent = '¥' + t.toLocaleString();
+  ['ac-btn-cash', 'ac-btn-paypay'].forEach(id => { const b = document.getElementById(id); b.disabled = (t <= 0) || acBusy; b.style.opacity = b.disabled ? '.45' : '1'; });
+}
+function escapeAc_(t) { return String(t == null ? '' : t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+async function acPost_(body) {
+  const res = await fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(body), redirect: 'follow' });
+  const t = await res.text();
+  let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!j) throw new Error('サーバーの返事が読めませんでした');
+  return j;
+}
+// 端末の数字に足す（sign=+1）／戻す（−1）。締め直しても合うように、営業中の会計と同じ所に入れる
+function acApplyLocal_(sale, sign) {
+  const teaIds = (state.products || []).filter(p => p.name.includes('お茶')).map(p => p.id);
+  if (sale.method === 'cash') state.cashSales += sign * sale.amount;
+  else { state.paypayAmount += sign * sale.amount; state.paypayReceivedTotal = (state.paypayReceivedTotal || 0) + sign * sale.amount; state.paypayCount += sign; }
+  state.residualDetail = state.residualDetail || {};
+  sale.items.forEach(it => {
+    state.soldCount += sign * it.qty;
+    state.productSales[it.productId] = Math.max(0, (state.productSales[it.productId] || 0) + sign * it.qty);
+    if (teaIds.includes(it.productId)) { state.teaSoldCount = Math.max(0, (state.teaSoldCount || 0) + sign * it.qty); return; }
+    if (state.residualDetail[it.productId] !== undefined && state.residualDetail[it.productId] !== '') {
+      state.residualDetail[it.productId] = Math.max(0, (Number(state.residualDetail[it.productId]) || 0) - sign * it.qty);
+    }
+  });
+  state.residualCount = Math.max(0, (Number(state.residualCount) || 0) - sign * sale.items.filter(it => !teaIds.includes(it.productId)).reduce((s, it) => s + it.qty, 0));
+  state.history = state.history || [];
+  if (sign > 0) {
+    state.history.unshift({ id: sale.id, timestamp: sale.time, method: sale.method, amount: sale.amount, paypayReceived: sale.method === 'paypay' ? sale.amount : 0,
+      couponAmount: 0, items: sale.items.map(i => ({ productId: i.productId, productName: i.name, qty: i.qty, price: i.price })), status: 'active', afterClose: true });
+  } else {
+    const h = state.history.find(x => x.id === sale.id); if (h) h.status = 'cancelled';
+  }
+  saveState();
+}
+async function submitAfterClose_(method) {
+  if (acBusy) return;
+  const items = acProducts_().filter(p => (acQty[p.id] || 0) > 0)
+    .map(p => ({ productId: p.id, name: p.name, qty: acQty[p.id], price: Number(p.price) || 0 }));
+  if (!items.length) return;
+  const amount = items.reduce((s, it) => s + it.qty * it.price, 0);
+  const now = new Date();
+  const sale = { id: 'ac_' + now.getTime() + '_' + Math.random().toString(36).slice(2, 7), method, amount, items,
+                 time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` };
+  acBusy = true; renderAfterCloseItems_();
+  try {
+    const j = await acPost_({ action: 'afterCloseSale', saleId: sale.id, method, items,
+      locationId: state.location.id, locationName: state.location.name, userId: state.userId, userName: state.userName });
+    if (!j.ok) { showToast('⚠️ ' + (j.error || '記録できませんでした。もう一度押してください'), 6000); return; }
+    acApplyLocal_(sale, +1);
+    const list = acLoad_(); list.push(sale); acSave_(list);
+    closeAfterClose_();
+    renderAfterCloseList_();
+    showToast(`記録しました（${method === 'cash' ? '現金' : 'PayPay'} ¥${amount.toLocaleString()}）`, 4000);
+  } catch (e) {
+    showToast('⚠️ 送れませんでした。電波を確かめてもう一度押してください', 6000);
+  } finally { acBusy = false; try { renderAfterCloseItems_(); } catch (e) {} }
+}
+async function cancelAfterClose_(id) {
+  const list = acLoad_();
+  const sale = list.find(s => s.id === id);
+  if (!sale || sale.cancelled) return;
+  if (!confirm(`${sale.time} ${sale.method === 'cash' ? '現金' : 'PayPay'} ¥${sale.amount.toLocaleString()} を取り消しますか？`)) return;
+  try {
+    const j = await acPost_({ action: 'afterCloseSale', cancel: id, locationId: state.location.id });
+    if (!j.ok) { showToast('⚠️ ' + (j.error || '取り消せませんでした'), 6000); return; }
+    if (!j.already) acApplyLocal_(sale, -1);
+    sale.cancelled = true; acSave_(list);
+    renderAfterCloseList_();
+    showToast('取り消しました');
+  } catch (e) { showToast('⚠️ 送れませんでした。もう一度押してください', 6000); }
+}
+function renderAfterCloseList_() {
+  const el = document.getElementById('ac-list');
+  if (!el) return;
+  const list = acLoad_().filter(s => !s.cancelled);
+  if (!list.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const cash = list.filter(s => s.method === 'cash').reduce((a, s) => a + s.amount, 0);
+  const pp   = list.filter(s => s.method !== 'cash').reduce((a, s) => a + s.amount, 0);
+  el.style.display = 'block';
+  el.innerHTML = `<div style="font-weight:700;margin-bottom:4px;">締めた後に売れた分（記録済み）</div>`
+    + list.map(s => `<div style="display:flex;align-items:center;gap:6px;">
+        <span style="flex:1;">${s.time} ${s.items.map(i => escapeAc_(i.name) + '×' + i.qty).join('・')}　${s.method === 'cash' ? '現金' : 'PayPay'} ¥${s.amount.toLocaleString()}</span>
+        <button onclick="cancelAfterClose_('${s.id}')" style="background:none;border:1px solid rgba(255,255,255,.5);color:#FFF;border-radius:8px;padding:2px 8px;font-size:11px;">取消</button></div>`).join('')
+    + `<div style="margin-top:4px;opacity:.85;">現金 ¥${cash.toLocaleString()}（レジに入れてください）／PayPay ¥${pp.toLocaleString()}</div>`;
 }
 
 // ═══════════════════════════════════════════════════════════════
