@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.65 (2026-12-04) 【締めた後に売れた：文字が読めない】入力画面（モーダル）の地が黒で文字も黒だった＝数を入れていない商品名と個数の数字が見えない。商品名と個数を白に。告知前に見つけたので v3.64 の告知は v3.65 で出す。GAS変更なし。 -->
 <!-- register v3.64 (2026-12-04) 【締めた後に売れた分をワンタップで記録】社長「締めて片付けている時にお客様が来て残りを売ることがちょくちょくある。その度に誤差が出る」→ A案。★完了画面に「🍱 締めた後に売れた」。商品の数を入れて［💴 現金で売れた］か［📱 PayPayで売れた］を押すだけ（お金は数え直さない）。★メインGAS afterCloseSale が締めの報告（レジ金額・販売数・現金/PayPay売上・商品別）と残数照合ログ（申告残数・残数詳細）にその分を足し引きする＝ドライバーの残数の既定値・金庫の差・PayPay突合がそのまま合う。★端末の数字にも足す＝あとで「＋ 追加販売する」から締め直しても二重にならない（締め直したら記録済みの一覧は消す）。★記録済みは完了画面に一覧で出て［取消］できる。ドライバーが回収チェックを済ませた後は受け付けない。告知あり（販売員のやることが増える）。 -->
 <!-- register v3.63 (2026-12-04) 【2次のギャラを返済に充てる人】社長決定A案（森ビル事案）。★スタッフ設定O列「2次ギャラ返済」に○の人は、2次販売のレジでギャラを抜かない＝あるはずのお金からギャラを引かず、画面に「返済に充当（抜かない）」と出す。送るのは totalSalary=0・repay2nd=額（メインGAS @1042 が報告ログ「返済充当」列へ）。古い版のレジから来てもサーバー側で同じ形に直す。告知なし（本人だけ）。 -->
 <!-- register v3.62 (2026-12-04) 【社員・ドライバーの締めにギャラが乗る】社長「直す」B案。★役割（社員・ドライバー＝0円）と固定給を、締めの計算のたびに最新のスタッフ一覧から引き直す（refreshStaffRole_）。これまでは朝の拠点選択で1回だけ、最大24時間前に端末が覚えた一覧で決まることがあり、12/1〜12/3 銀座新規（めぐさん・社員）に2,800〜3,000円が乗って締めのあとに手で抜いていた。★サーバー側（メインGAS submitReport）でも社員・ドライバーは0円で書く。告知あり（版の番号）。 -->
@@ -4766,7 +4767,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.64';
+var REG_VER_ = 'v3.65';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6295,9 +6296,9 @@ function renderAfterCloseItems_() {
     const q = acQty[p.id] || 0;
     const left = (res[p.id] !== undefined && res[p.id] !== '') ? `<span style="color:#888;font-size:11px;">（残り ${Number(res[p.id]) || 0}）</span>` : '';
     return `<div style="display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #333;">
-      <div style="flex:1;font-size:14px;${q ? 'color:#F4C430;font-weight:700;' : ''}">${escapeAc_(p.name)} ${left}<div style="font-size:11px;color:#888;">¥${(Number(p.price) || 0).toLocaleString()}</div></div>
+      <div style="flex:1;font-size:14px;color:#FFF;${q ? 'color:#F4C430;font-weight:700;' : ''}">${escapeAc_(p.name)} ${left}<div style="font-size:11px;color:#888;">¥${(Number(p.price) || 0).toLocaleString()}</div></div>
       <button style="${btn}" onclick="acStep_('${p.id}',-1)">−</button>
-      <div style="width:28px;text-align:center;font-size:18px;font-weight:700;">${q}</div>
+      <div style="width:28px;text-align:center;font-size:18px;font-weight:700;color:#FFF;">${q}</div>
       <button style="${btn}" onclick="acStep_('${p.id}',1)">＋</button>
     </div>`;
   }).join('') || '<div style="color:#aaa;font-size:13px;">商品がありません</div>';
