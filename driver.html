@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.42 (2026-12-04) 【締めた後に売れた分を反映済みと出す】社長決定 A案（レジ v3.64・メインGAS afterCloseSale と組）。販売員が締めた後に売った分は、サーバーが申告残数と報告のレジ金額に足し引き済み。★回収モーダルに「🍱 締めた後の販売 ◯個（現金◯円／PayPay◯円）を反映済み」の1行を出すだけ＝操作は増えない。★端末の報告が売れる前のままだと金庫の差がずれるので、getDeclaredResidual が返すいまのレジ金額・ギャラで上書きする。 -->
 <!-- driver v8.41 (2026-12-04) 【移動の記録ミス3パターンを仕組みで止める】社長決定（①B・②B・③B）。12/3 の締めの誤差の原因＝①TAKE「2次に置く」を同じ中身で2回（神保町2次21個・セカンド神谷12個）②締めた銀座への補充が2次へ回らない③大串さんがセカンド神谷から置かれていない数（500円13個・実在7個）を持ち出し。★①「2次に置く」の後は車載を /exec で取り直す（ptOwnPostAt_。置いた分がまだ車にあるように見えて「全部置く」を押し直していた）＋サーバーが車に残っていない数を返したら「それでも置く」の確認。★③通常の移動：出発拠点の残り（レジのデータから）を商品の横に出し、超えた数を送ろうとしたら確認。残りが分からない拠点は何も出さない。★②はメインGAS側（締めた2次へも回し、販売員と社長へLINE）。要メインGAS 2026-12-04。 -->
 <!-- driver v8.40 (2026-12-04) 【回収の書き込みを Firebase にも送る＝M2 書きの並走】社長決定「この形で作る」。回収の4本（現金有高 saveActualCash・残数 submitCollectionCheck・回収済み setCollected/unsetCollected・車への回収 collectToVehicle）の送信7か所で、GAS に送る**直前に同じ中身を** Firebase（shadow の m2w）へ、GAS の返事が来たら届いたかどうかを m2wAck へ投げる（m2wSend_/m2wAck_）。★GAS への送り方・画面・ドライバーのやることは変えていない（版の告知なし）。★結果は見ない・失敗しても何もしない（止める時は SHADOW_URL を '' に）。★門番 gates.js judgeM2w が毎日 17:40・23:40 にシートと突き合わせる。→ 40_ドキュメント/引き継ぎ_M2ドライバー回収の書き込み_2026-12-04.md -->
 <!-- driver v8.39 (2026-12-04) 【2次販売の残りをエリア別の一番上に】社長「二次販売が始まり次第、エリア別マトリクスの上に拠点別500円・300円」「何ヶ所でセカンドセールをやるかの判断を早めたい」「残りの個数がはっきりわかるように」「終えた拠点は出さなくて良い」。モックで形を決定（棒グラフはやめ、エリア別と同じ表＝行が500円/300円・列が2次の場所・マスに「販売/納品」と赤字の「残◯」、見出しの横に500円・300円の残り合計、拠点名に（2次）を付けない）。★対象＝拠点マスタのエリア＝二次販売（L8xx）とその場の2次（L0xx_2）で、締めの報告がまだの場所だけ（締めた場所は下に名前だけ）。商品は単価マスタのカテゴリー＝二次販売のみ。どこも始まっていない時は出さない。`_rtSecondCard_`。実況と同じデータを使うので通信は増えていない。GAS変更なし。 -->
@@ -2660,7 +2661,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.41';
+var DRIVER_VER_ = '8.42';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -4787,6 +4788,8 @@ let ccPlannedTo    = [];
 // ★2026-08-20 v5.6【拠点振替】受け取り側のレジが確定済みなら {total, toName, detail} が入る。
 //   残数からこのぶんを引き、残りが0なら残数の入力欄を出さず金庫だけ確認させる。
 let ccHandover     = null;
+// ★v8.42 (2026-12-04) 締めた後に売れた分 {sales,count,cash,paypay,registerEnd,totalSalary}。申告残数と報告のレジ金額には足し引き済み
+let ccAfterClose   = null;
 // ★2026-08-06 getDeclaredResidual が found:true を返したか。
 //   residualLoaded は「入力欄が1つ以上できたか」なので、**完売拠点（申告残数0）と
 //   取得失敗の区別がつかない**。完売は「残数0」という事実なので送らなければならず、
@@ -4874,6 +4877,7 @@ async function openCashModal(id) {
   ccExtraGig  = '';        // ★v8.19
   ccIs2nd     = is2ndLoc_(id);
   ccHandover  = null;      // ★2026-08-20 拠点振替（サーバーの応答で入る）
+  ccAfterClose = null;     // ★v8.42 締めた後に売れた分（サーバーの応答で入る）
 
   document.getElementById('cash-modal-title').textContent = loc.name;
   document.getElementById('cash-modal-expected').textContent = '報告の残数が入っています。違う場合だけ直してください。';
@@ -4901,6 +4905,13 @@ async function openCashModal(id) {
          その数はこの拠点の残数ではなく**向こうの納品数**になっている。
          申告残数から引かないと、同じ弁当を2拠点で二重に数えることになる。 */
       ccHandover = (j.handover && Number(j.handover.total) > 0) ? j.handover : null;
+      /* ★v8.42 締めた後に売れた分。サーバーが申告残数と報告のレジ金額に足し引き済みなので、ここは案内だけ。
+         端末が持っている報告が古い（売れる前に読んだ）と金庫の差がずれるので、いまのレジ金額で上書きする。 */
+      ccAfterClose = (j.afterClose && Number(j.afterClose.sales) > 0) ? j.afterClose : null;
+      if (ccAfterClose && ccAfterClose.registerEnd != null && state.reportsByLoc[id]) {
+        state.reportsByLoc[id].registerEnd = Number(ccAfterClose.registerEnd) || 0;
+        state.reportsByLoc[id].totalSalary = Number(ccAfterClose.totalSalary) || 0;
+      }
       const hoDet = (ccHandover && ccHandover.detail) ? ccHandover.detail : {};
 
       ccItems = Array.isArray(j.items) ? j.items : [];
@@ -5113,6 +5124,7 @@ function closeCashModal() {
   ccTransport = ''; ccIs2nd = false;   // ★2026-08-13 交通費を次の拠点へ持ち越さない
   ccExtraGig  = '';
   ccHandover = null;  // ★2026-08-20 振替の案内を次の拠点へ持ち越さない
+  ccAfterClose = null;  // ★v8.42
 }
 
 // ★2026-08-13 ①残数 → ②金庫 の行き来（社長指示：まず残数を確認、次に金庫を確認）
@@ -5203,6 +5215,15 @@ function renderCashModal_(net) {
 
   /* ── ★2026-08-20 v5.6【拠点振替】受け取り側のレジがもう受け取っている時の案内 ──
      ここに出す数は「向こうの納品数になった数」。この拠点の残数からは既に引いてある。 */
+  // ★v8.42 締めた後に売れた分の案内（数字はもう反映済み）
+  const acNote = document.getElementById('cc-afterclose-note');
+  if (acNote) {
+    if (ccAfterClose) {
+      acNote.style.display = '';
+      acNote.innerHTML = `🍱 締めた後の販売 ${Number(ccAfterClose.count) || 0}個（現金 ¥${(Number(ccAfterClose.cash) || 0).toLocaleString()}／PayPay ¥${(Number(ccAfterClose.paypay) || 0).toLocaleString()}）を反映済み`
+        + `<span class="cc-ho-sub">残数と金庫の基準には、もう入っています。</span>`;
+    } else { acNote.style.display = 'none'; acNote.innerHTML = ''; }
+  }
   const hoNote = document.getElementById('cc-handover-note');
   const hoLeft = ccResidualTotal_();
   const hoDone = !!(ccHandover && Number(ccHandover.total) > 0);
@@ -11513,6 +11534,7 @@ function rtEscapeHtml(s) {
          社長指示「回収でドライバーが拠点をタップした時は『残数は〜に追加されました』と表示。
          金庫の金額だけドライバーが確認して入力」。 -->
     <div class="cc-handover" id="cc-handover-note" style="display:none;"></div>
+    <div class="cc-handover" id="cc-afterclose-note" style="display:none;background:#FFF8E1;border-color:#FFD54F;"></div>
     <!-- ★2026-08-03 残った弁当は商品ごとに入力する（行をタップして数字を打つ） -->
     <div class="cc-list" id="cc-residual-list"></div>
     <div class="cc-total" id="cc-total-box">
