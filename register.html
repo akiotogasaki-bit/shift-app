@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.62 (2026-12-04) 【社員・ドライバーの締めにギャラが乗る】社長「直す」B案。★役割（社員・ドライバー＝0円）と固定給を、締めの計算のたびに最新のスタッフ一覧から引き直す（refreshStaffRole_）。これまでは朝の拠点選択で1回だけ、最大24時間前に端末が覚えた一覧で決まることがあり、12/1〜12/3 銀座新規（めぐさん・社員）に2,800〜3,000円が乗って締めのあとに手で抜いていた。★サーバー側（メインGAS submitReport）でも社員・ドライバーは0円で書く。告知あり（版の番号）。 -->
 <!-- register v3.61 (2026-12-03) 【申し送りに種類を付けて届け先を分けた】社長決定 A案・案1。★申し送り欄の上に「販売にまつわる事／システム／お金／その他」の4ボタン。本文を書いたのに種類を選んでいなければ締めを止める。★送る本文の頭に【販売】【システム】【お金】【その他】を付け、`memoKind` も一緒に送る。★届け先＝システム→Cockpit の確認事項（Firebase closing.js）／それ以外→今どおり担当ドライバーへ LINE（メインGAS submitReport）。★古いGAS・古いレジでも壊れない（種類が無ければ今どおりドライバーへ）。 -->
 <!-- register v3.60 (2026-12-03) 【振替の受け取り画面で商品名が見えなかった】現場「芝パーク②からの受け取りで商品名が出ず数だけ」。★原因はGASではなく文字色：.modal-sheet（背景#222）が文字色を持たず body の --ink(#1C1C1C) を継いでいたため、商品名と「合計」が背景に溶けていた（v3.27 から）。GAS は name を正しく返していた（12/3 実測）。★renderHandoverList_ の行と「合計」の行に color:#FFF を付けた。この画面だけ・表示だけ。告知なし。社長選択A。 -->
 <!-- register v3.59 (2026-12-03) 【二次販売のレジから「担当ドライバーに確認の連絡がいきます」を消した】メインGAS @1034 で二次販売は納品数の承認依頼・未承認の通知を出さなくなったため、開始画面の案内とトーストを二次販売の時だけ出さない。1次は変更なし。運用が変わらないので告知なし（社長 2026-12-03）。 -->
@@ -4740,7 +4741,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.61';
+var REG_VER_ = 'v3.62';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -4905,9 +4906,20 @@ function renderSw2ndStock_() {
     : '残りがありません。';
 }
 
+// ★v3.62 役割（社員・ドライバー＝ギャラ0円）と固定給を、締めの計算のたびに最新のスタッフ一覧から引き直す。
+//   これまでは朝の拠点選択で1回だけ決めていた。その時は端末に覚えた最大24時間前の一覧で決まることがあり、
+//   社員に変わった人（12/1〜12/3 銀座新規のめぐさん）にギャラ2,800〜3,000円が乗って、締めのあとに手で抜いていた。
+function refreshStaffRole_() {
+  try {
+    const me = (state.staffList || []).find(s => s.userId === state.userId);
+    if (me) { state.staffRole = me.role || '販売員'; state.fixedSalary = me.fixedSalary || 0; }
+  } catch (e) {}
+  return state.staffRole || '販売員';
+}
+
 // 1次のギャラ（締めの計算と同じ式。基本ギャラと販売数は切り替えた時点のもの）
 function sw2ndPay1_(f, makanaiBonus, latePenalty) {
-  const role = state.staffRole || '販売員';
+  const role = refreshStaffRole_();   // ★v3.62 締めの時に最新のスタッフ一覧から引き直す
   if (state.isSpot || role === '社員' || role === 'ドライバー') return { incentive: 0, total: 0 };
   if (state.fixedSalary > 0) return { incentive: 0, total: state.fixedSalary + makanaiBonus - latePenalty };
   const incentive = f.nonTeaSold >= 20 ? Math.floor(f.nonTeaSold / state.incentiveUnit) * state.incentiveRate : 0;
@@ -5143,7 +5155,7 @@ function gigCalc_() {
   const makanaiBonus = IS_2ND ? 0 : (state['makanaiあり'] ? 0 : 300);
   const lateMinutes  = parseInt((document.getElementById('late-minutes') || {}).value) || 0;
   const latePenalty  = IS_2ND ? 0 : calcLatePenalty(lateMinutes);
-  const role         = state.staffRole || '販売員';
+  const role         = refreshStaffRole_();   // ★v3.62
   let totalSalary = 0;
   if (isSwitched_()) totalSalary = sw2ndPay1_(state.sw2nd.first, makanaiBonus, latePenalty).total;
   else if (IS_2ND) totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー') ? 0 : state.baseGigSalary;
@@ -5274,7 +5286,7 @@ async function calcFinal() {
   const makanaiBonus = IS_2ND ? 0 : (state['makanaiあり'] ? 0 : 300);
   const lateMinutes  = parseInt(document.getElementById('late-minutes').value) || 0;
   const latePenalty  = IS_2ND ? 0 : calcLatePenalty(lateMinutes);
-  const role         = state.staffRole || '販売員';
+  const role         = refreshStaffRole_();   // ★v3.62
   let incentive      = 0;
   let totalSalary    = 0;
   if (isSwitched_()) {
