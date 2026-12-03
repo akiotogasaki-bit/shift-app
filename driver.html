@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.41 (2026-12-04) 【移動の記録ミス3パターンを仕組みで止める】社長決定（①B・②B・③B）。12/3 の締めの誤差の原因＝①TAKE「2次に置く」を同じ中身で2回（神保町2次21個・セカンド神谷12個）②締めた銀座への補充が2次へ回らない③大串さんがセカンド神谷から置かれていない数（500円13個・実在7個）を持ち出し。★①「2次に置く」の後は車載を /exec で取り直す（ptOwnPostAt_。置いた分がまだ車にあるように見えて「全部置く」を押し直していた）＋サーバーが車に残っていない数を返したら「それでも置く」の確認。★③通常の移動：出発拠点の残り（レジのデータから）を商品の横に出し、超えた数を送ろうとしたら確認。残りが分からない拠点は何も出さない。★②はメインGAS側（締めた2次へも回し、販売員と社長へLINE）。要メインGAS 2026-12-04。 -->
 <!-- driver v8.40 (2026-12-04) 【回収の書き込みを Firebase にも送る＝M2 書きの並走】社長決定「この形で作る」。回収の4本（現金有高 saveActualCash・残数 submitCollectionCheck・回収済み setCollected/unsetCollected・車への回収 collectToVehicle）の送信7か所で、GAS に送る**直前に同じ中身を** Firebase（shadow の m2w）へ、GAS の返事が来たら届いたかどうかを m2wAck へ投げる（m2wSend_/m2wAck_）。★GAS への送り方・画面・ドライバーのやることは変えていない（版の告知なし）。★結果は見ない・失敗しても何もしない（止める時は SHADOW_URL を '' に）。★門番 gates.js judgeM2w が毎日 17:40・23:40 にシートと突き合わせる。→ 40_ドキュメント/引き継ぎ_M2ドライバー回収の書き込み_2026-12-04.md -->
 <!-- driver v8.39 (2026-12-04) 【2次販売の残りをエリア別の一番上に】社長「二次販売が始まり次第、エリア別マトリクスの上に拠点別500円・300円」「何ヶ所でセカンドセールをやるかの判断を早めたい」「残りの個数がはっきりわかるように」「終えた拠点は出さなくて良い」。モックで形を決定（棒グラフはやめ、エリア別と同じ表＝行が500円/300円・列が2次の場所・マスに「販売/納品」と赤字の「残◯」、見出しの横に500円・300円の残り合計、拠点名に（2次）を付けない）。★対象＝拠点マスタのエリア＝二次販売（L8xx）とその場の2次（L0xx_2）で、締めの報告がまだの場所だけ（締めた場所は下に名前だけ）。商品は単価マスタのカテゴリー＝二次販売のみ。どこも始まっていない時は出さない。`_rtSecondCard_`。実況と同じデータを使うので通信は増えていない。GAS変更なし。 -->
 <!-- driver v8.38 (2026-12-03) 【締め後の［回収］も既定値から引く】穴の洗い出し 5番・社長決定 A。v8.34 の openCollectAfterCheck_ が引くのは販売員が未確認の持ち出しだけで、締めた**後**に先に［回収］した分（確認不要(締め後)）は引かれず、回収チェックの後に開く［回収］が残り全部のまま＝同じ弁当を2回積みうる。★GAS getMoveConfirms に &ac=1 で締め後の持ち出し（afterClose）を返す口を足し（メインGAS @1037）、それも引く。開き直した時も同じ。古いGASでは afterClose が無いので従来どおり。 -->
@@ -2659,7 +2660,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.40';
+var DRIVER_VER_ = '8.41';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -7778,16 +7779,42 @@ function initMoveTab_() {
     renderMoveProducts_('mv-products', {});
     state.move.inited = true;
   }
+  try { mvShowFromResidual_(); } catch (e) {}
   loadTodayMoves_();
   refreshSupplyButton_();   // ★2026-08-13 車載を持っている人にだけ「車から補充」を出す
 }
 // ★2026-08-07 出発の前に行き先を選ぶ（積んだ時点で決まっているため）。
 //   選ばなくても「行き先はあとで決める」で従来どおり進める。
+/* ★v8.41 社長決定B【出発拠点の残りを並べる・超えたら確認】12/3 大串さん：セカンド神谷から500円13個（実在7個）を持ち出した記録。
+   残り＝レジのデータ（納品＋移動−販売）。分からない拠点（レジ未開始・データ未着）は何も出さず、確認もしない。 */
+function mvShowFromResidual_() {
+  const sel = document.getElementById('mv-from-location');
+  const res = sel && sel.value ? _locResidualByProduct_(sel.value) : null;
+  document.querySelectorAll('#mv-products .mv-prod-row').forEach(row => {
+    const inp = row.querySelector('.mv-qty');
+    let tag = row.querySelector('.mv-have');
+    if (!res) { if (tag) tag.remove(); return; }
+    if (!tag) { tag = document.createElement('span'); tag.className = 'mv-have'; tag.style.cssText = 'font-size:12px;color:#666;margin-left:auto;margin-right:8px;'; row.insertBefore(tag, inp); }
+    const have = Number(res[inp.getAttribute('data-pid')]) || 0;
+    const want = parseInt(inp.value, 10) || 0;
+    tag.textContent = '残り' + have;
+    tag.style.color = want > have ? '#C0392B' : '#666';
+    tag.style.fontWeight = want > have ? '700' : '400';
+  });
+}
+document.addEventListener('change', e => { if (e.target && e.target.id === 'mv-from-location') mvShowFromResidual_(); });
+document.addEventListener('input', e => { if (e.target && e.target.closest && e.target.closest('#mv-products')) mvShowFromResidual_(); });
 async function submitDepart() {
   const fromId = document.getElementById('mv-from-location').value || '';
   if (!fromId) { showToast('出発拠点を選択してください', 'error'); return; }
   const qty = collectMoveQtys_('mv-products');
   if (Object.keys(qty).length === 0) { showToast('数量を入力してください', 'error'); return; }
+  const _res = _locResidualByProduct_(fromId);
+  if (_res) {
+    const over = Object.keys(qty).filter(pid => qty[pid] > (Number(_res[pid]) || 0))
+      .map(pid => _moveProdName_(pid) + ' ' + qty[pid] + '個（残り' + (Number(_res[pid]) || 0) + '個）');
+    if (over.length && !confirm(_moveLocName_(fromId) + ' に残っている数より多く入っています：\n' + over.join('\n') + '\n\n数を確かめてください。それでも送りますか？')) return;
+  }
   openDestPicker_(
     _moveLocName_(fromId) + ' から ' + _fmtQtyObj_(qty),
     fromId, [],
@@ -7815,6 +7842,7 @@ async function _submitDepart2_(fromId, qty, plannedTo) {
       ? '出発を登録しました（行き先：' + plannedTo.map(x => x.name).join(' → ') + '）'
       : '出発を登録しました。行き先は到着登録で選んでください', 'success', 4000);
     renderMoveProducts_('mv-products', {});
+    try { mvShowFromResidual_(); } catch (e) {}
     await loadTodayMoves_();
   } catch (e) {
     showToast('エラー：' + (e.message || e), 'error');
@@ -8752,14 +8780,25 @@ async function s2Submit_() {
   try {
     const veh = _svVehicle_();
     if (!veh) throw new Error('どの車載から出すかを選んでください');
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
+    const body = {
       action: 'placeToSecond', date: getDateStrOffset_(0),
       driverUserId: state.userId, driverName: state.userName,
       vehicleLocationId: veh.id, vehiclePicked: _svVehPicked_(),
       toLocationId: s2Loc, toLocationName: nm, qty: qty,
-    })});
-    const d = await res.json();
+    };
+    let d = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+    /* ★v8.41 車に残っていない数（さっき置いた分と二重かも）はサーバーが確認を返す。選んだ時だけ force で送り直す */
+    if (d && !d.ok && d.needConfirm) {
+      if (!confirm(d.error + '\n\nそれでも置きますか？')) {
+        showToast('置くのをやめました', '', 3000);
+        if (btn) { btn.disabled = false; btn.textContent = orig; }
+        await ptRefresh_(); s2Render_();
+        return;
+      }
+      d = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { force: true })) }).then(r => r.json());
+    }
     if (!d || !d.ok) throw new Error((d && d.error) || '置けませんでした');
+    ptOwnPostAt_ = Date.now();   // ★v8.41 置いた分が Firebase に届くまで車載は /exec で取り直す（古い数で「全部置く」を押し直させない）
     const _op = (s2Open.find(l => l.id === s2Loc) || {}).open;
     showToast(nm + ' に ' + d.added + '個 置きました' + (_op ? '（2次の納品に入りました）' : '（レジが開いた時に納品に入ります）'), 'success', 5000);
     document.querySelectorAll('#s2-rows input').forEach(i => { i.value = ''; });
