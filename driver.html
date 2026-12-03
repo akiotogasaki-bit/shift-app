@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.40 (2026-12-04) 【回収の書き込みを Firebase にも送る＝M2 書きの並走】社長決定「この形で作る」。回収の4本（現金有高 saveActualCash・残数 submitCollectionCheck・回収済み setCollected/unsetCollected・車への回収 collectToVehicle）の送信7か所で、GAS に送る**直前に同じ中身を** Firebase（shadow の m2w）へ、GAS の返事が来たら届いたかどうかを m2wAck へ投げる（m2wSend_/m2wAck_）。★GAS への送り方・画面・ドライバーのやることは変えていない（版の告知なし）。★結果は見ない・失敗しても何もしない（止める時は SHADOW_URL を '' に）。★門番 gates.js judgeM2w が毎日 17:40・23:40 にシートと突き合わせる。→ 40_ドキュメント/引き継ぎ_M2ドライバー回収の書き込み_2026-12-04.md -->
 <!-- driver v8.39 (2026-12-04) 【2次販売の残りをエリア別の一番上に】社長「二次販売が始まり次第、エリア別マトリクスの上に拠点別500円・300円」「何ヶ所でセカンドセールをやるかの判断を早めたい」「残りの個数がはっきりわかるように」「終えた拠点は出さなくて良い」。モックで形を決定（棒グラフはやめ、エリア別と同じ表＝行が500円/300円・列が2次の場所・マスに「販売/納品」と赤字の「残◯」、見出しの横に500円・300円の残り合計、拠点名に（2次）を付けない）。★対象＝拠点マスタのエリア＝二次販売（L8xx）とその場の2次（L0xx_2）で、締めの報告がまだの場所だけ（締めた場所は下に名前だけ）。商品は単価マスタのカテゴリー＝二次販売のみ。どこも始まっていない時は出さない。`_rtSecondCard_`。実況と同じデータを使うので通信は増えていない。GAS変更なし。 -->
 <!-- driver v8.38 (2026-12-03) 【締め後の［回収］も既定値から引く】穴の洗い出し 5番・社長決定 A。v8.34 の openCollectAfterCheck_ が引くのは販売員が未確認の持ち出しだけで、締めた**後**に先に［回収］した分（確認不要(締め後)）は引かれず、回収チェックの後に開く［回収］が残り全部のまま＝同じ弁当を2回積みうる。★GAS getMoveConfirms に &ac=1 で締め後の持ち出し（afterClose）を返す口を足し（メインGAS @1037）、それも引く。開き直した時も同じ。古いGASでは afterClose が無いので従来どおり。 -->
 <!-- driver v8.37 (2026-12-03) 【回収チェックの後、車に積む登録が済んでいない拠点を回収タブの先頭に出す】社長決定 A。12/3 森ビル（大串さん）で、チェック後の［回収］画面の途中に電話が入り、画面ごと消えて11個が車載に乗らなかった。★チェックが通ったら端末に「積む予定」を控え（localStorage・当日のみ）、［回収］が通るか、その拠点から後で移動が出るか、［積まなかった］を押すまで、オレンジの帯「数えたのに、まだ車に積んだ記録がありません」を出す。［🚚 車に積む登録をする］で数を入れた［回収］画面を開き直す（登録済みの分は引く＝二重にならない）。振替元で止まった時・積む分が無い時は控えを消す。GAS変更なし。 -->
@@ -2623,6 +2624,24 @@ function shadowSend_(p) {
   go(null);
 }
 
+/* ★v8.40 (2026-12-04) M2 書き（回収の書き込み）の並走。→ 40_ドキュメント/引き継ぎ_M2ドライバー回収の書き込み_2026-12-04.md
+   GAS に送る**直前に**同じ中身を Firebase へ（受付番号 m2Id つき）、GAS の返事が来たら m2wAck_ で届いたかどうかを送る。
+   GAS が落ちても Firebase に残る＝切り替え後の送り直しの材料。結果は見ない・失敗しても画面は何も変えない。 */
+function m2wSend_(op, p) {
+  var loc = String((p && (p.locationId || p.fromLocationId)) || '');
+  var id = op + '-' + loc + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  try { shadowSend_(Object.assign({}, p, { action: 'm2w', op: op, m2Id: id, ver: DRIVER_VER_, clientTs: new Date().toISOString() })); } catch (e) {}
+  return { id: id, op: op, loc: loc, date: (p && p.date) || '', t0: Date.now() };
+}
+function m2wAck_(h, ok, j, err) {
+  if (!h) return;
+  try {
+    shadowSend_({ action: 'm2wAck', op: h.op, m2Id: h.id, locationId: h.loc, date: h.date, ok: !!ok, ms: Date.now() - h.t0,
+                  err: err ? String((err && err.message) || err).slice(0, 160) : String((j && j.error) || '').slice(0, 160),
+                  moveId: String((j && j.moveId) || ''), skipped: !!(j && j.skipped), verdict: String((j && j.verdict) || '') });
+  } catch (e) {}
+}
+
 /* ★2026-10-14 Firebase へ裏でログインする（LINE の中で開いた時だけ）。→ 設計_GASからの段階移行 §10/14
    LIFF の IDトークン → 受け口 auth（LINE に本物か問い合わせ）→ ログイン券 → signInWithCustomToken。
    ログインできたら今日のデータを1回だけ読んで、成否と所要を受け口へ記録する（fbProbe）。
@@ -2640,7 +2659,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.39';
+var DRIVER_VER_ = '8.40';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -4711,18 +4730,20 @@ async function toggleCollection(id) {
   // サーバー送信
   try {
     const action = wasCollected ? 'unsetCollected' : 'setCollected';
-    const res = await fetch(GAS_URL, {
-      method: 'POST',
-      body: JSON.stringify({
+    const pT = {
         action,
         locationId:   id,
         locationName: loc.name,
         userId:       state.userId,
         userName:     state.userName,
-      }),
-      redirect: 'follow',
-    });
-    const result = await res.json();
+      };
+    const hT = m2wSend_(wasCollected ? 'uncollected' : 'collected', pT);   // ★v8.40 M2 書きの並走
+    let result;
+    try {
+      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pT), redirect: 'follow' });
+      result = await res.json();
+    } catch (e0) { m2wAck_(hT, false, null, e0); throw e0; }
+    m2wAck_(hT, !!result && result.success !== false, result);
     if (!result || result.success === false) {
       throw new Error((result && result.error) || 'サーバーエラー');
     }
@@ -5047,9 +5068,7 @@ async function ccSaveResidualOnly() {
   ccRoBusy = true;
   refreshCashModal_();
   try {
-    const j = await (await fetch(GAS_URL, {
-      method: 'POST',
-      body: JSON.stringify({
+    const pR = {
         action:               'submitCollectionCheck',
         residualOnly:         true,          // ★これがサーバー側の分岐
         date:                 ccToday_(),
@@ -5059,9 +5078,13 @@ async function ccSaveResidualOnly() {
         actualResidual:       tot,
         actualResidualDetail: ccResidualDetail_(),
         // ★現金・クーポン・種別は送らない。まだ数えていないので書く数字が無い。
-      }),
-      redirect: 'follow',
-    })).json();
+      };
+    const hR = m2wSend_('residual', pR);   // ★v8.40 M2 書きの並走
+    let j;
+    try {
+      j = await (await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pR), redirect: 'follow' })).json();
+    } catch (eR) { m2wAck_(hR, false, null, eR); throw eR; }
+    m2wAck_(hR, !!(j && j.ok), j);
     if (!j || !j.ok) throw new Error((j && j.error) || '保存できませんでした');
     state.lastUserActionAt = Date.now();
     showToast('残数 ' + tot + '個 を保存しました。売上とレジはあとで大丈夫です', 'success', 5000);
@@ -5486,9 +5509,7 @@ async function confirmCash(kind) {
     // ① 現金有高を保存（ドライバー入力：誤差通知なし）
     //    ★2026-08-03 現金会計なしの置き弁は保存するものが無いのでスキップ
     if (!ccNoCash) {
-      const res1 = await fetch(GAS_URL, {
-        method: 'POST',
-        body: JSON.stringify({
+      const p1 = {
           action:       'saveActualCash',
           locationId:   id,
           locationName: loc ? loc.name : '',
@@ -5502,10 +5523,14 @@ async function confirmCash(kind) {
           //   現金売上（実現金＋ギャラ＋交通費−開始金）にも足す。
           ...(ccIs2nd ? { transportFee: (ccTransport === '' ? 0 : (parseInt(ccTransport, 10) || 0)) } : {}),
           ...((ccIs2nd && ccExtraGig !== '') ? { extraGig: parseInt(ccExtraGig, 10) || 0 } : {}),   // ★v8.19
-        }),
-        redirect: 'follow',
-      });
-      const j1 = await res1.json();
+        };
+      const h1 = m2wSend_('cash', p1);   // ★v8.40 M2 書きの並走
+      let j1;
+      try {
+        const res1 = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(p1), redirect: 'follow' });
+        j1 = await res1.json();
+      } catch (e1) { m2wAck_(h1, false, null, e1); throw e1; }
+      m2wAck_(h1, !!j1 && j1.success !== false, j1);
       if (!j1 || j1.success === false) throw new Error((j1 && j1.error) || '現金有高の保存に失敗');
     }
     // ★v8.22 (2026-11-20) 順番を ①現金 → ③残数 → ②回収済み に変えた（社長決定）。
@@ -5539,9 +5564,7 @@ async function confirmCash(kind) {
     //   持ち出しは下の startMove（保険経路）が立てる。
     if (ccSend !== null && !noReg) {
       try {
-        const res3 = await fetch(GAS_URL, {
-          method: 'POST',
-          body: JSON.stringify({
+        const p3 = {
             action:         'submitCollectionCheck',
             date:           ccToday_(),
             locationId:     id,
@@ -5557,10 +5580,14 @@ async function confirmCash(kind) {
             //   別APIに切ると「回収は通ったのにクーポンだけ落ちる」経路ができる。
             //   送るのは**枚数**。金額（枚数×300）はサーバーが掛ける。
             spotCouponCount: ccIsSpot ? ((ccCoupon === '') ? 0 : (parseInt(ccCoupon, 10) || 0)) : '',
-          }),
-          redirect: 'follow',
-        });
-        const j3 = await res3.json();
+          };
+        const h3 = m2wSend_('residual', p3);   // ★v8.40 M2 書きの並走
+        let j3;
+        try {
+          const res3 = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(p3), redirect: 'follow' });
+          j3 = await res3.json();
+        } catch (e3) { m2wAck_(h3, false, null, e3); throw e3; }
+        m2wAck_(h3, !!(j3 && j3.ok), j3);
         if (j3 && j3.ok) {
           residualSaved = true;
           if (j3.moveId) movedOk = true;
@@ -5600,18 +5627,20 @@ async function confirmCash(kind) {
     }
 
     // ② 回収済みにする（★v8.22 残数を記録できてから）
-    const res2 = await fetch(GAS_URL, {
-      method: 'POST',
-      body: JSON.stringify({
+    const p2 = {
         action:       'setCollected',
         locationId:   id,
         locationName: loc ? loc.name : '',
         userId:       state.userId,
         userName:     state.userName,
-      }),
-      redirect: 'follow',
-    });
-    const j2 = await res2.json();
+      };
+    const h2 = m2wSend_('collected', p2);   // ★v8.40 M2 書きの並走
+    let j2;
+    try {
+      const res2 = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(p2), redirect: 'follow' });
+      j2 = await res2.json();
+    } catch (e2) { m2wAck_(h2, false, null, e2); throw e2; }
+    m2wAck_(h2, !!j2 && j2.success !== false, j2);
     if (!j2 || j2.success === false) throw new Error((j2 && j2.error) || '回収状態の更新に失敗');
     shadowSend_({ action: 'setCollected', locationId: id });
 
@@ -5911,7 +5940,7 @@ async function openAbsenceMove() {
 
   // ③ 既存の「車へ回収」で送る
   try {
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
+    const pV = {
       action: 'collectToVehicle',
       date: getDateStrOffset_(0),
       driverUserId: state.userId,
@@ -5921,8 +5950,14 @@ async function openAbsenceMove() {
       fromLocationName: nm,
       qty: qty,
       origin: '当日欠勤',
-    })});
-    const data = await res.json();
+    };
+    const hV = m2wSend_('veh', pV);   // ★v8.40 M2 書きの並走
+    let data;
+    try {
+      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pV) });
+      data = await res.json();
+    } catch (eV) { m2wAck_(hV, false, null, eV); throw eV; }
+    m2wAck_(hV, !!(data && data.ok), data);
     if (!data || !data.ok) throw new Error((data && data.error) || '登録に失敗しました');
     const left = (data.remaining && typeof data.remaining.total === 'number')
       ? '　車載の残り' + data.remaining.total + '個' : '';
@@ -9316,13 +9351,19 @@ async function ptSubmit() {
       done.push('置いた ' + _fmtQtyObj_(put));
     }
     if (Object.keys(back).length) {
-      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
+      const pB = {
         action: 'collectToVehicle', date: getDateStrOffset_(0),
         driverUserId: state.userId, driverName: state.userName,
         vehicleLocationId: veh ? veh.id : '', vehiclePicked: _svVehPicked_(),
         fromLocationId: ptPicked, fromLocationName: name, qty: back,
-      })});
-      const d = await res.json();
+      };
+      const hB = m2wSend_('veh', pB);   // ★v8.40 M2 書きの並走
+      let d;
+      try {
+        const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pB) });
+        d = await res.json();
+      } catch (eB) { m2wAck_(hB, false, null, eB); throw eB; }
+      m2wAck_(hB, !!(d && d.ok), d);
       ptOwnPostAt_ = Date.now();
       if (!d.ok) throw new Error(d.error || '下げる登録に失敗しました');
       done.push('下げた ' + _fmtQtyObj_(back));
@@ -9605,7 +9646,7 @@ async function submitCollect() {
   try {
     const veh = _svVehicle_();
     if (!veh) throw new Error('どの車載から出すかを選んでください');
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
+    const pC = {
       action: 'collectToVehicle',
       date: getDateStrOffset_(0),
       driverUserId: state.userId,
@@ -9614,8 +9655,14 @@ async function submitCollect() {
       fromLocationId: cvPickedLoc,
       fromLocationName: _moveLocName_(cvPickedLoc),
       qty: qty,
-    })});
-    const data = await res.json();
+    };
+    const hC = m2wSend_('veh', pC);   // ★v8.40 M2 書きの並走
+    let data;
+    try {
+      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pC) });
+      data = await res.json();
+    } catch (eC) { m2wAck_(hC, false, null, eC); throw eC; }
+    m2wAck_(hC, !!(data && data.ok), data);
     if (!data.ok) throw new Error(data.error || '登録に失敗しました');
     const left = (data.remaining && typeof data.remaining.total === 'number')
       ? '　車載の残り' + data.remaining.total + '個' : '';
