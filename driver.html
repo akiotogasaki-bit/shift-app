@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.38 (2026-12-03) 【締め後の［回収］も既定値から引く】穴の洗い出し 5番・社長決定 A。v8.34 の openCollectAfterCheck_ が引くのは販売員が未確認の持ち出しだけで、締めた**後**に先に［回収］した分（確認不要(締め後)）は引かれず、回収チェックの後に開く［回収］が残り全部のまま＝同じ弁当を2回積みうる。★GAS getMoveConfirms に &ac=1 で締め後の持ち出し（afterClose）を返す口を足し（メインGAS @1037）、それも引く。開き直した時も同じ。古いGASでは afterClose が無いので従来どおり。 -->
 <!-- driver v8.37 (2026-12-03) 【回収チェックの後、車に積む登録が済んでいない拠点を回収タブの先頭に出す】社長決定 A。12/3 森ビル（大串さん）で、チェック後の［回収］画面の途中に電話が入り、画面ごと消えて11個が車載に乗らなかった。★チェックが通ったら端末に「積む予定」を控え（localStorage・当日のみ）、［回収］が通るか、その拠点から後で移動が出るか、［積まなかった］を押すまで、オレンジの帯「数えたのに、まだ車に積んだ記録がありません」を出す。［🚚 車に積む登録をする］で数を入れた［回収］画面を開き直す（登録済みの分は引く＝二重にならない）。振替元で止まった時・積む分が無い時は控えを消す。GAS変更なし。 -->
 <!-- driver v8.36 (2026-12-03) 【版の番号を画面に出す】社長決定 A。それまで版は先頭コメントにしか無く、相談・Firebase の記録に載る FB_PROBE_VER_ は v8.20 から上げ忘れて全員「8.20」だった＝古い画面の端末を見分けられなかった。★DRIVER_VER_ を1つ置き、①ヘッダーの日付の横 ②読み込み画面 ③パスワード画面 に「v8.36」と薄く出す（レジ v3.53 の .reg-ver と同じ形・class drv-ver）。★FB_PROBE_VER_（相談の「版」・fbProbe）と巡回の到着記録（ptVisit）の ver も DRIVER_VER_ から取る＝版を上げる場所は DRIVER_VER_ の1か所だけ。GAS変更なし。 -->
 <!-- driver v8.35 (2026-12-03) 【振替元の終わり際は［回収］を止める】社長決定 C（レジ v3.57・GAS 2026-12-03 と両方）。12/2 芝パーク②の残り18個を柚木さんが車で芝パークへ運んで記録（12:47 回収→12:55 補充）し、芝パークのレジも振替で同じ18個を受け取った＝実物1回・記録2回（②+11,900円／芝パーク−10,700円）。★hoCollectBlock_：振替元（拠点マスタ「自動振替先」あり＝芝パーク②・パソナ②・ソフバン②）が締めた／営業終了の20分前を過ぎた後は、［回収］・巡回の「下げる」・回収チェック後の自動の［回収］を止めて「残りは◯◯のレジが振替で受け取ります」と出す。受け取り側がもう締めている日（ソフバン②→ソフバン）や「受取なし」で片付いた日は止めない。昼の引き上げは止めない。★すり抜けた分は、GAS getPendingHandover が振替の既定値から引く。 -->
@@ -2618,7 +2619,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.37';
+var DRIVER_VER_ = '8.38';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -9519,11 +9520,12 @@ async function openCollectAfterCheck_(locId, detail) {
   Object.keys(detail || {}).forEach(pid => { const q = Number(detail[pid]) || 0; if (q > 0) preset[pid] = q; });
   let subTotal = 0, gotConfirms = false;
   try {
-    const j = await fetchJsonWithTimeout_(`${GAS_URL}?action=getMoveConfirms&loc=${encodeURIComponent(locId)}&_cb=${Date.now()}`,
+    const j = await fetchJsonWithTimeout_(`${GAS_URL}?action=getMoveConfirms&loc=${encodeURIComponent(locId)}&ac=1&_cb=${Date.now()}`,
                                           COLLECTION_FETCH_TIMEOUT_MS);
     if (j && j.ok && Array.isArray(j.items)) {
       gotConfirms = true;
-      j.items.filter(it => it && it.leg === 'depart').forEach(it => {
+      // ★v8.38 締め後の［回収］（確認不要(締め後)）も引く。申告残数にはまだ入っているので、引かないと2回積む。
+      j.items.concat(Array.isArray(j.afterClose) ? j.afterClose : []).filter(it => it && it.leg === 'depart').forEach(it => {
         Object.keys(it.qty || {}).forEach(pid => {
           const have = Number(preset[pid]) || 0;
           const take = Math.min(have, Number(it.qty[pid]) || 0);
