@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.37 (2026-12-03) 【回収チェックの後、車に積む登録が済んでいない拠点を回収タブの先頭に出す】社長決定 A。12/3 森ビル（大串さん）で、チェック後の［回収］画面の途中に電話が入り、画面ごと消えて11個が車載に乗らなかった。★チェックが通ったら端末に「積む予定」を控え（localStorage・当日のみ）、［回収］が通るか、その拠点から後で移動が出るか、［積まなかった］を押すまで、オレンジの帯「数えたのに、まだ車に積んだ記録がありません」を出す。［🚚 車に積む登録をする］で数を入れた［回収］画面を開き直す（登録済みの分は引く＝二重にならない）。振替元で止まった時・積む分が無い時は控えを消す。GAS変更なし。 -->
 <!-- driver v8.36 (2026-12-03) 【版の番号を画面に出す】社長決定 A。それまで版は先頭コメントにしか無く、相談・Firebase の記録に載る FB_PROBE_VER_ は v8.20 から上げ忘れて全員「8.20」だった＝古い画面の端末を見分けられなかった。★DRIVER_VER_ を1つ置き、①ヘッダーの日付の横 ②読み込み画面 ③パスワード画面 に「v8.36」と薄く出す（レジ v3.53 の .reg-ver と同じ形・class drv-ver）。★FB_PROBE_VER_（相談の「版」・fbProbe）と巡回の到着記録（ptVisit）の ver も DRIVER_VER_ から取る＝版を上げる場所は DRIVER_VER_ の1か所だけ。GAS変更なし。 -->
 <!-- driver v8.35 (2026-12-03) 【振替元の終わり際は［回収］を止める】社長決定 C（レジ v3.57・GAS 2026-12-03 と両方）。12/2 芝パーク②の残り18個を柚木さんが車で芝パークへ運んで記録（12:47 回収→12:55 補充）し、芝パークのレジも振替で同じ18個を受け取った＝実物1回・記録2回（②+11,900円／芝パーク−10,700円）。★hoCollectBlock_：振替元（拠点マスタ「自動振替先」あり＝芝パーク②・パソナ②・ソフバン②）が締めた／営業終了の20分前を過ぎた後は、［回収］・巡回の「下げる」・回収チェック後の自動の［回収］を止めて「残りは◯◯のレジが振替で受け取ります」と出す。受け取り側がもう締めている日（ソフバン②→ソフバン）や「受取なし」で片付いた日は止めない。昼の引き上げは止めない。★すり抜けた分は、GAS getPendingHandover が振替の既定値から引く。 -->
 <!-- driver v8.34 (2026-12-03) 【回収チェックは「確認だけ」・積んだ記録は［回収］1本に】社長決定 A2。★12/2 にソフバン・ソフバン②で同じ弁当が2回「車載回収」になった。原因＝回収チェックの［🚚 車に積む］が**確認と同時に積んだ記録まで立てていた**のに、ドライバーは先に車の画面の［回収］で積んだ記録を入れていた（入口が2つ）。社長「残数を確かめることと車に積むことは別」。★**直した形**＝回収チェックのボタンは［✅ 確認して回収済みにする］1つ（kind='' で送る＝サーバーは残数の照合と現金だけ記録し、移動を立てない）。［🔄 移動］［🚚 車に積む］は出さない。確認が済んだら**車の画面の［回収］を、その拠点と残数が入った状態で開く**（openCollectAfterCheck_）。ドライバーは中身を見て［この内容で引き上げる］を押すだけ＝手間は1タップ増えるだけ。★**二重を防ぐ引き算**＝この拠点から出た移動のうち、販売員がまだ確かめていない（J列＝未確認）ものは、申告残数にまだ数えられている可能性が高いので、既定値から引く（GAS getMoveConfirms&loc=）。引いた時は画面に「すでに回収登録済み◯個を引いています」と出す。取れなかった時は引かずに開き、その旨を出す。★GAS変更なし。 -->
@@ -2617,7 +2618,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.36';
+var DRIVER_VER_ = '8.37';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -4425,6 +4426,79 @@ function mvDepartMs_(s) {
   const d = new Date(); d.setHours(+m[1], +m[2], 0, 0);
   return d.getTime();
 }
+/* ★v8.37 (2026-12-03)【回収チェックの後、車に積む登録が済んでいない拠点を出す】社長決定 A。
+   12/3 森ビル：大串さんが回収チェック（12:52・11個）の後、続けて開いた［回収］画面の途中で電話が入り、
+   画面ごと消えて車載に乗らなかった（記録上は森ビルに置いたまま）。［回収］画面は端末の中だけにあり、消えても誰も気づけない。
+   → チェックが通った時点で端末に「積む予定」を控え（localStorage・当日だけ）、［回収］が通ったら消す。
+     残っている間は回収タブの先頭にオレンジの帯で出し、押すと数を入れた［回収］画面をもう一度開く。
+     開き直す時は openCollectAfterCheck_ が登録済みの回収（getMoveConfirms の出発）を引くので二重にならない。
+   ・その拠点から、チェックの後に何かの移動が出ていれば（別の経路で積んだ・移動した）自動で消す。
+   ・［積まなかった］で手で消せる（別拠点へ移動で回した等）。GAS変更なし。 */
+const PC_KEY_ = 'drv_pendCollect_v1';
+function pcLoad_() {
+  try {
+    const o = JSON.parse(localStorage.getItem(PC_KEY_) || 'null');
+    if (o && o.date === getDateStrOffset_(0) && o.items) return o;
+  } catch (e) {}
+  return { date: getDateStrOffset_(0), items: {} };
+}
+function pcSave_(o) { try { localStorage.setItem(PC_KEY_, JSON.stringify(o)); } catch (e) {} }
+function pcAdd_(locId, detail) {
+  if (!locId || !detail) return;
+  let tot = 0; Object.keys(detail).forEach(p => { tot += Number(detail[p]) || 0; });
+  if (!(tot > 0)) return;
+  const o = pcLoad_();
+  o.items[locId] = { name: _moveLocName_(locId), detail: detail, total: tot, at: Date.now() };
+  pcSave_(o);
+}
+function pcRemove_(locId) {
+  if (!locId) return;
+  const o = pcLoad_();
+  if (o.items[locId]) { delete o.items[locId]; pcSave_(o); }
+}
+/** チェックの後にその拠点から移動が出ていれば、積む予定は片付いたとみなす */
+function pcSettledByMoves_(locId, at) {
+  const moves = (state.move && state.move.todayMoves) || [];
+  return moves.some(m => m && m.status !== '取消' && String(m.fromLocationId) === String(locId)
+                         && (Number(m.departEpoch) || mvDepartMs_(m.departAt || m.departTime)) >= (Number(at) || 0) - 60000);   // getMovesByDate は departEpoch／departAt
+}
+function renderPendingCollect_() {
+  const o = pcLoad_();
+  let changed = false;
+  Object.keys(o.items).forEach(id => {
+    if (pcSettledByMoves_(id, o.items[id].at)) { delete o.items[id]; changed = true; }
+  });
+  if (changed) pcSave_(o);
+  const ids = Object.keys(o.items);
+  if (!ids.length) return '';
+  const rows = ids.map(id => {
+    const it = o.items[id];
+    const t = new Date(it.at); const hm = ('0' + t.getHours()).slice(-2) + ':' + ('0' + t.getMinutes()).slice(-2);
+    return '<div style="padding:6px 0;border-top:1px dashed #F0B27A;">'
+         + '<b>' + _esc(it.name || id) + '</b>　' + it.total + '個（' + hm + ' に数え済み）'
+         + '<div style="margin-top:6px;display:flex;gap:8px;">'
+         + '<button onclick="event.stopPropagation();pcReopen_(\'' + _esc(id) + '\')" style="flex:2;padding:10px;border:0;border-radius:10px;background:#D35400;color:#fff;font-size:14px;font-weight:700;font-family:inherit;">🚚 車に積む登録をする</button>'
+         + '<button onclick="event.stopPropagation();pcDismiss_(\'' + _esc(id) + '\')" style="flex:1;padding:10px;border:1px solid #D35400;border-radius:10px;background:#fff;color:#D35400;font-size:13px;font-weight:700;font-family:inherit;">積まなかった</button>'
+         + '</div></div>';
+  }).join('');
+  return '<div style="background:#FEF5E7;border:2px solid #D35400;color:#873600;border-radius:12px;padding:10px 12px;margin:8px 0;font-size:13px;line-height:1.5;">'
+       + '<div style="font-weight:700;font-size:14px;">🚚 数えたのに、まだ車に積んだ記録がありません（' + ids.length + '件）</div>'
+       + '<div style="font-size:12px;">回収チェックの後の［回収］が途中で止まっています。このままだと弁当が拠点に残ったままの記録になります。</div>'
+       + rows + '</div>';
+}
+function pcReopen_(locId) {
+  const it = pcLoad_().items[locId];
+  if (!it) { try { renderCollectionList(); } catch (e) {} return; }
+  openCollectAfterCheck_(locId, it.detail);
+}
+function pcDismiss_(locId) {
+  const it = pcLoad_().items[locId];
+  const nm = it ? (it.name || locId) : locId;
+  if (!confirm(nm + ' の残りを車に積まなかった（別の拠点へ回した等）として、この表示を消します。よろしいですか？')) return;
+  pcRemove_(locId);
+  try { renderCollectionList(); } catch (e) {}
+}
+
 function renderStaleMovesAlert_() {
   const moves = (state.move && state.move.openMoves) || [];
   const now = Date.now();
@@ -4455,7 +4529,7 @@ function renderCollectionList() {
 
   // ★2026-08-06 スポット拠点は先頭に別枠で出す（朝のレジ開始金入力の導線）
   // ★2026-08-15 二次販売の納品数入力をスポットの下に並べる（社長指示「回収タブより拠点を選んで入力」）
-  let html = renderStaleMovesAlert_() + renderSpotSection_() + renderSecondSection_();
+  let html = renderPendingCollect_() + renderStaleMovesAlert_() + renderSpotSection_() + renderSecondSection_();   // ★v8.37 積む登録が止まった拠点を先頭に
 
   // 未回収セクション（休止中も末尾に含める）
   const sectionCount = uncollected.length;
@@ -5602,6 +5676,7 @@ async function confirmCash(kind) {
     }
     // ★v8.34 確認が済んだら、残りの数が入った［回収］を開く（積んだ記録はここで付ける）
     if (afterDetail) {
+      pcAdd_(id, afterDetail);   // ★v8.37 ［回収］が通るまで「積む予定」を控える（中断しても回収タブに残る）
       try { openCollectAfterCheck_(id, afterDetail); } catch (e) { console.warn('openCollectAfterCheck_:', e); }
     }
   } catch (e) {
@@ -9439,7 +9514,7 @@ async function hoCollectBlock_(fromId) {
 async function openCollectAfterCheck_(locId, detail) {
   // ★v8.35 振替元（芝パーク②など）は残りをレジの振替で渡すので、車への回収を開かない
   const hoMsg = await hoCollectBlock_(locId);
-  if (hoMsg) { showToast(hoMsg, 'success', 8000); return; }
+  if (hoMsg) { pcRemove_(locId); showToast(hoMsg, 'success', 8000); return; }   // ★v8.37 振替で渡す＝積まない
   const preset = {};
   Object.keys(detail || {}).forEach(pid => { const q = Number(detail[pid]) || 0; if (q > 0) preset[pid] = q; });
   let subTotal = 0, gotConfirms = false;
@@ -9462,6 +9537,7 @@ async function openCollectAfterCheck_(locId, detail) {
   _moveNonTeaProducts_().forEach(p => { if (preset[p.id]) nonTea[p.id] = preset[p.id]; });
   const name = _moveLocName_(locId);
   if (!Object.keys(nonTea).length) {
+    if (gotConfirms) pcRemove_(locId);   // ★v8.37 もう積む分が無い（登録済み）
     if (subTotal > 0) showToast(name + ' の残りは、すでに［回収］で ' + subTotal + '個 登録済みです。追加で積む分はありません', 'success', 6000);
     return;
   }
@@ -9520,6 +9596,7 @@ async function submitCollect() {
     if (!data.ok) throw new Error(data.error || '登録に失敗しました');
     const left = (data.remaining && typeof data.remaining.total === 'number')
       ? '　車載の残り' + data.remaining.total + '個' : '';
+    pcRemove_(cvPickedLoc);   // ★v8.37 積む予定を消す
     showToast(_moveLocName_(cvPickedLoc) + ' から ' + _fmtQtyObj_(qty) + ' を引き上げました。' + left, 'success', 4000);
     closeCollectModal();
     await loadTodayMoves_();
