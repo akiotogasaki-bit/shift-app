@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.61 (2026-12-03) 【申し送りに種類を付けて届け先を分けた】社長決定 A案・案1。★申し送り欄の上に「販売にまつわる事／システム／お金／その他」の4ボタン。本文を書いたのに種類を選んでいなければ締めを止める。★送る本文の頭に【販売】【システム】【お金】【その他】を付け、`memoKind` も一緒に送る。★届け先＝システム→Cockpit の確認事項（Firebase closing.js）／それ以外→今どおり担当ドライバーへ LINE（メインGAS submitReport）。★古いGAS・古いレジでも壊れない（種類が無ければ今どおりドライバーへ）。 -->
 <!-- register v3.60 (2026-12-03) 【振替の受け取り画面で商品名が見えなかった】現場「芝パーク②からの受け取りで商品名が出ず数だけ」。★原因はGASではなく文字色：.modal-sheet（背景#222）が文字色を持たず body の --ink(#1C1C1C) を継いでいたため、商品名と「合計」が背景に溶けていた（v3.27 から）。GAS は name を正しく返していた（12/3 実測）。★renderHandoverList_ の行と「合計」の行に color:#FFF を付けた。この画面だけ・表示だけ。告知なし。社長選択A。 -->
 <!-- register v3.59 (2026-12-03) 【二次販売のレジから「担当ドライバーに確認の連絡がいきます」を消した】メインGAS @1034 で二次販売は納品数の承認依頼・未承認の通知を出さなくなったため、開始画面の案内とトーストを二次販売の時だけ出さない。1次は変更なし。運用が変わらないので告知なし（社長 2026-12-03）。 -->
 <!-- register v3.58 (2026-12-03) 【二次販売の締め：置いた弁当の数を必ず取り直す】12/2 茶2（2次）で、TAKEさんが置いた8個がサーバーにあったのに、締めの直前の取り直し（sd2ndTopUp_）がお昼の混雑で15秒を超えて黙って空振りし、納品2個のまま計算されて締めの差 +9,600円の見かけになった。★sd2ndGateBeforeClose_：25秒まで時間で粘る・取れなければ締めを止めて「もう一度押してください」・2回続けて取れない時だけ「このまま締める」を選べる（振替の hoGateBeforeClose_ と同じ作り）。二次販売レジと切り替えた2次だけ。★Firebase化は M3（12/21〜並走）に回した（社長決定 12/3）。GAS変更なし。 -->
@@ -616,6 +617,10 @@ body {
   overflow: hidden;
   margin-bottom: 16px;
 }
+.memo-kind-row { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px; }
+.memo-kind-row button { flex:1 1 45%; padding:9px 6px; border:1.5px solid var(--border); border-radius:8px; background:var(--white); color:var(--ink); font-size:13px; font-weight:700; font-family:inherit; }
+.memo-kind-row button.on { background:var(--red); border-color:var(--red); color:var(--white); }
+.memo-kind-hint { font-size:11px; color:var(--ink-mute); margin-bottom:6px; }
 .result-card-header {
   background: var(--red);
   color: var(--white);
@@ -1499,6 +1504,13 @@ html, body { overscroll-behavior-y: contain; }
     <div class="result-card">
       <div class="result-card-header">申し送り</div>
       <div class="form-row">
+        <div class="memo-kind-hint">書く時は種類を選んでください（システムは本部へ、それ以外は担当ドライバーへ届きます）</div>
+        <div class="memo-kind-row" id="memo-kind-row">
+          <button type="button" data-k="販売" onclick="pickMemoKind_('販売')">販売にまつわる事</button>
+          <button type="button" data-k="システム" onclick="pickMemoKind_('システム')">システム</button>
+          <button type="button" data-k="お金" onclick="pickMemoKind_('お金')">お金</button>
+          <button type="button" data-k="その他" onclick="pickMemoKind_('その他')">その他</button>
+        </div>
         <textarea id="final-memo" placeholder="特記事項・申し送りがあれば入力してください" style="width:100%;padding:8px 10px;border:1.5px solid var(--border);border-radius:8px;font-size:14px;font-family:inherit;background:var(--cream);color:var(--ink);resize:none;height:80px;line-height:1.6;"></textarea>
       </div>
     </div>
@@ -4728,7 +4740,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.60';
+var REG_VER_ = 'v3.61';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5875,6 +5887,18 @@ function recalcFinal() {
    報告ログに入り現金差異アラートが5件飛んだ。v3.51〜3.52 で送る前に移動の取り直し（最大10秒＋5秒）を待つようになったのに、
    ボタンが押せるまま・何も表示が変わらなかったため。押したら「送信中…」にして押せなくし、送らずに止まった時だけ戻す。 */
 let _submitBusy = false;
+/* ★v3.61 申し送りの種類（販売／システム／お金／その他）。本文の頭に【種類】を付けて送る＝報告ログ・LINE・返信画面のどこで見ても分かる */
+let memoKind_ = '';
+function pickMemoKind_(k) {
+  memoKind_ = (memoKind_ === k) ? '' : k;
+  document.querySelectorAll('#memo-kind-row button').forEach(b => b.classList.toggle('on', b.dataset.k === memoKind_));
+}
+function memoFull_() {
+  const t = (document.getElementById('final-memo')?.value || '').trim();
+  if (!t) return '';
+  return (memoKind_ && !/^【(販売|システム|お金|その他)】/.test(t)) ? '【' + memoKind_ + '】' + t : t;
+}
+
 async function submitFinal() {
   if (_submitBusy) return;
   _submitBusy = true;
@@ -5919,6 +5943,13 @@ async function submitFinalInner_() {
     return;
   }
 
+  // ★v3.61 申し送りを書いたら種類を選ぶ（届け先がこれで決まる）
+  if ((document.getElementById('final-memo')?.value || '').trim() && !memoKind_) {
+    showToast('申し送りの種類（販売にまつわる事／システム／お金／その他）を選んでください', 6000);
+    try { document.getElementById('memo-kind-row').scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+    return;
+  }
+
   const payload = {
     action: 'submitReport',
     extResidual2nd: ext2ndPayload_(),   // ★v3.34 二次販売レジだけ {P012:n,…}／通常レジは null
@@ -5942,7 +5973,8 @@ async function submitFinalInner_() {
     productSales: state.productSales,
     baseGigSalary: state.baseGigSalary,
     diffComment: comment,
-    memo: document.getElementById('final-memo').value.trim(),
+    memo: memoFull_(),
+    memoKind: memoFull_() ? memoKind_ : '',   // ★v3.61
     makanai: state['makanaiあり'] ? '有り' : '無し',
     lateMinutes: parseInt(document.getElementById('late-minutes')?.value) || 0,
     latePenalty: calcLatePenalty(parseInt(document.getElementById('late-minutes')?.value) || 0),
@@ -6389,7 +6421,7 @@ function goToEdit() {
   document.getElementById('edit-cash-sales').value      = state.cashSales || 0;
   document.getElementById('edit-paypay-amount').value   = state.paypayAmount || 0;
   document.getElementById('edit-diff-comment').value    = document.getElementById('diff-comment')?.value || '';
-  document.getElementById('edit-memo').value            = document.getElementById('final-memo')?.value || '';
+  document.getElementById('edit-memo').value            = memoFull_();   // ★v3.61 種類の【】ごと出す
   const alert = document.getElementById('edit-deadline-alert');
   const btn   = document.getElementById('btn-edit-submit');
   if (!canEdit) {
