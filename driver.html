@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.39 (2026-12-04) 【2次販売の残りをエリア別の一番上に】社長「二次販売が始まり次第、エリア別マトリクスの上に拠点別500円・300円」「何ヶ所でセカンドセールをやるかの判断を早めたい」「残りの個数がはっきりわかるように」「終えた拠点は出さなくて良い」。モックで形を決定（棒グラフはやめ、エリア別と同じ表＝行が500円/300円・列が2次の場所・マスに「販売/納品」と赤字の「残◯」、見出しの横に500円・300円の残り合計、拠点名に（2次）を付けない）。★対象＝拠点マスタのエリア＝二次販売（L8xx）とその場の2次（L0xx_2）で、締めの報告がまだの場所だけ（締めた場所は下に名前だけ）。商品は単価マスタのカテゴリー＝二次販売のみ。どこも始まっていない時は出さない。`_rtSecondCard_`。実況と同じデータを使うので通信は増えていない。GAS変更なし。 -->
 <!-- driver v8.38 (2026-12-03) 【締め後の［回収］も既定値から引く】穴の洗い出し 5番・社長決定 A。v8.34 の openCollectAfterCheck_ が引くのは販売員が未確認の持ち出しだけで、締めた**後**に先に［回収］した分（確認不要(締め後)）は引かれず、回収チェックの後に開く［回収］が残り全部のまま＝同じ弁当を2回積みうる。★GAS getMoveConfirms に &ac=1 で締め後の持ち出し（afterClose）を返す口を足し（メインGAS @1037）、それも引く。開き直した時も同じ。古いGASでは afterClose が無いので従来どおり。 -->
 <!-- driver v8.37 (2026-12-03) 【回収チェックの後、車に積む登録が済んでいない拠点を回収タブの先頭に出す】社長決定 A。12/3 森ビル（大串さん）で、チェック後の［回収］画面の途中に電話が入り、画面ごと消えて11個が車載に乗らなかった。★チェックが通ったら端末に「積む予定」を控え（localStorage・当日のみ）、［回収］が通るか、その拠点から後で移動が出るか、［積まなかった］を押すまで、オレンジの帯「数えたのに、まだ車に積んだ記録がありません」を出す。［🚚 車に積む登録をする］で数を入れた［回収］画面を開き直す（登録済みの分は引く＝二重にならない）。振替元で止まった時・積む分が無い時は控えを消す。GAS変更なし。 -->
 <!-- driver v8.36 (2026-12-03) 【版の番号を画面に出す】社長決定 A。それまで版は先頭コメントにしか無く、相談・Firebase の記録に載る FB_PROBE_VER_ は v8.20 から上げ忘れて全員「8.20」だった＝古い画面の端末を見分けられなかった。★DRIVER_VER_ を1つ置き、①ヘッダーの日付の横 ②読み込み画面 ③パスワード画面 に「v8.36」と薄く出す（レジ v3.53 の .reg-ver と同じ形・class drv-ver）。★FB_PROBE_VER_（相談の「版」・fbProbe）と巡回の到着記録（ptVisit）の ver も DRIVER_VER_ から取る＝版を上げる場所は DRIVER_VER_ の1か所だけ。GAS変更なし。 -->
@@ -1916,6 +1917,26 @@ body {
   #tab-realtime .matrix-empty {
     padding: 20px; text-align: center; color: var(--ink-mute); font-size: 13px;
   }
+  /* ★v8.39 2次販売の残り（エリア別の一番上） */
+  #tab-realtime .sd2-card {
+    background: var(--white); border: 1px solid var(--border); border-radius: 12px;
+    padding: 9px 12px 8px; margin-bottom: 14px;
+  }
+  #tab-realtime .sd2-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+  #tab-realtime .sd2-title { font-size: 13px; font-weight: 800; color: #6C3483; }
+  #tab-realtime .sd2-sum { font-size: 12px; color: var(--ink-soft); white-space: nowrap; }
+  #tab-realtime .sd2-sum b { color: var(--red); font-size: 15px; }
+  #tab-realtime .sd2-at { margin-left: auto; font-size: 11px; color: var(--ink-mute); white-space: nowrap; }
+  #tab-realtime .sd2-scroll { overflow-x: auto; margin-top: 6px; }
+  #tab-realtime .sd2-table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+  #tab-realtime .sd2-table th, #tab-realtime .sd2-table td {
+    border: 1px solid #E4E7EB; padding: 4px 3px; text-align: center; white-space: nowrap; line-height: 1.3;
+  }
+  #tab-realtime .sd2-table thead th { background: #EFE6F5; color: #6C3483; font-size: 11.5px; }
+  #tab-realtime .sd2-table tbody th { background: #FAFBFC; font-size: 12px; }
+  #tab-realtime .sd2-table td b { color: var(--red); font-size: 14px; }
+  #tab-realtime .sd2-table td b.done { color: var(--green); font-size: 12px; }
+  #tab-realtime .sd2-note { font-size: 10.5px; color: var(--ink-mute); margin-top: 4px; }
 
 /* ★v8.27 立替精算 */
 .tk2-top{background:#fff;border:1px solid #e3ddd0;border-radius:14px;padding:14px;margin:4px 0 12px;}
@@ -2619,7 +2640,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.38';
+var DRIVER_VER_ = '8.39';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -10946,7 +10967,72 @@ function renderAreaMatrix() {
   });
 
   window._areaNameByKey = areaNameByKey;
-  wrap.innerHTML = _rtPaceCard_(areaNames, paceByArea, myArea) + html;
+  wrap.innerHTML = _rtSecondCard_(dataById) + _rtPaceCard_(areaNames, paceByArea, myArea) + html;
+}
+
+/* ★v8.39 (2026-12-04)【2次販売の残り】社長「二次販売が始まり次第、エリア別マトリクスの上に拠点別500円・300円を」
+   「何ヶ所でセカンドセールをやるかの判断を早めたい」「残りの個数がはっきりわかるように」「終えた拠点は出さなくて良い」。
+   形はモックで決めた（棒ではなく、エリア別と同じ 行＝500円/300円・列＝拠点、マスに「販売/納品」と「残◯」、見出しの横に合計）。
+   ★2次の判定＝拠点マスタのエリア＝二次販売（L8xx）か、その場の2次（L0xx_2・マスタに無い）。
+   ★出すのは**販売中（締めの報告がまだ）**の場所だけ。締めた場所は列を出さず、下に名前だけ。
+   ★商品＝単価マスタのカテゴリー＝二次販売（名前に500/300を含む方で振り分け）。それ以外の商品IDは数えない。
+   ★どこも始まっていない時間は何も出さない。データは実況と同じ（通信は増えていない）。 */
+function _rtSecondCard_(dataById) {
+  const prods = (rtMasterData.products || []).filter(p => String(p.category || '').trim() === '二次販売');
+  const id500 = prods.filter(p => /500/.test(String(p.name || ''))).map(p => p.id);
+  const id300 = prods.filter(p => /300/.test(String(p.name || ''))).map(p => p.id);
+  if (!id500.length && !id300.length) return '';
+  const locById = {};
+  (rtMasterData.locations || []).forEach(l => { if (l && l.id) locById[String(l.id)] = l; });
+  const isSecond = id => {
+    const s = String(id || '').trim();
+    if (/^L\d{3}_2$/.test(s)) return true;
+    const l = locById[s];
+    return !!(l && String(l.area || '').trim() === '二次販売');
+  };
+  const nameOf = r => {
+    const id = String(r.locationId || '').trim();
+    const l = locById[id];
+    let n = (l && (l.displayName || l.name)) || r.locationName || '';
+    if (!n && /_2$/.test(id)) { const p = locById[id.replace(/_2$/, '')]; n = p ? (p.displayName || p.name) : id; }
+    return String(n || id).replace(/[（(]\s*2次\s*[)）]/g, '').trim();
+  };
+  const add = (o, ids) => ids.reduce((a, id) => a + (Number(o[id]) || 0), 0);
+  const open = [], closed = [];
+  Object.keys(dataById).forEach(id => {
+    if (!isSecond(id)) return;
+    const r = dataById[id];
+    if (!r.isIntermediate) { closed.push(nameOf(r)); return; }
+    const d = _effDeliveryObj_(r);
+    let s = {}; try { s = JSON.parse(r.productSalesJson || '{}'); } catch (e) {}
+    const v = { name: nameOf(r), d5: add(d, id500), s5: add(s, id500), d3: add(d, id300), s3: add(s, id300) };
+    if (v.d5 || v.s5 || v.d3 || v.s3) open.push(v);
+  });
+  if (!open.length) return '';
+  open.sort((a, b) => a.name.localeCompare(b.name, 'ja'));
+  const cell = (s, d) => {
+    if (!d && !s) return '<td style="color:var(--ink-mute)">—</td>';
+    const r = d - s;
+    return `<td>${s}/${d}<br>${r > 0 ? `<b>残${r}</b>` : `<b class="done">完売</b>`}</td>`;
+  };
+  const rem = k => open.reduce((a, v) => a + Math.max(0, v['d' + k] - v['s' + k]), 0);
+  const row = k => `<tr><th>${k === 5 ? 500 : 300}円</th>${open.map(v => cell(v['s' + k], v['d' + k])).join('')}</tr>`;
+  const now = new Date();
+  const hhmm = String(now.getHours()).padStart(2, '0') + ':' + String(now.getMinutes()).padStart(2, '0');
+  return `
+    <div class="sd2-card">
+      <div class="sd2-head">
+        <span class="sd2-title">🛒 2次販売の残り</span>
+        <span class="sd2-sum">500円 <b>残${rem(5)}</b></span>
+        <span class="sd2-sum">300円 <b>残${rem(3)}</b></span>
+        <span class="sd2-at">${hhmm}</span>
+      </div>
+      <div class="sd2-scroll"><table class="sd2-table">
+        <thead><tr><th></th>${open.map(v => `<th>${rtEscapeHtml(v.name)}</th>`).join('')}</tr></thead>
+        <tbody>${row(5)}${row(3)}</tbody>
+      </table></div>
+      <div class="sd2-note">販売中 ${open.length}か所${closed.length ? '。締めた場所は出していません（' + closed.map(rtEscapeHtml).join('・') + '）' : ''}</div>
+    </div>`;
 }
 
 /* ★2026-09-13 v7.2 一番上の「エリア別 売れ行き」カード。
