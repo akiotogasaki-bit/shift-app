@@ -8,7 +8,9 @@
 <link rel="apple-touch-icon" href="cockpit-icon.png?v=2">
 <link rel="icon" href="cockpit-icon.png?v=2">
 <link rel="manifest" href="desk.webmanifest">
-<!-- boss/desk v1.10 (2026-12-04) ★v1.10【MTG議題をカードで】社長「俺だけが話すわけじゃないから要点だけ。大きい議題3つまで。見づらいからカードで」→モックでA案。kind=mtg で cards があれば議題カード（番号・題・行ごとに「変わったこと／お願い／みんなに聞く」）。
+<!-- boss/desk v1.11 (2026-12-04) ★v1.11【MTG議題に根拠と持ち込み】社長「カードの3つは詳細の情報を見れるようにしたい。何を根拠になんの話かわからない時が出そう」「ミーティングに別で入れたい話は投げるから、予定の3つとは別で出して」。
+     cards の組に detail（md）があれば各カードに［▼ 根拠・詳しく］。extra:true の組は「📌 社長から」として3つとは別の段に出す（番号は A,B…）。
+     boss/desk v1.10 (2026-12-04) ★v1.10【MTG議題をカードで】社長「俺だけが話すわけじゃないから要点だけ。大きい議題3つまで。見づらいからカードで」→モックでA案。kind=mtg で cards があれば議題カード（番号・題・行ごとに「変わったこと／お願い／みんなに聞く」）。
      cards の形＝[{title:"議題の題", items:[{label:"変わったこと", sub:"本文(80字まで)", tone:"warn"}]}]。tone が warn/bad の行がある議題は番号を黄色に。題が「良かった」で始まる組は1行で下に出す。summary は上の黄色い帯（版の確認など）。本文（裏側・社長だけ）はたたんで出す。
      boss/desk v1.9 (2026-12-04) ★v1.9【MTG議題】社長「毎朝10時のドライバーMTGの議題を9:30にコックピットに出して」。kind=mtg を「MTG議題」タブに出す（前日10:00〜当日9:30に直したところ・気をつけて欲しいところ）。
      boss/desk v1.8 (2026-12-01) ★v1.8【今日の配達】社長「コックピットに『今日の配達』タブを入れて、そこでも担当を選べるように」「日付変更線は21時」。
@@ -135,6 +137,11 @@ input,select,textarea{width:100%;font-size:13px;padding:8px;border:.5px solid rg
 .mgr{border-top:.5px solid var(--line);padding:6px 0 2px;}
 .mgr .l{font-size:11px;color:var(--muted);}
 .mgr .v{font-size:13px;line-height:1.6;}
+.mgx{margin-top:14px;font-size:12px;font-weight:600;color:#3C3489;}
+.mgc.ex{border-color:#AFA9EC;background:#FBFAFF;}
+.mgn.ex{background:#EEEDFE;color:#3C3489;}
+.mgd{margin-top:6px;background:none;border:none;color:var(--navy);font-size:12px;padding:4px 0;cursor:pointer;font-family:inherit;}
+.mgdb{margin-top:4px;background:var(--panel);border-radius:8px;padding:8px 10px;font-size:12px;line-height:1.6;}
 .mgg{margin-top:9px;font-size:12px;color:var(--green);line-height:1.5;}
 @media (min-width:700px){ .mg{grid-template-columns:repeat(3,minmax(0,1fr));} .mgt{font-size:16px;} .mgr .v{font-size:14px;} }
 #root.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;align-items:start;}
@@ -626,15 +633,25 @@ function card(x){
   h += '</div></div>';
   return h;
 }
-function mtgCards(x){   // ★v1.10 MTG議題
+function mtgCards(x){   // ★v1.10 MTG議題（v1.11 根拠・社長からの持ち込み）
   var h = x.summary ? '<div class="mgb">'+esc(x.summary)+'</div>' : '';
-  var good = x.cards.filter(function(g){ return /^良かった/.test(g.title); });
-  var main = x.cards.filter(function(g){ return !/^良かった/.test(g.title); });
-  h += '<div class="mg">' + main.map(function(g, i){
+  var isGood = function(g){ return /^良かった/.test(g.title); };
+  var good = x.cards.filter(isGood);
+  var main = x.cards.filter(function(g){ return !isGood(g) && !g.extra; });
+  var extra = x.cards.filter(function(g){ return g.extra; });
+  var one = function(g, no, ex){
+    var gi = x.cards.indexOf(g), dk = x.key + '#' + gi;
     var warn = g.items.some(function(c){ return c.tone === 'warn' || c.tone === 'bad'; });
-    return '<div class="mgc"><div class="mgh"><div class="mgn'+(warn ? ' warn' : '')+'">'+(i + 1)+'</div><div class="mgt">'+esc(g.title)+'</div></div>'
-      + g.items.map(function(c){ return '<div class="mgr"><div class="l">'+esc(c.label)+'</div><div class="v">'+esc(c.sub || c.value)+'</div></div>'; }).join('') + '</div>';
-  }).join('') + '</div>';
+    var c = '<div class="mgc'+(ex ? ' ex' : '')+'"><div class="mgh"><div class="mgn'+(ex ? ' ex' : warn ? ' warn' : '')+'">'+no+'</div><div class="mgt">'+esc(g.title)+'</div></div>'
+      + g.items.map(function(it){ return '<div class="mgr"><div class="l">'+esc(it.label)+'</div><div class="v">'+esc(it.sub || it.value)+'</div></div>'; }).join('');
+    if(g.detail){
+      c += '<button class="mgd" data-a="mgd" data-i="'+gi+'">'+(S.open[dk] ? '▲ 閉じる' : '▼ 根拠・詳しく')+'</button>';
+      if(S.open[dk]) c += '<div class="mgdb md">'+mdRender(g.detail)+'</div>';
+    }
+    return c + '</div>';
+  };
+  if(main.length) h += '<div class="mg">' + main.map(function(g, i){ return one(g, i + 1, false); }).join('') + '</div>';
+  if(extra.length) h += '<div class="mgx">📌 社長から（予定の議題とは別）</div><div class="mg">' + extra.map(function(g, i){ return one(g, String.fromCharCode(65 + i), true); }).join('') + '</div>';
   good.forEach(function(g){ h += '<div class="mgg">'+esc(g.title)+'：'+esc(g.items.map(function(c){ return c.sub || c.value || c.label; }).join('／'))+'</div>'; });
   return h;
 }
@@ -668,6 +685,7 @@ $('root').addEventListener('click', function(e){
   }
   var k = b.closest('.card').getAttribute('data-k'), x = find(k), a = b.getAttribute('data-a');
   if(a === 'more'){ S.open[k] = !S.open[k]; render(); return; }
+  if(a === 'mgd'){ var dk = k + '#' + b.getAttribute('data-i'); S.open[dk] = !S.open[dk]; render(); return; }   // ★v1.11
   if(a === 'copy'){
     var t = b.getAttribute('data-t');
     (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function(){ toast('コピーしました'); },
