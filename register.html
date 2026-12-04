@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.67 (2026-12-04) 【2次の値段を1次の値段で決める】社長決定「600円→300円、それ以外→500円」（それまでは海苔弁系・満腹系・他社商品500円／それ以外300円で、800円のカキフライ弁当が300円だった）。sw2ndPrice_ を値段で判定。applySw2ndPrices_ が値段を書き換えるので元の値段を price1st に残して判定する。メインGAS _secondPriceQty_ と同時。【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）：延長分400円を販売員が自分で抜いて−400、回収の追加ギャラで二重に引かれ+400）。★延長が決まった時に担当エリアのドライバーが選んだ延長時間（15・30・45分＝15分ごと400円・メインGAS getExtGig2nd）の金額を、2次の締め（二次販売のレジ・切り替えた2次）の「あるはずのお金」に、ギャラとは別の行「⏱ 延長ギャラ」で出して引く。入っていない時は「延長ギャラは入っていません」と出す。★送信に extGig2nd を載せる（報告ログ「追加ギャラ」列）。切り替えた2次では延長分を2次の行に残し、1次の行のギャラには混ぜない。1次の締め・延長の無い2次は変わらない。要 メインGAS（setExtGig2nd/getExtGig2nd）・driver v8.44。 -->
+<!-- register v3.66 (2026-12-04) 【固定ギャラの人にもインセンティブ】社長決定B。スタッフ設定I列（固定ギャラ）が入っている人は、基本ギャラを固定ギャラに置き換えたうえでインセンティブ（20個以上・10個ごと100円）を足す。それまでは固定ギャラの人はインセンティブ0円で、v3.62（締めのたびにスタッフ設定を読み直す）から実際に効き、12/4 神谷町 urara さんが103個でインセンティブ0円になった。対象は urara さん（5,000円）・粕谷愛さん（3,500円）。GAS変更なし。告知なし（本人だけ）。 -->
 <!-- register v3.65 (2026-12-04) 【締めた後に売れた：文字が読めない】入力画面（モーダル）の地が黒で文字も黒だった＝数を入れていない商品名と個数の数字が見えない。商品名と個数を白に。告知前に見つけたので v3.64 の告知は v3.65 で出す。GAS変更なし。 -->
 <!-- register v3.64 (2026-12-04) 【締めた後に売れた分をワンタップで記録】社長「締めて片付けている時にお客様が来て残りを売ることがちょくちょくある。その度に誤差が出る」→ A案。★完了画面に「🍱 締めた後に売れた」。商品の数を入れて［💴 現金で売れた］か［📱 PayPayで売れた］を押すだけ（お金は数え直さない）。★メインGAS afterCloseSale が締めの報告（レジ金額・販売数・現金/PayPay売上・商品別）と残数照合ログ（申告残数・残数詳細）にその分を足し引きする＝ドライバーの残数の既定値・金庫の差・PayPay突合がそのまま合う。★端末の数字にも足す＝あとで「＋ 追加販売する」から締め直しても二重にならない（締め直したら記録済みの一覧は消す）。★記録済みは完了画面に一覧で出て［取消］できる。ドライバーが回収チェックを済ませた後は受け付けない。告知あり（販売員のやることが増える）。 -->
 <!-- register v3.63 (2026-12-04) 【2次のギャラを返済に充てる人】社長決定A案（森ビル事案）。★スタッフ設定O列「2次ギャラ返済」に○の人は、2次販売のレジでギャラを抜かない＝あるはずのお金からギャラを引かず、画面に「返済に充当（抜かない）」と出す。送るのは totalSalary=0・repay2nd=額（メインGAS @1042 が報告ログ「返済充当」列へ）。古い版のレジから来てもサーバー側で同じ形に直す。告知なし（本人だけ）。 -->
@@ -1816,11 +1818,18 @@ function isSwitched_() { return !!state.sw2nd; }
 function sw2ndPrice_(p) {
   if (is2ndProd_(p)) return Number(p.price) || 0;   // ★v3.45 300円・500円の商品はそのまま
   if (String(p.name || '').indexOf('お茶') >= 0) return 100;
-  const c = String(p.category || '').trim();
-  return (c === '海苔弁系' || c === '満腹系' || c === '他社商品') ? 500 : 300;
+  /* ★v3.67 (2026-12-04) 社長決定「600円→300円、それ以外→500円」。カテゴリーではなく1次の値段で決める
+     （それまで＝海苔弁系・満腹系・他社商品500円／それ以外300円で、800円のカキフライ弁当が300円になっていた）。
+     applySw2ndPrices_ が p.price を2次の値段に書き換えるので、元の値段（price1st）で判定する＝何度呼んでも同じ答え。
+     🔴 メインGAS _secondPriceQty_ と必ず同時に変える。 */
+  const p1 = Number(p.price1st !== undefined ? p.price1st : p.price) || 0;
+  return p1 <= 600 ? 300 : 500;
 }
 function applySw2ndPrices_() {
-  [state.allProducts, state.products].forEach(list => (list || []).forEach(p => { p.price = sw2ndPrice_(p); }));
+  [state.allProducts, state.products].forEach(list => (list || []).forEach(p => {
+    if (p.price1st === undefined && !is2ndProd_(p)) p.price1st = p.price;   // ★v3.67 元の値段を残す
+    p.price = sw2ndPrice_(p);
+  }));
 }
 /* ★v3.45 (2026-11-28)【その場の2次も300円・500円の2品で打つ】社長「セカンドだとレジには500円と300円しか
    出ないけど、商品名を選ぶセカンドもあるらしい。それは500円と300円の表示に統一して」。
@@ -4767,7 +4776,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.65';
+var REG_VER_ = 'v3.67';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -4952,8 +4961,9 @@ function repay2nd_() {
 function sw2ndPay1_(f, makanaiBonus, latePenalty) {
   const role = refreshStaffRole_();   // ★v3.62 締めの時に最新のスタッフ一覧から引き直す
   if (state.isSpot || role === '社員' || role === 'ドライバー') return { incentive: 0, total: 0 };
-  if (state.fixedSalary > 0) return { incentive: 0, total: state.fixedSalary + makanaiBonus - latePenalty };
   const incentive = f.nonTeaSold >= 20 ? Math.floor(f.nonTeaSold / state.incentiveUnit) * state.incentiveRate : 0;
+  // ★v3.66 固定ギャラの人にもインセンティブを足す（社長決定B）
+  if (state.fixedSalary > 0) return { incentive, total: state.fixedSalary + incentive + makanaiBonus - latePenalty };
   return { incentive, total: f.baseGig + incentive + makanaiBonus - latePenalty };
 }
 
@@ -5180,6 +5190,38 @@ function expectReset_() {
   const b = document.getElementById('expect-body');
   if (b) b.innerHTML = '残数・賄い・遅刻を入れてから「計算する」を押してください。';
 }
+/* ★v3.67 (2026-12-04)【2次の延長ギャラ】社長決定B。延長が決まった時に担当エリアのドライバーが記録した額（メインGAS getExtGig2nd）。
+   2次の締め（二次販売のレジ・切り替えた2次）で、ギャラとは別の行に出して「あるはずのお金」から引く＝販売員は締めでその額を抜く。
+   報告ログでは「追加ギャラ」列に入り、2次の行の合計ギャラに含まれる（切り替えた2次でも1次の行には混ぜない）。
+   社員・ドライバー・スポットは0円（ギャラが出ない人）。返済に充てる人は2次のギャラと一緒に返済へ。 */
+async function loadExtGig2nd_() {
+  state.extGig2nd = { amount: 0, status: 'none' };
+  if (!(IS_2ND || isSwitched_())) return;
+  const loc = state.location && state.location.id;
+  if (!loc) return;
+  try {
+    const r = await fetch(`${state.GAS_URL}?action=getExtGig2nd&date=${encodeURIComponent(menuToday_())}&loc=${encodeURIComponent(loc)}&_cb=${Date.now()}`);
+    const d = await r.json();
+    if (d && d.ok) state.extGig2nd = { amount: Math.max(0, Number(d.amount) || 0), minutes: Number(d.minutes) || 0, status: 'ok', driverName: d.driverName || '', at: d.at || '' };
+    else state.extGig2nd = { amount: 0, status: 'failed' };
+  } catch (e) { state.extGig2nd = { amount: 0, status: 'failed' }; }
+}
+function extGig2ndAmt_() {
+  if (!(IS_2ND || isSwitched_())) return 0;
+  const role = refreshStaffRole_();
+  if (state.isSpot || role === '社員' || role === 'ドライバー') return 0;
+  return Number(state.extGig2nd && state.extGig2nd.amount) || 0;
+}
+function extGig2ndHtml_() {
+  if (!(IS_2ND || isSwitched_())) return '';
+  const a = extGig2ndAmt_();
+  const yen = n => '¥' + (Number(n) || 0).toLocaleString();
+  const mn = Number(state.extGig2nd && state.extGig2nd.minutes) || 0;
+  if (a > 0) return `<div style="display:flex;justify-content:space-between;"><span>⏱ 延長${mn ? mn + '分' : ''}のギャラ（ドライバー入力${state.extGig2nd.driverName ? '・' + state.extGig2nd.driverName : ''}）</span><span>− ${yen(a)}</span></div>`;
+  const st = state.extGig2nd && state.extGig2nd.status;
+  return `<div style="font-size:11px;opacity:.8;">⏱ 延長ギャラは入っていません${st === 'failed' ? '（読めませんでした。延長した時は「計算し直す」を押してください）' : '（延長した時は、担当ドライバーに入れてもらってから「計算し直す」）'}</div>`;
+}
+
 // ギャラ（calcFinal と同じ式）。置き弁の現金ギャラも含む
 function gigCalc_() {
   const nonTeaSold   = state.soldCount - (state.teaSoldCount || 0);
@@ -5188,13 +5230,13 @@ function gigCalc_() {
   const latePenalty  = IS_2ND ? 0 : calcLatePenalty(lateMinutes);
   const role         = refreshStaffRole_();   // ★v3.62
   let totalSalary = 0;
-  if (isSwitched_()) totalSalary = sw2ndPay1_(state.sw2nd.first, makanaiBonus, latePenalty).total;
-  else if (IS_2ND) totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー' || repay2nd_()) ? 0 : state.baseGigSalary;   // ★v3.63 返済充当の人は抜かない
+  if (isSwitched_()) totalSalary = sw2ndPay1_(state.sw2nd.first, makanaiBonus, latePenalty).total + extGig2ndAmt_();   // ★v3.67 延長ギャラ
+  else if (IS_2ND) totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー' || repay2nd_()) ? 0 : (state.baseGigSalary + extGig2ndAmt_());   // ★v3.63 返済充当の人は抜かない／★v3.67 延長ギャラ
   else if (state.isSpot || role === '社員' || role === 'ドライバー') totalSalary = 0;
-  else if (state.fixedSalary > 0) totalSalary = state.fixedSalary + makanaiBonus - latePenalty;
   else {
     const incentive = nonTeaSold >= 20 ? Math.floor(nonTeaSold / state.incentiveUnit) * state.incentiveRate : 0;
-    totalSalary = state.baseGigSalary + incentive + makanaiBonus - latePenalty;
+    // ★v3.66 固定ギャラの人は 基本＝固定ギャラ に置き換えるだけ。インセンティブは足す（社長決定B）
+    totalSalary = (state.fixedSalary > 0 ? state.fixedSalary : state.baseGigSalary) + incentive + makanaiBonus - latePenalty;
   }
   return totalSalary + ((state.okibenGig && state.okibenGig.amount) || 0);
 }
@@ -5206,6 +5248,7 @@ function gigCalc_() {
      差の額だけ見ても理由が分からない → 商品ごとに「レジで打った数」と「在庫から」を並べて、合わない商品を出す。 */
 function withTimeout_(p, ms) { return Promise.race([p, new Promise(r => setTimeout(r, ms))]); }
 async function calcExpected_(opts) {
+  if ((IS_2ND || isSwitched_()) && !(opts && opts.refresh === false)) await loadExtGig2nd_();   // ★v3.67 延長ギャラを毎回取り直す
   const blank = rcBentoProducts().filter(p => { const el = document.getElementById(`residual-${p.id}`); return el && el.value === ''; });
   if (blank.length) {
     showToast('「' + blank.map(p => p.name).join('・') + '」の残りが空欄です。実物を数えて入れてください（0個は0）', 6000);
@@ -5267,8 +5310,8 @@ async function calcExpected_(opts) {
       `<div style="display:flex;justify-content:space-between;"><span>売上（納品−数えた残り）</span><b>${yen(sales)}</b></div>`
     + (coupon ? `<div style="font-size:11px;opacity:.8;">（クーポン ${yen(coupon)} を引いた額）</div>` : '')
     + `<div style="display:flex;justify-content:space-between;"><span>PayPay${ppNote}</span><span>− ${yen(paypayUsed)}</span></div>`
-    + (repay2nd_() ? `<div style="display:flex;justify-content:space-between;"><span>ギャラ ${yen(state.baseGigSalary || 0)}（返済に充当・抜かない）</span><span>− ${yen(0)}</span></div>`
-                  : `<div style="display:flex;justify-content:space-between;"><span>ギャラ</span><span>− ${yen(gig)}</span></div>`)
+    + (repay2nd_() ? `<div style="display:flex;justify-content:space-between;"><span>ギャラ ${yen((state.baseGigSalary || 0) + extGig2ndAmt_())}（返済に充当・抜かない）</span><span>− ${yen(0)}</span></div>`
+                  : `<div style="display:flex;justify-content:space-between;"><span>ギャラ</span><span>− ${yen(gig - extGig2ndAmt_())}</span></div>` + extGig2ndHtml_())
     + `<div style="display:flex;justify-content:space-between;"><span>開始金</span><span>＋ ${yen(start)}</span></div>`
     + `<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:6px;padding-top:6px;font-size:16px;font-weight:800;color:var(--ink);"><span>レジに残っているはずの現金</span><span>${yen(expectCash)}</span></div>`
     + mmHtml + pendHtml + mvcHtml
@@ -5325,24 +5368,25 @@ async function calcFinal() {
     // ★v3.38 切り替え後の締め＝1次のギャラをここで確定する（賄い・遅刻はこの画面で入る）。2次のギャラは基本0。
     const _p1 = sw2ndPay1_(state.sw2nd.first, makanaiBonus, latePenalty);
     incentive   = _p1.incentive;
-    totalSalary = _p1.total;
+    totalSalary = _p1.total + extGig2ndAmt_();   // ★v3.67 延長ギャラ（送る時に1次の分と分ける）
   } else if (IS_2ND) {
     // ★2026-08-13 二次販売のギャラ（社長決定「2次販売は1500円のギャラ。別途交通費も渡している」）。
     //   金額は拠点マスタの「基本ギャラ」に入れた1500円をそのまま使う＝単価が変わってもここは直さない。
     //   インセンティブ（完売率連動）は付けない。交通費はドライバーが回収時に入力する（このアプリでは扱わない）。
     //   社員・ドライバー・スポット名乗りは従来どおり0円（別立てで給与がある人）。
     incentive   = 0;
-    totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー') ? 0 : state.baseGigSalary;
+    totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー') ? 0 : (state.baseGigSalary + extGig2ndAmt_());   // ★v3.67 延長ギャラ
     // ★v3.63 返済に充てる人はギャラを抜かない＝0円にして、充てた額を別に送る
     state.calcRepay2nd = 0;
     if (repay2nd_() && totalSalary > 0) { state.calcRepay2nd = totalSalary; totalSalary = 0; }
   } else if (state.isSpot || role === '社員' || role === 'ドライバー') {
     totalSalary = 0;
-  } else if (state.fixedSalary > 0) {
-    totalSalary = state.fixedSalary + makanaiBonus - latePenalty;
   } else {
+    // ★v3.66 固定ギャラの人にもインセンティブを足す（社長決定B）。基本だけ固定ギャラに置き換える。
+    //   それまでは固定ギャラの人はインセンティブ0。v3.62 で締めのたびにスタッフ設定を読み直すようになり、
+    //   12/4 神谷町 urara さん（I列 5,000円）が103個売ってインセンティブ0円になった（昨日までは付いていた）。
     incentive   = nonTeaSold >= 20 ? Math.floor(nonTeaSold / state.incentiveUnit) * state.incentiveRate : 0;
-    totalSalary = state.baseGigSalary + incentive + makanaiBonus - latePenalty;
+    totalSalary = (state.fixedSalary > 0 ? state.fixedSalary : state.baseGigSalary) + incentive + makanaiBonus - latePenalty;
   }
 
   // ★2026-08-06 置き弁（アスエネ等）のギャラを**現金で当日渡す**ので合計に足す。
@@ -5375,7 +5419,9 @@ async function calcFinal() {
   document.getElementById('res-base').textContent     = `¥${(isSwitched_() ? state.sw2nd.first.baseGig : state.baseGigSalary).toLocaleString()}`;
   if (isSwitched_()) document.getElementById('res-incentive').textContent = `¥${incentive.toLocaleString()}（1次 ${state.sw2nd.first.nonTeaSold}個）`;
   document.getElementById('res-total').textContent    = `¥${totalSalary.toLocaleString()}`
-    + ((IS_2ND && state.calcRepay2nd > 0) ? `（¥${state.calcRepay2nd.toLocaleString()} は返済に充当・抜かない）` : '');
+    + ((IS_2ND && state.calcRepay2nd > 0) ? `（¥${state.calcRepay2nd.toLocaleString()} は返済に充当・抜かない）` : '')
+    + ((extGig2ndAmt_() > 0 && !(IS_2ND && state.calcRepay2nd > 0)) ? `（うち延長${state.extGig2nd.minutes ? state.extGig2nd.minutes + '分' : ''} ¥${extGig2ndAmt_().toLocaleString()}）` : '');   // ★v3.67
+  state.calcExtGig2nd = (IS_2ND && state.calcRepay2nd > 0) ? 0 : extGig2ndAmt_();   // ★v3.67 送る額（返済に充てた時は0）
 
   // ★2026-08-06 置き弁（アスエネ等）のインセンティブを別枠で表示。
   //   従来はアスエネ分のギャラを出すために**その販売数を虎ノ門②のレジに打ち込んで**いたため、
@@ -6029,6 +6075,7 @@ async function submitFinalInner_() {
     // ★2026-07-24 画面で確定したギャラをそのまま送る（賄いなし補填+300／遅刻控除／固定給／社員・ドライバー0円を反映済）
     totalSalary:  state.calcTotalSalary,
     repay2nd:     IS_2ND ? (Number(state.calcRepay2nd) || 0) : 0,   // ★v3.63 返済に充てたギャラ（抜いていない）
+    extGig2nd:    Number(state.calcExtGig2nd) || 0,                  // ★v3.67 2次の延長ギャラ（合計ギャラに含む・報告ログ「追加ギャラ」列へ）
     incentive:    state.calcIncentive,
     makanaiBonus: state.calcMakanaiBonus,
     // ★2026-08-06 置き弁ギャラを現金で渡した対象日（YYYY-MM-DD の配列）。
@@ -6070,12 +6117,14 @@ async function submitFinalInner_() {
   // ★v3.38 切り替え後の締め。ギャラは1次の行に載せる。1次のギャラは抜いた扱いで2次の行の金額を揃える
   //   （実現金＋ギャラ−開始金＝現金売上 が1次・2次それぞれの行で成り立つように）
   if (isSwitched_()) {
-    const _pay1 = state.calcTotalSalary;
+    // ★v3.67 延長ギャラは2次の行に残す（1次の行のギャラには混ぜない）
+    const _ext  = Number(state.calcExtGig2nd) || 0;
+    const _pay1 = state.calcTotalSalary - _ext;
     payload.registerStart -= _pay1;
     payload.registerEnd   -= _pay1;
     payload.sw2nd = { fromId: state.sw2nd.fromId, mode: state.sw2nd.mode, totalSalary: _pay1,
                       incentive: state.calcIncentive, makanaiBonus: state.calcMakanaiBonus, latePenalty: state.calcLatePenalty };
-    payload.baseGigSalary = 0; payload.totalSalary = 0; payload.incentive = 0; payload.makanaiBonus = 0; payload.latePenalty = 0;
+    payload.baseGigSalary = 0; payload.totalSalary = _ext; payload.incentive = 0; payload.makanaiBonus = 0; payload.latePenalty = 0;
   }
   // ★2026-07-31 報告の送信を待ってから残数を送る。
   //   submitClosingResidual は報告ログの販売数を読むので、書かれる前に送ると理論残が狂う。
