@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.68 (2026-12-05) 【締めた後に売れた分を Firebase にも送る】社長「直して」。v3.64 の afterCloseSale は GAS にだけ届き、Firebase の締め（M1 並走）は古いまま＝12/04 神田スクエア・パソナ（2次）・セカンド芝商店街で答え合わせが1個ずれた。GAS が ok を返した分（と取消）を shadow の afterCloseSale で送る。画面・動き・GAS は変えない＝告知なし。 -->
 <!-- register v3.67 (2026-12-04) 【2次の値段を1次の値段で決める】社長決定「600円→300円、それ以外→500円」（それまでは海苔弁系・満腹系・他社商品500円／それ以外300円で、800円のカキフライ弁当が300円だった）。sw2ndPrice_ を値段で判定。applySw2ndPrices_ が値段を書き換えるので元の値段を price1st に残して判定する。メインGAS _secondPriceQty_ と同時。【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）：延長分400円を販売員が自分で抜いて−400、回収の追加ギャラで二重に引かれ+400）。★延長が決まった時に担当エリアのドライバーが選んだ延長時間（15・30・45分＝15分ごと400円・メインGAS getExtGig2nd）の金額を、2次の締め（二次販売のレジ・切り替えた2次）の「あるはずのお金」に、ギャラとは別の行「⏱ 延長ギャラ」で出して引く。入っていない時は「延長ギャラは入っていません」と出す。★送信に extGig2nd を載せる（報告ログ「追加ギャラ」列）。切り替えた2次では延長分を2次の行に残し、1次の行のギャラには混ぜない。1次の締め・延長の無い2次は変わらない。要 メインGAS（setExtGig2nd/getExtGig2nd）・driver v8.44。 -->
 <!-- register v3.66 (2026-12-04) 【固定ギャラの人にもインセンティブ】社長決定B。スタッフ設定I列（固定ギャラ）が入っている人は、基本ギャラを固定ギャラに置き換えたうえでインセンティブ（20個以上・10個ごと100円）を足す。それまでは固定ギャラの人はインセンティブ0円で、v3.62（締めのたびにスタッフ設定を読み直す）から実際に効き、12/4 神谷町 urara さんが103個でインセンティブ0円になった。対象は urara さん（5,000円）・粕谷愛さん（3,500円）。GAS変更なし。告知なし（本人だけ）。 -->
 <!-- register v3.65 (2026-12-04) 【締めた後に売れた：文字が読めない】入力画面（モーダル）の地が黒で文字も黒だった＝数を入れていない商品名と個数の数字が見えない。商品名と個数を白に。告知前に見つけたので v3.64 の告知は v3.65 で出す。GAS変更なし。 -->
@@ -4776,7 +4777,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.67';
+var REG_VER_ = 'v3.68';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6401,6 +6402,10 @@ async function submitAfterClose_(method) {
     const j = await acPost_({ action: 'afterCloseSale', saleId: sale.id, method, items,
       locationId: state.location.id, locationName: state.location.name, userId: state.userId, userName: state.userName });
     if (!j.ok) { showToast('⚠️ ' + (j.error || '記録できませんでした。もう一度押してください'), 6000); return; }
+    // ★v3.68 GAS が受けた分だけ Firebase にも送る（M1 締めの並走。12/04 は送っておらず、締めの答え合わせで3拠点が1個ずれた）
+    try { const teaIds = (state.products || []).filter(p => p.name.includes('お茶')).map(p => p.id);
+          shadowSend_({ action: 'afterCloseSale', saleId: sale.id, method, date: fbJstYmd_(), locationId: state.location.id,
+            items: items.map(it => ({ productId: it.productId, qty: it.qty, price: it.price, tea: teaIds.includes(it.productId) })), regVer: REG_VER_ }); } catch (e) {}
     acApplyLocal_(sale, +1);
     const list = acLoad_(); list.push(sale); acSave_(list);
     closeAfterClose_();
@@ -6418,7 +6423,7 @@ async function cancelAfterClose_(id) {
   try {
     const j = await acPost_({ action: 'afterCloseSale', cancel: id, locationId: state.location.id });
     if (!j.ok) { showToast('⚠️ ' + (j.error || '取り消せませんでした'), 6000); return; }
-    if (!j.already) acApplyLocal_(sale, -1);
+    if (!j.already) { acApplyLocal_(sale, -1); try { shadowSend_({ action: 'afterCloseSale', cancel: id, date: fbJstYmd_(), locationId: state.location.id, regVer: REG_VER_ }); } catch (e) {} }
     sale.cancelled = true; acSave_(list);
     renderAfterCloseList_();
     showToast('取り消しました');
