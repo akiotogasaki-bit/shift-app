@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- delivery v1.6 (2026-12-07) 【翌日回収は翌日の日付に】社長「翌日回収の場合は翌日の日付のところに出るように」→ A。★回収欄に「翌日」がある注文は、配達日の翌日の画面で「♻️ この日の回収」の一覧に入り、回収だけの橙のカード（回収時間・住所・担当者・連絡先・「◯/◯ 配達分」）も時間順に並ぶ。配達が無い日でも日付の選択肢に出る。★配達日の画面では帯を「♻️ 回収は明日 ◯/◯（◯）」にし、その日の回収一覧には入れない。要: メインGAS v2026-12-07c（getDeliveryOrders の nextDayCollects）。 -->
 <!-- delivery v1.5 (2026-12-07) 【時間順・♻️ 回収あります】社長「時間が早い順に上から出るように」「回収がある場合は『回収あります』を大きく。そこに元データの住所、担当者の連絡先も」→ 一番上＋回収だけの一覧。★並び＝お届け時間の最初の時刻を時間として読む（今までは文字で比べていて「9:30～」が「16:00～」より後ろに来ていた）。「12時ごろ」「午後1時」も読む。読めない（確認中・時間未定）は一番下。★回収あり（回収欄が「有…」か回収時間あり）のカードは見出しのすぐ下に大きな「♻️ 回収あります」＝回収の時間・住所（🗺）・受取担当者・当日連絡先（タップで発信）。★日付の下に「♻️ この日の回収 ◯件」を回収の時間順で一覧（タップでそのカードへ）。GAS変更なし。 -->
 <!-- delivery v1.4 (2026-12-01) 【🚚 担当ドライバー】社長決定「配達の案件ごとにドライバーの名前を入れられるように」「アプリと予定表に出す」。★各配達先カードの見出しの右に担当名（未定なら「担当未定」）。入力はドライバーアプリ「担当」タブと Cockpit「今日の配達」だけ（ここは見るだけ＝入口を増やさない）。名前は getDeliveryOrders が一緒に返す（GAS @1025・/exec の回数は増えない）。 -->
 <!-- delivery v1.3 (2026-11-01) 【🖨 スタッフのスマホで開けない】社長報告「俺のスマホだと見れるがスタッフは開けなかった」「ブラウザで開いたらできた」。★原因＝トークのリンク等から開くとLIFFではなくLINE内の簡易ブラウザになり、PDFが外へ出ない。★直し（A案）＝LINE内の簡易ブラウザなら openExternalBrowser=1 を付けて移動。GAS変更なし。 -->
@@ -311,6 +312,7 @@ async function init() {
 let deliveryDates    = [];
 let selectedDelivery = '';
 const deliveryCache  = {};
+const deliveryNext = {};       // ★v1.6 日付 → その日に回収する前日配達ぶん（翌日回収）
 const deliveryPrintAll = {};   // ★v1.1 日付 → {label, docs}（その日まとめての印刷用PDF）
 
 // 住所をGoogleマップで開く（LIFFブラウザ内では外部アプリ起動）
@@ -379,6 +381,7 @@ async function selectDeliveryDate(date) {
     const orders = res.orders || [];
     deliveryCache[date] = orders;
     deliveryPrintAll[date] = res.printAll || null;
+    deliveryNext[date] = res.nextDayCollects || [];   // ★v1.6
     renderDeliveryOrders(orders, date);
   } catch(e) {
     document.getElementById('dv-content').innerHTML = `<p style="color:var(--red);">取得エラー：${e.message}</p>`;
@@ -486,6 +489,35 @@ function dvCollectWhen_(o) {
   var yn = String(o.collectYN || '').trim().replace(/^有[\s　]*/, ''), c = String(o.collect || '').trim();
   return [c, yn].filter(Boolean).join('　') || '時間未定';
 }
+// ★v1.6 翌日回収か（回収欄に「翌日」）
+function dvIsNextDay_(o) { return /翌日/.test(String(o.collectYN || '')) || /翌日/.test(String(o.collect || '')); }
+// ★v1.6 回収する日の画面で出す時間（「翌日」の字は外す）
+function dvNextWhen_(n) {
+  var c = String(n.collect || '').replace(/翌日[\s　]*/g, '').trim();
+  var yn = String(n.collectYN || '').trim().replace(/^有[\s　]*/, '').replace(/翌日[\s　]*/g, '').trim();
+  return [c, yn].filter(Boolean).join('　') || '時間未定';
+}
+function dvMd_(ds) { var p = String(ds || '').split('/'); if (p.length < 3) return ds || ''; var dt = new Date(+p[0], +p[1] - 1, +p[2]); return (+p[1]) + '/' + (+p[2]) + '（' + '日月火水木金土'[dt.getDay()] + '）'; }
+function dvAddDay_(ds, n) { var p = String(ds || '').split('/').map(Number); var dt = new Date(p[0], p[1] - 1, p[2] + n); return dt.getFullYear() + '/' + String(dt.getMonth() + 1).padStart(2, '0') + '/' + String(dt.getDate()).padStart(2, '0'); }
+// ★v1.6 回収だけのカード（前日に配達・この日に回収）
+function dvNextCardHtml_(n, j) {
+  var hasAddr = n.address && String(n.address).trim() !== '';
+  var encAddr = hasAddr ? encodeURIComponent(n.address) : '';
+  return '<div id="dv-ncard-' + j + '" style="background:white;border:2px solid #E67E22;border-radius:12px;overflow:hidden;margin-bottom:12px;">'
+    + '<div style="background:#E67E22;color:#fff;padding:12px 14px;">'
+    + '<div style="font-size:20px;font-weight:900;letter-spacing:1px;">♻️ 回収だけ</div>'
+    + '<div style="font-size:16px;font-weight:800;margin-top:2px;">🕒 ' + escDv_(dvNextWhen_(n)) + '</div>'
+    + '<div style="font-size:12px;opacity:0.9;margin-top:2px;">' + escDv_(dvMd_(n.deliveredDate)) + ' 配達分（' + escDv_(n.time || '時間未定') + '）　' + escDv_(n.orderNo || '') + '</div>'
+    + '<div style="background:rgba(255,255,255,0.95);color:#1C1C1C;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px;line-height:1.6;">'
+    + '<div style="display:flex;gap:8px;align-items:flex-start;"><span style="flex:1;">📍 ' + escDv_(n.address || '住所未定') + '</span>'
+    + (hasAddr ? '<button onclick="openMapByEncoded(\'' + encAddr + '\')" style="background:#E67E22;border:none;color:#fff;padding:3px 9px;border-radius:8px;font-size:11px;font-family:inherit;cursor:pointer;flex-shrink:0;">🗺 マップ</button>' : '') + '</div>'
+    + '<div>👤 ' + escDv_(n.contact || '担当者未記入') + '</div>'
+    + '<div>📞 ' + (n.phone ? '<a href="tel:' + escDv_(String(n.phone).replace(/[^\d+]/g, '')) + '" style="color:#2471A3;font-weight:bold;">' + escDv_(n.phone) + '</a>' : '連絡先未記入') + '</div>'
+    + '</div></div>'
+    + (n.detail ? '<div style="padding:8px 14px;background:#F8F4EE;font-size:12px;color:#4A4A4A;">📍 ' + escDv_(n.detail) + '</div>' : '')
+    + (n.note ? '<div style="margin:8px 14px;background:#FFF8DC;border-left:3px solid #B8860B;padding:8px 10px;border-radius:0 6px 6px 0;font-size:12px;color:#666;"><span style="font-size:10px;font-weight:bold;color:#B8860B;display:block;margin-bottom:2px;">備考</span>' + escDv_(n.note) + '</div>' : '')
+    + '</div>';
+}
 function escDv_(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function renderDeliveryOrders(orders, date) {
   let html = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">'
@@ -495,7 +527,8 @@ function renderDeliveryOrders(orders, date) {
 
   setTimeout(() => renderDeliveryDateSelector(), 0);
 
-  if (orders.length === 0) {
+  var nexts = deliveryNext[date] || [];   // ★v1.6 前日配達・この日に回収
+  if (orders.length === 0 && !nexts.length) {
     html += '<p style="color:#9A9A9A;font-size:13px;text-align:center;padding:30px 0;">この日の配達はありません</p>';
     document.getElementById('dv-content').innerHTML = html;
     return;
@@ -517,21 +550,25 @@ function renderDeliveryOrders(orders, date) {
   orders.sort((a, b) => (dvStartMin_(a.time) - dvStartMin_(b.time)) || (a.time || '').localeCompare(b.time || ''));
 
   // ★v1.5 ♻️ この日の回収（回収の時間順・タップでそのカードへ）
-  var cols = orders.map(function (o, i) { return { o: o, i: i }; }).filter(function (x) { return dvHasCollect_(x.o); });
+  // ★v1.6 翌日回収はこの日の一覧に入れず、前日配達の翌日回収ぶん（nexts）を入れる
+  var cols = orders.map(function (o, i) { return { o: o, i: i, when: dvCollectWhen_(o), href: 'dv-card-' + i }; })
+    .filter(function (x) { return dvHasCollect_(x.o) && !dvIsNextDay_(x.o); })
+    .concat(nexts.map(function (n, j) { return { o: n, i: 1000 + j, when: dvNextWhen_(n), href: 'dv-ncard-' + j, prev: true }; }));
   if (cols.length) {
-    cols.sort(function (a, b) { return (dvStartMin_(a.o.collect || a.o.collectYN) - dvStartMin_(b.o.collect || b.o.collectYN)) || (a.i - b.i); });
+    cols.sort(function (a, b) { return (dvStartMin_(a.when) - dvStartMin_(b.when)) || (a.i - b.i); });
     html += '<div style="background:#FFF4E5;border:2px solid #E67E22;border-radius:12px;padding:10px 12px;margin-bottom:12px;">'
       + '<div style="font-size:16px;font-weight:900;color:#B9560B;margin-bottom:6px;">♻️ この日の回収 ' + cols.length + '件</div>'
       + cols.map(function (x) {
           var o = x.o;
-          return '<a href="#dv-card-' + x.i + '" style="display:block;text-decoration:none;color:#1C1C1C;padding:7px 0;border-top:1px solid #F5D9B8;">'
-            + '<div style="font-size:14px;font-weight:800;">' + escDv_(dvCollectWhen_(o)) + '</div>'
+          return '<a href="#' + x.href + '" style="display:block;text-decoration:none;color:#1C1C1C;padding:7px 0;border-top:1px solid #F5D9B8;">'
+            + '<div style="font-size:14px;font-weight:800;">' + escDv_(x.when) + (x.prev ? '<span style="font-size:11px;font-weight:700;color:#B9560B;margin-left:6px;">' + escDv_(dvMd_(o.deliveredDate)) + ' 配達分</span>' : '') + '</div>'
             + '<div style="font-size:12px;color:#4A4A4A;">' + escDv_(o.address || '住所未定') + '</div>'
             + '<div style="font-size:12px;color:#4A4A4A;">' + escDv_(o.contact || '') + (o.phone ? '　' + escDv_(o.phone) : '') + '</div></a>';
         }).join('')
       + '</div>';
   }
 
+  var cardsSeq = [];   // ★v1.6
   orders.forEach(function(o, oi) {
     var card = document.createElement('div');
     card.id = 'dv-card-' + oi;   // ★v1.5 回収の一覧から飛ぶ先
@@ -556,8 +593,9 @@ function renderDeliveryOrders(orders, date) {
     if (dvHasCollect_(o)) {
       var cb = document.createElement('div');
       cb.style.cssText = 'background:#E67E22;color:#fff;padding:12px 14px;';
-      cb.innerHTML = '<div style="font-size:20px;font-weight:900;letter-spacing:1px;">♻️ 回収あります</div>'
-        + '<div style="font-size:16px;font-weight:800;margin-top:2px;">🕒 ' + escDv_(dvCollectWhen_(o)) + '</div>'
+      var isNext = dvIsNextDay_(o);   // ★v1.6 翌日回収は日付を出す
+      cb.innerHTML = '<div style="font-size:20px;font-weight:900;letter-spacing:1px;">♻️ ' + (isNext ? '回収は明日 ' + escDv_(dvMd_(dvAddDay_(date, 1))) : '回収あります') + '</div>'
+        + '<div style="font-size:16px;font-weight:800;margin-top:2px;">🕒 ' + escDv_(isNext ? dvNextWhen_(o) : dvCollectWhen_(o)) + '</div>'
         + '<div style="background:rgba(255,255,255,0.95);color:#1C1C1C;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px;line-height:1.6;">'
         + '<div style="display:flex;gap:8px;align-items:flex-start;"><span style="flex:1;">📍 ' + escDv_(o.address || '住所未定') + '</span>'
         + (hasAddr ? '<button onclick="openMapByEncoded(\'' + encAddr + '\')" style="background:#E67E22;border:none;color:#fff;padding:3px 9px;border-radius:8px;font-size:11px;font-family:inherit;cursor:pointer;flex-shrink:0;">🗺 マップ</button>' : '') + '</div>'
@@ -629,8 +667,12 @@ function renderDeliveryOrders(orders, date) {
 
     body.style.paddingBottom = '8px';
     card.appendChild(body);
-    html += card.outerHTML;
+    cardsSeq.push({ min: dvStartMin_(o.time), k: oi, html: card.outerHTML });
   });
+  // ★v1.6 回収だけのカードも時間順に混ぜる（回収の時間で並べる）
+  nexts.forEach(function (n, j) { cardsSeq.push({ min: dvStartMin_(dvNextWhen_(n)), k: 1000 + j, html: dvNextCardHtml_(n, j) }); });
+  cardsSeq.sort(function (a, b) { return (a.min - b.min) || (a.k - b.k); });
+  html += cardsSeq.map(function (x) { return x.html; }).join('');
 
   document.getElementById('dv-content').innerHTML = html;
 }
