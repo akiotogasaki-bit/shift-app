@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.48 (2026-12-08) 【買い物に仕込みの分】社長「揚げなすはパック数切り上げで買い物のハナマサ」「カキフライは毎日20パック取り置き＝必要量−20P」「ハンバーグは毎日4パック取り置き・足りない分をハナマサで」→A（次の営業日の仕込みの分）。メインGAS が買い物リストに kind='仕込み' を毎日足す（業者が買い物先の食材・必要パック−食材マスタM列の取り置き）。行の下に「12/9（水）の仕込み 必要◯P−取り置き◯P」。 -->
 <!-- driver v8.47 (2026-12-08) 【全六を鮭と肉に分けた・並び】12/9〜 全六鮭（P020/P021）の次に 生姜焼き（P140/P141）・茄子味噌（P142/P143）が並ぶように（register v3.69 と同じ）。GAS変更なし。 -->
 <!-- driver v8.46 (2026-12-08) 【エリア別マトリクスの拠点名の下に販売員の名前】社長「拠点名の下に販売員の名前入れて。拠点毎の幅は変えずに入る部分だけで。途中で切れてもいい」→モックで決定。★見出しを 拠点名／販売員名（灰色11px）／完売率 の3段に。`.matrix-loc-seller` は width:0＋min-width:100% で列幅に一切効かせず、はみ出しは切る。2人以上は「・」でつなぐ。★名前は実況の行の userName（Firebase の sellerNames・締め報告・/exec）。公開スナップショットの行には名前が無いので、一度見えた名前を拠点ごとに端末のメモリで覚えて補う（`rtSellerNameById_`・日付つき）。まだ見えていない拠点は空白（高さは揃える）。GAS変更なし・通信は増えていない。 -->
 <!-- driver v8.45 (2026-12-07) 【買い物：毎日・商品の写真】社長「買い物のチェックを毎日出せるように（取りに行くベースは水曜と日曜）」「買い物チェックリストに商品の写真も見れるように」→ A。★臨時で頼まれた物はその日のリストに出る（GAS側）。毎回買う品目は水・日のまま。★品名の左に商品の写真（発注アプリの定数管理で登録。Driveのサムネイルを直接読む＝/exec を使わない）。写真をタップで大きく、行のほかの所をタップで✓。要: メインGAS v2026-12-07。 -->
@@ -2698,7 +2699,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.47';
+var DRIVER_VER_ = '8.48';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3996,8 +3997,9 @@ function shopRenderList_() {
     + '<div class="sr-box">' + (x.bought ? '✓' : '') + '</div>'
     + (x.photoId ? '<img class="sr-img" loading="lazy" alt="" src="' + shopPhotoUrl_(x.photoId, 160) + '" onerror="this.style.display=\'none\'" onclick="event.stopPropagation();shopPhoto_(\'' + shopEsc_(x.photoId) + '\')">' : '')
     + '<div><div class="sr-name">' + shopEsc_(x.name) + '</div>'
-    + ((x.kind === '臨時' || x.boughtBy) ? '<div class="sr-note">'
+    + ((x.kind === '臨時' || x.kind === '仕込み' || x.boughtBy) ? '<div class="sr-note">'
         + (x.kind === '臨時' ? '臨時' + (x.requestedBy ? '（' + shopEsc_(x.requestedBy) + '）' : '') : '')
+        + (x.kind === '仕込み' && x.note ? shopEsc_(x.note) : '')   // ★v8.48 仕込みの分（次の営業日・取り置きを引いた数）
         + (x.boughtBy ? ' ✓' + shopEsc_(x.boughtBy) : '') + '</div>' : '')
     + '</div><div class="sr-qty">' + shopEsc_(x.qty) + shopEsc_(x.unit || '') + '</div></div>'); }).join('')).join('');
 }
