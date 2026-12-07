@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.45 (2026-12-07) 【買い物：毎日・商品の写真】社長「買い物のチェックを毎日出せるように（取りに行くベースは水曜と日曜）」「買い物チェックリストに商品の写真も見れるように」→ A。★臨時で頼まれた物はその日のリストに出る（GAS側）。毎回買う品目は水・日のまま。★品名の左に商品の写真（発注アプリの定数管理で登録。Driveのサムネイルを直接読む＝/exec を使わない）。写真をタップで大きく、行のほかの所をタップで✓。要: メインGAS v2026-12-07。 -->
 <!-- driver v8.44 (2026-12-04) 【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）で、販売員が延長分400円を自分で抜き−400、回収の追加ギャラ400で二重に引かれ+400）。★「🛒 2次に置く」で場所を選ぶと「⏱ 延長」の欄が出る。延長が決まった時点で［15分］［30分］［45分］を押す（15分ごと400円・金額はメインGAS setExtGig2nd が決める）。担当エリアのドライバーだけ（サーバーが断る）。［取り消し］あり。★販売員の2次の締めに別の行で出る（register v3.67）。★回収の「追加ギャラ」に記録済みの額が既定で入る（同じ額なら二重にならない）。 -->
 <!-- driver v8.43 (2026-12-04) 【2次に置く：選んだ場所が見えない・数が消える】12/4 智信さん「押せない」。①置き場所のボタンに選んだ時の色が無く（#s2-loc-list の .on が未定義）、押しても見た目が変わらなかった→紫＋✓、下に「置く先：◯◯」を出す。②場所を選ぶと描き直しで入れた数が0に戻っていた→残す（「全部置く」を先に押しても消えない）。GAS変更なし。 -->
 <!-- driver v8.42 (2026-12-04) 【締めた後に売れた分を反映済みと出す】社長決定 A案（レジ v3.64・メインGAS afterCloseSale と組）。販売員が締めた後に売った分は、サーバーが申告残数と報告のレジ金額に足し引き済み。★回収モーダルに「🍱 締めた後の販売 ◯個（現金◯円／PayPay◯円）を反映済み」の1行を出すだけ＝操作は増えない。★端末の報告が売れる前のままだと金庫の差がずれるので、getDeclaredResidual が返すいまのレジ金額・ギャラで上書きする。 -->
@@ -189,6 +190,10 @@ body {
 .shop-row.bought .sr-name { text-decoration:line-through; color:#999; }
 .shop-row .sr-qty { margin-left:auto; font-size:17px; font-weight:900; white-space:nowrap; }
 .shop-store { font-size:13px; font-weight:800; color:#8a4b0b; background:#FFF4E5; border-radius:8px; padding:6px 10px; margin:10px 0 2px; }
+.shop-row .sr-img { width:48px; height:48px; object-fit:cover; border-radius:8px; border:1px solid #ddd; flex:none; background:#f4f4f4; }
+.shop-row.bought .sr-img { opacity:.45; }
+.shop-photo-bg { position:fixed; inset:0; background:rgba(0,0,0,.85); z-index:10000; display:flex; align-items:center; justify-content:center; }
+.shop-photo-bg img { max-width:94vw; max-height:88vh; border-radius:10px; }
 .shop-row .sr-note { font-size:11px; color:#888; font-weight:600; }
 .drr-bg { position:fixed; inset:0; background:rgba(0,0,0,.45); z-index:3000; display:none; align-items:flex-end; justify-content:center; }
 .drr-bg.show { display:flex; }
@@ -2686,7 +2691,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.44';
+var DRIVER_VER_ = '8.45';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3982,11 +3987,19 @@ function shopRenderList_() {
     + idx.filter(i => (d.items[i].store || '') === st).map(i => { const x = d.items[i]; return (
     '<div class="shop-row' + (x.bought ? ' bought' : '') + '" onclick="shopToggle_(' + i + ')">'
     + '<div class="sr-box">' + (x.bought ? '✓' : '') + '</div>'
+    + (x.photoId ? '<img class="sr-img" loading="lazy" alt="" src="' + shopPhotoUrl_(x.photoId, 160) + '" onerror="this.style.display=\'none\'" onclick="event.stopPropagation();shopPhoto_(\'' + shopEsc_(x.photoId) + '\')">' : '')
     + '<div><div class="sr-name">' + shopEsc_(x.name) + '</div>'
     + ((x.kind === '臨時' || x.boughtBy) ? '<div class="sr-note">'
         + (x.kind === '臨時' ? '臨時' + (x.requestedBy ? '（' + shopEsc_(x.requestedBy) + '）' : '') : '')
         + (x.boughtBy ? ' ✓' + shopEsc_(x.boughtBy) : '') + '</div>' : '')
     + '</div><div class="sr-qty">' + shopEsc_(x.qty) + shopEsc_(x.unit || '') + '</div></div>'); }).join('')).join('');
+}
+// ★v8.45 商品の写真（Driveのサムネイル。タップで大きく）
+function shopPhotoUrl_(id, w) { return 'https://drive.google.com/thumbnail?id=' + encodeURIComponent(id) + '&sz=w' + (w || 160); }
+function shopPhoto_(id) {
+  const d = document.createElement('div'); d.className = 'shop-photo-bg';
+  d.innerHTML = '<img alt="" src="' + shopPhotoUrl_(id, 1000) + '">';
+  d.onclick = () => d.remove(); document.body.appendChild(d);
 }
 function shopOpen_() { shopRenderList_(); document.getElementById('shop-bg').classList.add('show'); shopRefresh_(true); }
 function shopClose_() { document.getElementById('shop-bg').classList.remove('show'); }
