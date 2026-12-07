@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- hachu.html v1.8 (2026-12-08) 【毎日の取り置きを引く】社長「カキフライは20パックは毎日取り置きをとりにいくから必要量−20Pで出して」「ハンバーグも毎日4パック（26個入り）は取り置き。足りない部分を買い物でハナマサ」。食材マスタM列「毎日の取り置き(P)」がある食材は発注タブで「必要◯P−取り置き◯P＝買う◯P」（日ごとに引いて足す）。コピー文も買う数。要: メインGAS v2026-12-08（getOrderData の toriokiPack/buyPack）。買う分はドライバーの買い物リストにも出る（driver v8.48）。 -->
 <!-- hachu.html v1.7 (2026-12-07) 【商品の写真】社長「買い物チェックリストに商品の写真も見れるように」「写真は別で登録します」→定数管理で登録。各品目に「📷 写真」（撮る/選ぶ→長辺1000pxのJPEGに縮めて送る）。写真ありは小さく出てタップで大きく・「外す」で消せる。ドライバーの買い物リストに出る。要: メインGAS v2026-12-07（saveConstantPhoto・定数発注マスタP列）。 -->
 <!-- hachu.html v1.6 (2026-11-25) 【注文単位】数える単位と頼む単位が違う品目（例 ニトリルL＝5箱を切ったら1ケース）。定数発注マスタO列。発注タブのコピー文もこの単位で出る。要: メインGAS @1016 以降。 -->
 <!-- hachu.html v1.5 (2026-11-25) 【チェックリストから買い物先を外す】社長「業務スーパー・ハナマサはチェックリストから外して」。業者「買い物」と業者マスタ備考に「買い物先」の業者（GAS getOrderChecks の shopVendors）は出さない。業者カードはそのまま。要: メインGAS @1014 以降。 -->
@@ -784,7 +785,7 @@ function renderOrderData(data) {
       `<tr>
          <td>${escHtml(it.name)}</td>
          <td class="order-need">${formatNeedAmount(it.total, it.unit)}</td>
-         <td class="order-qty">${it.packCeil}P</td>
+         <td class="order-qty">${orderPackLabel_(it)}</td>
        </tr>`
     ).join('');
 
@@ -796,7 +797,7 @@ function renderOrderData(data) {
       if (!dayItems.length) return;
       const dt = new Date(d.replace(/-/g, '/'));
       const lbl = `${dt.getMonth()+1}/${dt.getDate()}(${DOW[dt.getDay()]})`;
-      const items = dayItems.map(it => `${escHtml(it.name)} ${formatNeedAmount(it.total, it.unit)}(${it.packCeil}P)`).join(' / ');
+      const items = dayItems.map(it => `${escHtml(it.name)} ${formatNeedAmount(it.total, it.unit)}(${orderPackLabel_(it)})`).join(' / ');
       bdRows += `<div class="order-bd-row"><span class="order-bd-date">${lbl}</span><span class="order-bd-items">${items}</span></div>`;
     });
     const bdSection = bdRows
@@ -987,6 +988,12 @@ function orderTodayStr() {
   return new Date(Date.now() + (9 - CUTOVER_HOUR) * 3600 * 1000).toISOString().slice(0, 10);
 }
 
+/* ★v1.8 (2026-12-08) 毎日の取り置き（食材マスタM列）がある食材は「必要−取り置き＝買う」で出す。
+   社長「カキフライは20パックは毎日取り置き＝必要量−20P」「ハンバーグも毎日4パックは取り置き」 */
+function orderPackLabel_(it) {
+  if (it && it.buyPack != null) return `${it.packCeil}P−取り置き${it.toriokiPack}P＝<b>買う${it.buyPack}P</b>`;
+  return `${it.packCeil}P`;
+}
 // ★2026-08-28 先行発注のコピー（納品日は使用日ではなく、その束の納品日を書く）
 function copyTimedOrderText(gi) {
   const data = window._orderData;
@@ -998,7 +1005,7 @@ function copyTimedOrderText(gi) {
 
   const itemLines = (g.items || []).map(it => {
     const need = formatNeedAmount(it.total, it.unit);
-    const pack = `${it.packCeil}パック`;
+    const pack = (it.buyPack != null) ? `${it.buyPack}パック（取り置き${it.toriokiPack}パックは別）` : `${it.packCeil}パック`;   // ★v1.8
     const unitMode = it.unitMode || 'pack';
     let qty;
     if (unitMode === 'kg')       qty = need;
@@ -1129,7 +1136,7 @@ function copyOrderText(vendorName) {
   // 食材J列が空欄の場合は 'pack' をデフォルトとする
   const itemLines = vendor.items.map(it => {
     const need = formatNeedAmount(it.total, it.unit);
-    const pack = `${it.packCeil}パック`;
+    const pack = (it.buyPack != null) ? `${it.buyPack}パック（取り置き${it.toriokiPack}パックは別）` : `${it.packCeil}パック`;   // ★v1.8
     const unitMode = it.unitMode || 'pack';
     let qty;
     if (unitMode === 'kg') {
