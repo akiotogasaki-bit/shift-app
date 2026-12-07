@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- delivery v1.5 (2026-12-07) 【時間順・♻️ 回収あります】社長「時間が早い順に上から出るように」「回収がある場合は『回収あります』を大きく。そこに元データの住所、担当者の連絡先も」→ 一番上＋回収だけの一覧。★並び＝お届け時間の最初の時刻を時間として読む（今までは文字で比べていて「9:30～」が「16:00～」より後ろに来ていた）。「12時ごろ」「午後1時」も読む。読めない（確認中・時間未定）は一番下。★回収あり（回収欄が「有…」か回収時間あり）のカードは見出しのすぐ下に大きな「♻️ 回収あります」＝回収の時間・住所（🗺）・受取担当者・当日連絡先（タップで発信）。★日付の下に「♻️ この日の回収 ◯件」を回収の時間順で一覧（タップでそのカードへ）。GAS変更なし。 -->
 <!-- delivery v1.4 (2026-12-01) 【🚚 担当ドライバー】社長決定「配達の案件ごとにドライバーの名前を入れられるように」「アプリと予定表に出す」。★各配達先カードの見出しの右に担当名（未定なら「担当未定」）。入力はドライバーアプリ「担当」タブと Cockpit「今日の配達」だけ（ここは見るだけ＝入口を増やさない）。名前は getDeliveryOrders が一緒に返す（GAS @1025・/exec の回数は増えない）。 -->
 <!-- delivery v1.3 (2026-11-01) 【🖨 スタッフのスマホで開けない】社長報告「俺のスマホだと見れるがスタッフは開けなかった」「ブラウザで開いたらできた」。★原因＝トークのリンク等から開くとLIFFではなくLINE内の簡易ブラウザになり、PDFが外へ出ない。★直し（A案）＝LINE内の簡易ブラウザなら openExternalBrowser=1 を付けて移動。GAS変更なし。 -->
 <!-- delivery v1.2 (2026-10-30) 【🖨 印刷できない】社長報告「納品管理からの印刷はできるけど、配達アプリからの印刷ができない」。★原因＝ボタンが Drive のプレビュー画面を開くだけで、①LINE内ブラウザには印刷が無い ②プレビューからの印刷は Chrome→Brother 直送（kanri v3.98 で止まった経路）。★直し（A案）＝PDFそのもの（drive.usercontent の download）を開く・LINE内なら liff.openWindow で外のブラウザへ／この Mac で開いた時だけ「🖨 Macで印刷（ラベル・帳票）」（印刷係 127.0.0.1:8765 の /labels・/docs＝kanri と同じ）。GAS変更なし。 -->
@@ -467,6 +468,24 @@ async function dvShowMacButtons_(date) {
     + '</div><div id="dv-mac-status" style="font-size:11px;color:#4A4A4A;margin-top:4px;"></div>';
 }
 
+// ★v1.5 お届け時間の最初の時刻を分で返す（読めない＝9999で一番下）
+function dvStartMin_(t) {
+  var s = String(t || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); }).replace(/：/g, ':');
+  var m, pm = /午後/.test(s) && !/\d{1,2}:\d{2}/.test(s.split('午後')[0]);
+  if ((m = s.match(/(\d{1,2}):(\d{2})/))) return (+m[1] + (pm && +m[1] < 12 ? 12 : 0)) * 60 + +m[2];
+  if ((m = s.match(/(\d{1,2})時(半|(\d{1,2})分?)?/))) return (+m[1] + (pm && +m[1] < 12 ? 12 : 0)) * 60 + (m[2] === '半' ? 30 : (+m[3] || 0));
+  return 9999;
+}
+// ★v1.5 回収があるか（回収欄が「有…」か、回収の時間が入っている）
+function dvHasCollect_(o) {
+  var yn = String(o.collectYN || '').trim(), c = String(o.collect || '').trim();
+  if (/^(無|なし|ナシ|-|－)/.test(yn) && !c) return false;
+  return !!(yn || c);
+}
+function dvCollectWhen_(o) {
+  var yn = String(o.collectYN || '').trim().replace(/^有[\s　]*/, ''), c = String(o.collect || '').trim();
+  return [c, yn].filter(Boolean).join('　') || '時間未定';
+}
 function escDv_(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 function renderDeliveryOrders(orders, date) {
   let html = '<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px;">'
@@ -494,10 +513,28 @@ function renderDeliveryOrders(orders, date) {
     + '</div>';
   setTimeout(() => dvShowMacButtons_(date), 0);
 
-  orders.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
+  // ★v1.5 時間が早い順（文字で比べると「9:30～」が「16:00～」より後ろに来ていた）。同じ時刻は今までどおり文字順
+  orders.sort((a, b) => (dvStartMin_(a.time) - dvStartMin_(b.time)) || (a.time || '').localeCompare(b.time || ''));
 
-  orders.forEach(function(o) {
+  // ★v1.5 ♻️ この日の回収（回収の時間順・タップでそのカードへ）
+  var cols = orders.map(function (o, i) { return { o: o, i: i }; }).filter(function (x) { return dvHasCollect_(x.o); });
+  if (cols.length) {
+    cols.sort(function (a, b) { return (dvStartMin_(a.o.collect || a.o.collectYN) - dvStartMin_(b.o.collect || b.o.collectYN)) || (a.i - b.i); });
+    html += '<div style="background:#FFF4E5;border:2px solid #E67E22;border-radius:12px;padding:10px 12px;margin-bottom:12px;">'
+      + '<div style="font-size:16px;font-weight:900;color:#B9560B;margin-bottom:6px;">♻️ この日の回収 ' + cols.length + '件</div>'
+      + cols.map(function (x) {
+          var o = x.o;
+          return '<a href="#dv-card-' + x.i + '" style="display:block;text-decoration:none;color:#1C1C1C;padding:7px 0;border-top:1px solid #F5D9B8;">'
+            + '<div style="font-size:14px;font-weight:800;">' + escDv_(dvCollectWhen_(o)) + '</div>'
+            + '<div style="font-size:12px;color:#4A4A4A;">' + escDv_(o.address || '住所未定') + '</div>'
+            + '<div style="font-size:12px;color:#4A4A4A;">' + escDv_(o.contact || '') + (o.phone ? '　' + escDv_(o.phone) : '') + '</div></a>';
+        }).join('')
+      + '</div>';
+  }
+
+  orders.forEach(function(o, oi) {
     var card = document.createElement('div');
+    card.id = 'dv-card-' + oi;   // ★v1.5 回収の一覧から飛ぶ先
     card.style.cssText = 'background:white;border:1px solid #D5D8DC;border-radius:12px;overflow:hidden;margin-bottom:12px;';
 
     var hdr = document.createElement('div');
@@ -514,6 +551,21 @@ function renderDeliveryOrders(orders, date) {
       + '<div style="font-size:12px;opacity:0.85;display:flex;align-items:center;gap:8px;"><span style="flex:1;min-width:0;">' + (o.address || '住所未定') + '</span>' + mapBtn + '</div>'
       + '<div style="font-size:10px;opacity:0.6;margin-top:2px;">' + (o.orderNo || '') + '</div>';
     card.appendChild(hdr);
+
+    // ★v1.5 ♻️ 回収あります（見出しのすぐ下・大きく）。住所と担当者の連絡先も一緒に
+    if (dvHasCollect_(o)) {
+      var cb = document.createElement('div');
+      cb.style.cssText = 'background:#E67E22;color:#fff;padding:12px 14px;';
+      cb.innerHTML = '<div style="font-size:20px;font-weight:900;letter-spacing:1px;">♻️ 回収あります</div>'
+        + '<div style="font-size:16px;font-weight:800;margin-top:2px;">🕒 ' + escDv_(dvCollectWhen_(o)) + '</div>'
+        + '<div style="background:rgba(255,255,255,0.95);color:#1C1C1C;border-radius:8px;padding:8px 10px;margin-top:8px;font-size:13px;line-height:1.6;">'
+        + '<div style="display:flex;gap:8px;align-items:flex-start;"><span style="flex:1;">📍 ' + escDv_(o.address || '住所未定') + '</span>'
+        + (hasAddr ? '<button onclick="openMapByEncoded(\'' + encAddr + '\')" style="background:#E67E22;border:none;color:#fff;padding:3px 9px;border-radius:8px;font-size:11px;font-family:inherit;cursor:pointer;flex-shrink:0;">🗺 マップ</button>' : '') + '</div>'
+        + '<div>👤 ' + escDv_(o.contact || '担当者未記入') + '</div>'
+        + '<div>📞 ' + (o.phone ? '<a href="tel:' + escDv_(String(o.phone).replace(/[^\d+]/g, '')) + '" style="color:#2471A3;font-weight:bold;">' + escDv_(o.phone) + '</a>' : '連絡先未記入') + '</div>'
+        + '</div>';
+      card.appendChild(cb);
+    }
 
     // ★v1.1 🖨 この配達先だけの印刷
     var pr = o.prints || {};
@@ -571,7 +623,7 @@ function renderDeliveryOrders(orders, date) {
     if (o.collectYN || o.collect) {
       var colDiv = document.createElement('div');
       colDiv.style.cssText = 'margin-top:6px;background:#F0FAF4;border-left:3px solid #27AE60;padding:8px 10px;border-radius:0 6px 6px 0;font-size:12px;color:#1A7A42;';
-      colDiv.innerHTML = '<span style="font-size:10px;font-weight:bold;display:block;margin-bottom:2px;">回収</span>' + (o.collectYN || '') + (o.collect ? '　' + o.collect : '');
+      colDiv.innerHTML = '<span style="font-size:10px;font-weight:bold;display:block;margin-bottom:2px;">回収（元の記載）</span>' + (o.collectYN || '') + (o.collect ? '　' + o.collect : '');
       body.appendChild(colDiv);
     }
 
