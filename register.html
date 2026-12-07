@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.70 (2026-12-08) 【古い締めで上書きしない】社長「GASも直して」。12/07 銀座：通常の締め（12:51:02）の28秒後に2次切替（12:51:30）。GAS は通常の締めの処理が約1分かかり、2次切替より後に書いて古い締めが報告ログ・残数照合ログの最後になった。締め・2次切替の1次・残数に押した時刻 clientTs を付けて GAS へ送り、GAS は同じ日×拠点でもっと新しく押された締めが入っていたら書かない（@1050）。画面・動きは変えない＝告知なし。 -->
 <!-- register v3.69 (2026-12-08) 【全六を鮭と肉に分けた・並び】社長決定（12/9〜）全六鮭（P020/P021）と 豚の生姜焼き（P140/P141・略称 生姜焼き）・豚肉と茄子の味噌炒め（P142/P143・略称 茄子味噌）を別の商品に。ボタンは単価マスタから自動で出る。並びだけ全六鮭の次に肉2品が来るようにした（sortProductsForDisplay_）。GAS変更なし（メインGAS @1054 は仕込み・推奨側）。表示だけ＝告知なし。 -->
 <!-- register v3.68 (2026-12-05) 【締めた後に売れた分を Firebase にも送る】社長「直して」。v3.64 の afterCloseSale は GAS にだけ届き、Firebase の締め（M1 並走）は古いまま＝12/04 神田スクエア・パソナ（2次）・セカンド芝商店街で答え合わせが1個ずれた。GAS が ok を返した分（と取消）を shadow の afterCloseSale で送る。画面・動き・GAS は変えない＝告知なし。 -->
 <!-- register v3.67 (2026-12-04) 【2次の値段を1次の値段で決める】社長決定「600円→300円、それ以外→500円」（それまでは海苔弁系・満腹系・他社商品500円／それ以外300円で、800円のカキフライ弁当が300円だった）。sw2ndPrice_ を値段で判定。applySw2ndPrices_ が値段を書き換えるので元の値段を price1st に残して判定する。メインGAS _secondPriceQty_ と同時。【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）：延長分400円を販売員が自分で抜いて−400、回収の追加ギャラで二重に引かれ+400）。★延長が決まった時に担当エリアのドライバーが選んだ延長時間（15・30・45分＝15分ごと400円・メインGAS getExtGig2nd）の金額を、2次の締め（二次販売のレジ・切り替えた2次）の「あるはずのお金」に、ギャラとは別の行「⏱ 延長ギャラ」で出して引く。入っていない時は「延長ギャラは入っていません」と出す。★送信に extGig2nd を載せる（報告ログ「追加ギャラ」列）。切り替えた2次では延長分を2次の行に残し、1次の行のギャラには混ぜない。1次の締め・延長の無い2次は変わらない。要 メインGAS（setExtGig2nd/getExtGig2nd）・driver v8.44。 -->
@@ -4778,7 +4779,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.69';
+var REG_VER_ = 'v3.70';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5032,7 +5033,8 @@ async function confirmSw2nd_() {
   okBtn.disabled = true; okBtn.textContent = '切り替え中…';
   // ★v3.50 M1 並走：1次の締めを Firebase にも
   const _swId = closingIdOf_(payload.first.locationId), _swT0 = Date.now();
-  try { shadowSend_(Object.assign({}, payload.first, { action: 'submitReport', via: 'sw2nd', closingId: _swId, clientTs: new Date().toISOString(), regVer: REG_VER_ })); } catch (e) {}
+  payload.first.clientTs = new Date().toISOString();   // ★v3.70 押した時刻を GAS にも
+  try { shadowSend_(Object.assign({}, payload.first, { action: 'submitReport', via: 'sw2nd', closingId: _swId, clientTs: payload.first.clientTs, regVer: REG_VER_ })); } catch (e) {}
   const r = await postJson(payload);
   try { closingAck_('sw2nd', payload.first, _swId, !!(r.ok && r.data && r.data.success === true), r.ok ? 200 : 0, _swT0, (r.data && r.data.error) || ''); } catch (e) {}
   sw2ndBusy = false;
@@ -5866,7 +5868,7 @@ async function rcPostWithRetry_(payload, budgetMs) {
   throw lastErr || new Error('時間内に送信できませんでした');
 }
 
-async function sendClosingResidual(closingId) {
+async function sendClosingResidual(closingId, clientTs) {
   if (!state.location || !state.location.id) return;
   const payload = {
     action: 'submitClosingResidual',
@@ -5879,6 +5881,7 @@ async function sendClosingResidual(closingId) {
     residualDetail: state.residualDetail || {},
     makanaiCount:   state['makanaiあり'] ? (Number(state.makanaiCount) || 0) : 0,
     makanaiDetail:  state['makanaiあり'] ? (state.makanaiDetail || {}) : {},
+    clientTs:       clientTs || '',   // ★v3.70 どの締めの残数か（GAS はもっと新しい締めがあれば書かない）
   };
   // 先に端末へ置く＝この関数の途中でアプリが落ちても、次の起動で再送される
   rcQueueSave_(payload);
@@ -5886,6 +5889,7 @@ async function sendClosingResidual(closingId) {
   try {
     const j = await rcPostWithRetry_(payload, 180000);
     rcQueueClear_();
+    if (j && j.stale) return;   // ★v3.70 後から押した締め（2次切替など）が先に入っていた＝この残数は使われない
     try { closingAck_('residual', payload, closingId, true, 200, _t0); } catch (e) {}   // ★v3.50
     renderResidualVerdict(j);
   } catch (e) {
@@ -6132,7 +6136,8 @@ async function submitFinalInner_() {
   //   submitClosingResidual は報告ログの販売数を読むので、書かれる前に送ると理論残が狂う。
   // ★v3.50 M1 並走：GAS に送る前に同じ中身を Firebase へ（GAS が落ちても締めが残る）
   const _closingId = closingIdOf_(payload.locationId), _t0 = Date.now();
-  try { shadowSend_(Object.assign({}, payload, { closingId: _closingId, clientTs: new Date().toISOString(), regVer: REG_VER_ })); } catch (e) {}
+  payload.clientTs = new Date().toISOString();   // ★v3.70 押した時刻を GAS にも（古い締めで上書きさせない）
+  try { shadowSend_(Object.assign({}, payload, { closingId: _closingId, clientTs: payload.clientTs, regVer: REG_VER_ })); } catch (e) {}
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' })
     .then((res) => {
       try {   // ★v3.50 GAS の返事を Firebase へ（流れは変えない＝待たない）
@@ -6140,12 +6145,12 @@ async function submitFinalInner_() {
           closingAck_('report', payload, _closingId, !!(j && j.success === true), res.status, _t0, j ? '' : String(t).slice(0, 80)); },
           e => closingAck_('report', payload, _closingId, false, res.status, _t0, e && e.message));
       } catch (e) {}
-      try { sendClosingResidual(_closingId); } catch (e) { console.error(e); } })
+      try { sendClosingResidual(_closingId, payload.clientTs); } catch (e) { console.error(e); } })
     .catch(e => {
       console.error(e);
       try { closingAck_('report', payload, _closingId, false, 0, _t0, e && e.message); } catch (e3) {}
       // 報告の送信結果が取れなくても残数だけは送っておく（後追いで突き合わせできる）
-      try { sendClosingResidual(_closingId); } catch (e2) { console.error(e2); }
+      try { sendClosingResidual(_closingId, payload.clientTs); } catch (e2) { console.error(e2); }
     });
   try { acSave_([]); renderAfterCloseList_(); } catch (e) {}   // ★v3.64 締め直し＝締め後の分はこの締めに含まれた
   showScreen('complete');
