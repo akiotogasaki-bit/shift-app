@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.46 (2026-12-08) 【エリア別マトリクスの拠点名の下に販売員の名前】社長「拠点名の下に販売員の名前入れて。拠点毎の幅は変えずに入る部分だけで。途中で切れてもいい」→モックで決定。★見出しを 拠点名／販売員名（灰色11px）／完売率 の3段に。`.matrix-loc-seller` は width:0＋min-width:100% で列幅に一切効かせず、はみ出しは切る。2人以上は「・」でつなぐ。★名前は実況の行の userName（Firebase の sellerNames・締め報告・/exec）。公開スナップショットの行には名前が無いので、一度見えた名前を拠点ごとに端末のメモリで覚えて補う（`rtSellerNameById_`・日付つき）。まだ見えていない拠点は空白（高さは揃える）。GAS変更なし・通信は増えていない。 -->
 <!-- driver v8.45 (2026-12-07) 【買い物：毎日・商品の写真】社長「買い物のチェックを毎日出せるように（取りに行くベースは水曜と日曜）」「買い物チェックリストに商品の写真も見れるように」→ A。★臨時で頼まれた物はその日のリストに出る（GAS側）。毎回買う品目は水・日のまま。★品名の左に商品の写真（発注アプリの定数管理で登録。Driveのサムネイルを直接読む＝/exec を使わない）。写真をタップで大きく、行のほかの所をタップで✓。要: メインGAS v2026-12-07。 -->
 <!-- driver v8.44 (2026-12-04) 【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）で、販売員が延長分400円を自分で抜き−400、回収の追加ギャラ400で二重に引かれ+400）。★「🛒 2次に置く」で場所を選ぶと「⏱ 延長」の欄が出る。延長が決まった時点で［15分］［30分］［45分］を押す（15分ごと400円・金額はメインGAS setExtGig2nd が決める）。担当エリアのドライバーだけ（サーバーが断る）。［取り消し］あり。★販売員の2次の締めに別の行で出る（register v3.67）。★回収の「追加ギャラ」に記録済みの額が既定で入る（同じ額なら二重にならない）。 -->
 <!-- driver v8.43 (2026-12-04) 【2次に置く：選んだ場所が見えない・数が消える】12/4 智信さん「押せない」。①置き場所のボタンに選んだ時の色が無く（#s2-loc-list の .on が未定義）、押しても見た目が変わらなかった→紫＋✓、下に「置く先：◯◯」を出す。②場所を選ぶと描き直しで入れた数が0に戻っていた→残す（「全部置く」を先に押しても消えない）。GAS変更なし。 -->
@@ -1882,6 +1883,11 @@ body {
   #tab-realtime .matrix-loc-name {
     font-size: 12px; font-weight: 800; color: var(--ink);
   }
+  /* ★v8.46 販売員名：幅0＋min-width:100% で列幅を変えず、入らない分は切る */
+  #tab-realtime .matrix-loc-seller {
+    font-size: 11px; font-weight: 600; color: var(--ink-mute); margin-top: 2px;
+    width: 0; min-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: clip;
+  }
   #tab-realtime .matrix-loc-rate {
     font-size: 11px; font-weight: 700; margin-top: 3px;
   }
@@ -2691,7 +2697,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.45';
+var DRIVER_VER_ = '8.46';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -11009,6 +11015,17 @@ function _areaKey_(area) {
 }
 
 // メイン描画
+/* ★v8.46 販売員名の覚え（拠点ID→名前）。スナップショットの行には名前が無いので、
+   一度見えた名前を日付つきで端末のメモリだけに持つ。 */
+let rtSellerNameById_ = { date: '', map: {} };
+function _rtSellerName_(lid, r) {
+  const today = new Date().toLocaleDateString('ja-JP');
+  if (rtSellerNameById_.date !== today) rtSellerNameById_ = { date: today, map: {} };
+  const nm = r && r.userName ? String(r.userName).trim() : '';
+  if (nm) rtSellerNameById_.map[lid] = nm;
+  return rtSellerNameById_.map[lid] || '';
+}
+
 function renderAreaMatrix() {
   const wrap = document.getElementById('area-matrix-wrap');
   if (!wrap) return;
@@ -11093,7 +11110,8 @@ function renderAreaMatrix() {
                     : (pl.rate === null ? '—' : pl.rate + '%');
       const rc = (pl.status === 'inactive' || pl.status === 'none') ? 'none' : _rateClass_(pl.rate);
       const nm = pl.loc.displayName ? pl.loc.displayName : pl.loc.name;
-      head += `<th><div class="matrix-loc-name">${rtEscapeHtml(nm)}</div><div class="matrix-loc-rate ${rc}">${rateStr}</div></th>`;
+      const seller = _rtSellerName_(pl.loc.id, dataById[pl.loc.id]);   // ★v8.46
+      head += `<th><div class="matrix-loc-name">${rtEscapeHtml(nm)}</div><div class="matrix-loc-seller">${seller ? rtEscapeHtml(seller) : '&nbsp;'}</div><div class="matrix-loc-rate ${rc}">${rateStr}</div></th>`;
     });
 
     // ボディ
