@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.47 (2026-12-08) 【全六を鮭と肉に分けた・並び】12/9〜 全六鮭（P020/P021）の次に 生姜焼き（P140/P141）・茄子味噌（P142/P143）が並ぶように（register v3.69 と同じ）。GAS変更なし。 -->
 <!-- driver v8.46 (2026-12-08) 【エリア別マトリクスの拠点名の下に販売員の名前】社長「拠点名の下に販売員の名前入れて。拠点毎の幅は変えずに入る部分だけで。途中で切れてもいい」→モックで決定。★見出しを 拠点名／販売員名（灰色11px）／完売率 の3段に。`.matrix-loc-seller` は width:0＋min-width:100% で列幅に一切効かせず、はみ出しは切る。2人以上は「・」でつなぐ。★名前は実況の行の userName（Firebase の sellerNames・締め報告・/exec）。公開スナップショットの行には名前が無いので、一度見えた名前を拠点ごとに端末のメモリで覚えて補う（`rtSellerNameById_`・日付つき）。まだ見えていない拠点は空白（高さは揃える）。GAS変更なし・通信は増えていない。 -->
 <!-- driver v8.45 (2026-12-07) 【買い物：毎日・商品の写真】社長「買い物のチェックを毎日出せるように（取りに行くベースは水曜と日曜）」「買い物チェックリストに商品の写真も見れるように」→ A。★臨時で頼まれた物はその日のリストに出る（GAS側）。毎回買う品目は水・日のまま。★品名の左に商品の写真（発注アプリの定数管理で登録。Driveのサムネイルを直接読む＝/exec を使わない）。写真をタップで大きく、行のほかの所をタップで✓。要: メインGAS v2026-12-07。 -->
 <!-- driver v8.44 (2026-12-04) 【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）で、販売員が延長分400円を自分で抜き−400、回収の追加ギャラ400で二重に引かれ+400）。★「🛒 2次に置く」で場所を選ぶと「⏱ 延長」の欄が出る。延長が決まった時点で［15分］［30分］［45分］を押す（15分ごと400円・金額はメインGAS setExtGig2nd が決める）。担当エリアのドライバーだけ（サーバーが断る）。［取り消し］あり。★販売員の2次の締めに別の行で出る（register v3.67）。★回収の「追加ギャラ」に記録済みの額が既定で入る（同じ額なら二重にならない）。 -->
@@ -2697,7 +2698,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.46';
+var DRIVER_VER_ = '8.47';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -2812,7 +2813,7 @@ function sortProductsForDisplay_(list) {
     if (/銀鮭|銀しゃけ/.test(n)) return 1;
     if (n.indexOf('あいもり') >= 0) return 2;
     if (g.indexOf('日替わりのり弁') === 0) return 3;
-    if (/^全六(あり|なし)/.test(n)) return 4;
+    if (/^全六(あり|なし)/.test(n) || /^(豚の生姜焼き|豚肉と茄子の味噌炒め)/.test(n)) return 4;   // ★v8.47 全六鮭の次に肉2品
     if (n.indexOf('エビフライ・ハンバーグ') >= 0) return 5;
     return 6;
   };
