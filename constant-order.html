@@ -169,6 +169,8 @@
 <script>
 // ════════════════════════════════════════════
 //  ★v5.9 (2026-11-25) 注文単位（例 数える＝箱・頼む＝ケース）。発注点の表示と発注の数の単位に使う。
+//  ★v6.0 (2026-12-07) 「まとめて保存」を1回の通信に（GAS saveConstantOrderInputBatch）＋買い物タブは送る前に買い物リストの確認画面
+//       （買う物を買い物先ごと・在庫ありで買わない物・まだ数えていない品目を赤で）。12/6 枝豆までで止まりハナマサがドライバーに出なかった件。
 //  ★v5.9b (2026-12-07) 社長「買い物のチェックを毎日出せるように（ベースは水曜と日曜）」→ A。臨時で頼んだ物は**今日の**ドライバーの買い物リストへ（GAS addExtraShopping）。文言だけ直した。
 //  ★v5.8 (2026-11-25) 社長「買い物（タブ）は数字を入れて毎回保存じゃなくて、最後に一回保存で良い」「在庫チェックも毎回保存なら、それも最後の一回に変えて」。
 //       在庫入力タブ・買い物タブ①とも、入れても保存しない（計算だけ）。画面の下に固定の「💾 まとめて保存」。
@@ -610,8 +612,8 @@ function renderShopCheck_(sc) {
   items.forEach(x => { const k = x.store || ''; if (stores.indexOf(k) < 0) stores.push(k); });
   stores.sort((a, b) => (a === '') - (b === ''));
   el.innerHTML = '<div class="plabel c-shop" style="margin:10px 12px 0">① 在庫チェック（' + escHtml(sc.dateLabel) + '分）数えると自動でドライバーに届きます</div>'
-    + stores.map(st => '<div class="place-head">🏪 ' + escHtml(st || '買い物') + '<span>' + items.filter(x => (x.store || '') === st).length + '品</span></div>'
-      + items.filter(x => (x.store || '') === st).map(x => stockItemHtml_(x, sc.date)).join('')).join('')
+    + stores.map(st => '<div class="shopchk-store" data-store="' + escHtml(st) + '"><div class="place-head">🏪 ' + escHtml(st || '買い物') + '<span>' + items.filter(x => (x.store || '') === st).length + '品</span></div>'
+      + items.filter(x => (x.store || '') === st).map(x => stockItemHtml_(x, sc.date)).join('') + '</div>').join('')
     + '<div class="save-bar"><button class="act-btn shop" id="saveBtn-shopchk-shopping" onclick="saveAllIn_(\'shopchk-shopping\')">💾 まとめて保存</button>'
     + '<div class="status" id="saveMsg-shopchk-shopping"></div></div>';
   stockDirty_();
@@ -634,21 +636,70 @@ function stockDirty_() {
     btn.textContent = n ? '💾 まとめて保存（' + n + '品）' + (id === 'shopchk-shopping' ? '・ドライバーに届く' : '') : '✓ 保存済み';
   });
 }
+// ★v6.0 (2026-12-07) まとめて保存＝1回の通信で全品を送る（saveConstantOrderInputBatch）。
+//   12/6 井上さんの入力が枝豆までしか届かず、焼きそば・もやし・デミグラスがドライバーに出なかった（1品ずつ送る途中で止まった）。
+//   買い物タブは送る前に「ドライバーに届く買い物リスト」を出して確認する（社長「最後に買い物のリストを出して、これでいいかの確認をはさめば？」）。
+function rowInfo_(inp) {
+  const stock = parseStock_(inp, inp.value.trim());
+  const item = inp.closest('.item');
+  return { inp: inp, stock: stock, order: calcOrder_(inp, stock),
+           name: (item.querySelector('.item-name') ? item.querySelector('.item-name').childNodes[0].textContent : '').trim(),
+           unit: (item.querySelector('.order-box .u') || {}).textContent || '',
+           store: inp.closest('.shopchk-store') ? inp.closest('.shopchk-store').dataset.store : '' };
+}
+function shopConfirm_(rows, rootId) {
+  return new Promise(resolve => {
+    const all = Array.from(document.querySelectorAll('#' + rootId + ' input.stock'));
+    const notYet = all.filter(i => i.value.trim() === '' && i.dataset.savedStock === '').map(i => rowInfo_(i).name);
+    const buy = rows.filter(r => r.order > 0), zero = rows.filter(r => r.order <= 0);
+    const stores = []; buy.forEach(r => { if (stores.indexOf(r.store) < 0) stores.push(r.store); });
+    const bg = document.createElement('div');
+    bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
+    bg.innerHTML = '<div style="background:#fff;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 20px">'
+      + '<div style="font-size:17px;font-weight:900;margin-bottom:4px">🛒 この内容でドライバーに頼みますか？</div>'
+      + '<div style="font-size:12px;color:#888;margin-bottom:10px">「これで頼む」を押すと、ドライバーの今日の買い物リストに入ります</div>'
+      + (buy.length ? stores.map(st => '<div style="font-weight:800;color:#E67E22;margin:10px 0 4px">🏪 ' + escHtml(st || '買い物') + '</div>'
+          + buy.filter(r => r.store === st).map(r => '<div style="display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px solid #eee;font-size:15px"><span>' + escHtml(r.name) + '</span><b>' + r.order + escHtml(r.unit) + '</b></div>').join('')).join('')
+        : '<div style="padding:10px 2px;font-weight:700">買う物はありません（全部 在庫あり）</div>')
+      + (zero.length ? '<div style="font-size:12px;color:#888;margin-top:10px">在庫あり・買わない：' + zero.map(r => escHtml(r.name)).join('、') + '</div>' : '')
+      + (notYet.length ? '<div style="font-size:13px;color:#C0392B;font-weight:800;margin-top:10px;background:#FDEDEC;padding:8px;border-radius:8px">⚠ まだ数えていない品目：' + notYet.map(escHtml).join('、') + '<br><span style="font-weight:600">数え忘れなら「戻る」で入れてください</span></div>' : '')
+      + '<div style="display:flex;gap:10px;margin-top:16px"><button type="button" data-a="0" style="flex:1;padding:14px;border-radius:12px;border:1px solid #ccc;background:#fff;font-size:15px;font-weight:700">戻る</button>'
+      + '<button type="button" data-a="1" style="flex:2;padding:14px;border-radius:12px;border:none;background:#E67E22;color:#fff;font-size:15px;font-weight:900">これで頼む</button></div></div>';
+    bg.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (a === undefined && e.target !== bg) return; bg.remove(); resolve(a === '1'); });
+    document.body.appendChild(bg);
+  });
+}
 async function saveAllIn_(rootId) {
   const list = unsavedIn_(rootId);
   if (!list.length) return;
+  const rows = list.map(rowInfo_);
+  if (rootId === 'shopchk-shopping' && !(await shopConfirm_(rows, rootId))) return;
   const btn = document.getElementById('saveBtn-' + rootId), msg = document.getElementById('saveMsg-' + rootId);
-  btn.disabled = true;
-  let ng = 0;
-  for (let k = 0; k < list.length; k++) {
-    btn.textContent = '保存中… ' + (k + 1) + ' / ' + list.length;
-    await saveOrder(list[k]);
-    const tag = list[k].closest('.item').querySelector('.js-tag');
-    if (tag && /失敗|エラー/.test(tag.textContent)) ng++;
+  btn.disabled = true; btn.textContent = '保存中…（' + rows.length + '品・閉じないでください）';
+  const sel = document.getElementById('dateSel');
+  const items = rows.map(r => ({ date: r.inp.dataset.date || (sel ? sel.value : ''), vendorName: r.inp.dataset.vendor,
+                                 constId: r.inp.dataset.constId, qty: r.order, stock: r.stock }));
+  let json = null;
+  for (let k = 0; k < 3 && !(json && json.saved !== undefined); k++) {
+    try {
+      const params = new URLSearchParams();
+      params.append('action', 'saveConstantOrderInputBatch'); params.append('items', JSON.stringify(items)); params.append('userId', USER_ID);
+      const res = await fetch(GAS_URL, { method: 'POST', body: params });
+      json = await res.json();
+    } catch (e) { json = null; await new Promise(r => setTimeout(r, 2000)); }
   }
-  msg.textContent = ng ? (ng + '品 保存できませんでした。もう一度押してください') : (list.length + '品を保存しました');
+  const failed = json && json.failed ? json.failed.map(f => f.constId) : null;
+  rows.forEach(r => {
+    const tag = r.inp.closest('.item').querySelector('.js-tag');
+    if (failed && failed.indexOf(r.inp.dataset.constId) < 0) {
+      r.inp.value = String(r.stock); r.inp.dataset.savedOrder = String(r.order); r.inp.dataset.savedStock = String(r.stock);
+      tag.textContent = '✓ 保存'; tag.className = 'save-tag js-tag ok';
+    } else { tag.textContent = '保存失敗'; tag.className = 'save-tag js-tag err'; }
+  });
+  const ng = failed ? failed.length : rows.length;
+  msg.textContent = ng ? (ng + '品 保存できませんでした。もう一度押してください') : (rows.length + '品を保存しました' + (rootId === 'shopchk-shopping' ? '（ドライバーに届きました）' : ''));
   msg.className = 'status' + (ng ? ' err' : '');
-  if (!ng) showToast(list.length + '品を保存しました');
+  if (!ng) showToast(rows.length + '品を保存しました');
   stockDirty_();
 }
 window.addEventListener('beforeunload', function (e) {
