@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!--
   お江戸弁当 shift-admin.html
+  v2026-12-08 食数の上限（キャパ）を1300→1450に（社長「シフトの調整に出す数字」）。数はメインGAS CAPA_DAILY_LIMIT_ が正・画面は予備の値だけ合わせた。
   v2026-11-16 「🔄 自動割振」を「空き枠だけ埋める」に差し替え（シフト全自動化 段階2・社長決定A案）。全消しはしない。希望①→希望②③→過去8週に入った拠点、各段とも週の割当が少ない人から。明日以降の【未割当】だけ。下見→OKで書く。埋まらない枠は休ませ候補（当日配分の少ない順）。依存: メインGAS fillShifts（@992〜）。
   v2026-10-30 「🆘 急募」タブ：未割当の枠を選んでその日シフトに入っていない販売員全員へ急募（先着1名で決定）。募集中の取り消し。変更通知の「承認／不可」の回答一覧。依存: メインGAS createShiftBoshu / cancelShiftBoshu / getShiftBoshuStatus。
   v2026-10-20 拠点マスタの「販売曜日」の外の日は、未割当のマスをグレーの「休み（販売曜日外）」で出す。未割当だけ表示の絞り込みからも外す。手で入れる時は確認を出す（臨時で売る日用）。依存: メインGAS getShiftMatrix の bases[].salesDows。
@@ -2236,7 +2237,7 @@ async function loadAll() {
       });
     }
 
-    // ★2026-10-07 キッチンのキャパ（1300食）：非同期・失敗しても本体に影響させない
+    // ★2026-10-07 キッチンのキャパ（2026-12-08〜1450食）：非同期・失敗しても本体に影響させない
     loadCapacity().catch(function(err) {
       console.warn('キャパ見込みの読み込みに失敗:', err);
     });
@@ -2496,7 +2497,7 @@ function capaBadgeHtml(d) {
   const x = state.capa && state.capa[d];
   if (!x || !x.total) return '';
   if (!x.ready && x.shop > 0) return `<span class="capa" title="推奨がまだできていない日（前の週の同じ曜日の20時にできる）">推奨待ち</span>` + (x.deliv ? `<span class="capa-sub">配達${x.deliv}</span>` : '');
-  const tip = `店頭${x.shop}（${x.src}列）＋他社${x.ext || 0}＋配達（午前）${x.deliv}＝${x.total}食／キャパ${state.capaLimit || 1300}`;
+  const tip = `店頭${x.shop}（${x.src}列）＋他社${x.ext || 0}＋配達（午前）${x.deliv}＝${x.total}食／キャパ${state.capaLimit || 1450}`;
   // 社長「配達と拠点分の合計食数を入れておこう。1300食超えていない日も。1300はあくまで目安」
   // ★2026-10-13 他社製品も数える（社長「他社製品も含む」）。0の日は出さない
   const sub = `<span class="capa-sub">拠点${x.shop}${x.ext ? '＋他社' + x.ext : ''}＋配達午前${x.deliv}</span>`;
