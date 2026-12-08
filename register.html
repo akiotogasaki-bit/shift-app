@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.75 (2026-12-09) 【締め後の販売を Firebase へ確実に送る】社長「直して」。12/08 神保町（2次）：締め後の販売10件のうち PayPay 3件（1,100円）が Firebase に届かず M1 が不合格（GAS と PayPay の実入金は正しい）。締め後の販売と取消の Firebase 送りを、投げっぱなしから「端末に控え→届いたと返事が来るまで時間で粘る→アプリを開き直した時にも送る」に変えた。どの締めに足す分かも一緒に送る（遅れて届いても締め直し後の締めに足さない）。画面・GAS は変えない＝告知なし。 -->
 <!-- register v3.74 (2026-12-08) 【PayPayは最終取得時刻を見て待つ】社長案「Mac が12〜16時ずっと取りに行き、その情報から出す。誤差があれば『最大80秒で最新の情報になるので少々お待ち下さい』」。締めの画面は確定するまで10秒おきにPayPayの実際の入金と最終取得時刻（fetchedAt）を読む。アプリと同じ→そのまま／違う→違うと分かった後に取った記録が来るまで青い帯で待ってもらい、送信も止める（来たら自動で計算し直す）／3分新しくならない→Macの取り込みが止まっているとみなしアプリの額で締める（止めない）。12/8 ダイビル（締めが取り込みより早い）・Bizタワー（取り込みが14分止まった）で「取れず（速報）」になっていた。要 メインGAS 2026-12-08d・paypay worker 2026-12-08。 -->
 <!-- register v3.73 (2026-12-08) 【白米・玄米の打ち間違いをその場で知らせる／個数ずれは1回止める】社長「白米玄米の押し間違いは在庫でわかるよね？その場で販売員に出せばいい」＋B案。締めの「あるはずのお金」で、レジと在庫が合わない弁当を弁当ごと（白米・玄米を外した名前）に足し、合計が合う＝打ち間違い（お金は合う）は黄色で知らせて止めず、送る商品別の販売数を在庫の数に直す（社長「こっちで直せばいい」・直す前は productSalesRaw）。合計がずれる弁当だけ赤で出し、締めを1回止めて数え直してもらう（同じずれのまま2回目は通す）。在庫がマイナスの弁当は登録漏れなので販売員には出さない。送る mismatch は従来どおり全部（GAS の見立てが分ける）。要 メインGAS 2026-12-08c。 -->
 <!-- register v3.72 (2026-12-08) 【二次販売レジにもお茶】社長「必ず2次販売のレジには全部出して」。?mode=2nd は単価マスタ カテゴリー＝二次販売 の300円・500円だけだったので、お茶（100円）を足した。お茶の売上は締めの「あるはずのお金」でレジで打った数から数える（納品0でも壊れない）。残数・賄いの対象外は従来どおり。GAS変更なし。 -->
@@ -4775,6 +4776,68 @@ function shadowSend_(p) {
   go(null);
 }
 
+/* ★v3.75 締め後の販売を Firebase へ確実に送る（12/08 神保町（2次）で 10件中3件が届かなかった）。
+   shadowSend_ は投げっぱなし＝落ちても誰も気づかない。締め後の販売と取消だけは端末に控え（日付つき）、
+   受け口が ok を返すまで順番どおりに送る。待ちは倍々で上限60秒・その日のうちは粘る。アプリを開き直した時にも送る。
+   受け口は同じ売上IDを二度足さない（取消が先に着いても後から有効に戻さない）ので、送り直しで倍にならない。 */
+const FB_AC_QUEUE_KEY_ = 'reg_fbac_pending';
+function fbCloseIdSave_(locId, closingId) {
+  try { localStorage.setItem('reg_fbclose_' + fbJstYmd_() + '_' + String(locId || ''), String(closingId || '')); } catch (e) {}
+}
+function fbCloseIdLoad_(locId) {
+  try { return localStorage.getItem('reg_fbclose_' + fbJstYmd_() + '_' + String(locId || '')) || ''; } catch (e) { return ''; }
+}
+function fbAcLoad_() {
+  try { const a = JSON.parse(localStorage.getItem(FB_AC_QUEUE_KEY_) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; }
+}
+function fbAcSave_(a) {
+  try { if (a.length) localStorage.setItem(FB_AC_QUEUE_KEY_, JSON.stringify(a)); else localStorage.removeItem(FB_AC_QUEUE_KEY_); } catch (e) {}
+}
+function fbAcEnqueue_(p) {
+  if (!SHADOW_URL || !p) return;
+  const a = fbAcLoad_(); a.push(p); fbAcSave_(a);
+  fbAcFlush_();
+}
+var fbAcBusy_ = false, fbAcWait_ = 2000, fbAcTimer_ = null;
+function fbAcIdToken_() {
+  try {
+    var u = (window.firebase && firebase.apps && firebase.apps.length) ? firebase.auth().currentUser : null;
+    if (u) return u.getIdToken().catch(function () { return null; });
+  } catch (e) {}
+  return Promise.resolve(null);
+}
+async function fbAcFlush_() {
+  if (fbAcBusy_) return;
+  fbAcBusy_ = true;
+  if (fbAcTimer_) { clearTimeout(fbAcTimer_); fbAcTimer_ = null; }
+  try {
+    for (;;) {
+      const a = fbAcLoad_().filter(x => x && x.date === fbJstYmd_());   // 前の日の分は捨てる
+      fbAcSave_(a);
+      if (!a.length) { fbAcWait_ = 2000; return; }
+      const head = a[0];
+      let done = false;
+      try {
+        const tok = await fbAcIdToken_();
+        const body = tok ? Object.assign({}, head, { fbIdToken: tok }) : head;
+        const res = await fetch(SHADOW_URL, { method: 'POST', body: JSON.stringify(body), keepalive: true });
+        const j = await res.json().catch(() => null);
+        // ok か、中身の誤り（直しても通らない 400）なら控えから外す。混雑・通信の失敗は残して後で送る
+        done = !!(j && (j.ok || j.error)) || res.status === 400;
+      } catch (e) { done = false; }
+      if (!done) {
+        fbAcTimer_ = setTimeout(fbAcFlush_, fbAcWait_);
+        fbAcWait_ = Math.min(fbAcWait_ * 2, 60000);
+        return;
+      }
+      fbAcWait_ = 2000;
+      const b = fbAcLoad_(); const i = b.findIndex(x => JSON.stringify(x) === JSON.stringify(head));
+      if (i >= 0) { b.splice(i, 1); fbAcSave_(b); }
+    }
+  } finally { fbAcBusy_ = false; }
+}
+try { window.addEventListener('online', function () { fbAcFlush_(); }); } catch (e) {}
+
 /* ★2026-10-14 Firebase へ裏でログインする（LINE の中で開いた時だけ）。→ 設計_GASからの段階移行 §10/14
    LIFF の IDトークン → 受け口 auth（LINE に本物か問い合わせ）→ ログイン券 → signInWithCustomToken。
    ログインできたら今日のデータを1回だけ読んで、成否と所要を受け口へ記録する（fbProbe）。
@@ -4791,7 +4854,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.74';
+var REG_VER_ = 'v3.75';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5047,6 +5110,7 @@ async function confirmSw2nd_() {
   const _swId = closingIdOf_(payload.first.locationId), _swT0 = Date.now();
   payload.first.clientTs = new Date().toISOString();   // ★v3.70 押した時刻を GAS にも
   try { shadowSend_(Object.assign({}, payload.first, { action: 'submitReport', via: 'sw2nd', closingId: _swId, clientTs: payload.first.clientTs, regVer: REG_VER_ })); } catch (e) {}
+  fbCloseIdSave_(payload.first.locationId, _swId);   // ★v3.75
   const r = await postJson(payload);
   try { closingAck_('sw2nd', payload.first, _swId, !!(r.ok && r.data && r.data.success === true), r.ok ? 200 : 0, _swT0, (r.data && r.data.error) || ''); } catch (e) {}
   sw2ndBusy = false;
@@ -6234,6 +6298,7 @@ async function submitFinalInner_() {
   const _closingId = closingIdOf_(payload.locationId), _t0 = Date.now();
   payload.clientTs = new Date().toISOString();   // ★v3.70 押した時刻を GAS にも（古い締めで上書きさせない）
   try { shadowSend_(Object.assign({}, payload, { closingId: _closingId, clientTs: payload.clientTs, regVer: REG_VER_ })); } catch (e) {}
+  fbCloseIdSave_(payload.locationId, _closingId);   // ★v3.75 締め後の販売をこの締めに足す印
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' })
     .then((res) => {
       try {   // ★v3.50 GAS の返事を Firebase へ（流れは変えない＝待たない）
@@ -6506,7 +6571,8 @@ async function submitAfterClose_(method) {
     if (!j.ok) { showToast('⚠️ ' + (j.error || '記録できませんでした。もう一度押してください'), 6000); return; }
     // ★v3.68 GAS が受けた分だけ Firebase にも送る（M1 締めの並走。12/04 は送っておらず、締めの答え合わせで3拠点が1個ずれた）
     try { const teaIds = (state.products || []).filter(p => p.name.includes('お茶')).map(p => p.id);
-          shadowSend_({ action: 'afterCloseSale', saleId: sale.id, method, date: fbJstYmd_(), locationId: state.location.id,
+          fbAcEnqueue_({ action: 'afterCloseSale', saleId: sale.id, method, date: fbJstYmd_(), locationId: state.location.id,
+            closingId: fbCloseIdLoad_(state.location.id),   // ★v3.75 どの締めに足す分か（遅れて届いても締め直し後の締めに足さない）
             items: items.map(it => ({ productId: it.productId, qty: it.qty, price: it.price, tea: teaIds.includes(it.productId) })), regVer: REG_VER_ }); } catch (e) {}
     acApplyLocal_(sale, +1);
     const list = acLoad_(); list.push(sale); acSave_(list);
@@ -6525,7 +6591,7 @@ async function cancelAfterClose_(id) {
   try {
     const j = await acPost_({ action: 'afterCloseSale', cancel: id, locationId: state.location.id });
     if (!j.ok) { showToast('⚠️ ' + (j.error || '取り消せませんでした'), 6000); return; }
-    if (!j.already) { acApplyLocal_(sale, -1); try { shadowSend_({ action: 'afterCloseSale', cancel: id, date: fbJstYmd_(), locationId: state.location.id, regVer: REG_VER_ }); } catch (e) {} }
+    if (!j.already) { acApplyLocal_(sale, -1); try { fbAcEnqueue_({ action: 'afterCloseSale', cancel: id, date: fbJstYmd_(), locationId: state.location.id, regVer: REG_VER_ }); } catch (e) {} }
     sale.cancelled = true; acSave_(list);
     renderAfterCloseList_();
     showToast('取り消しました');
@@ -6893,6 +6959,7 @@ init().then(() => {
   /* ★2026-09-16 v3.30 前回送れなかった残数があれば、ここで黙って送り直す。
      締めたあとにアプリを閉じてしまっても、次に開いた時点で拾える。 */
   try { rcFlushPendingResidual_(); } catch (e) { console.warn(e); }
+  try { fbAcFlush_(); } catch (e) { console.warn(e); }   // ★v3.75 届いていない締め後の販売を Firebase へ
 });
 </script>
 </body>
