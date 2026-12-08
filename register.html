@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.74 (2026-12-08) 【PayPayは最終取得時刻を見て待つ】社長案「Mac が12〜16時ずっと取りに行き、その情報から出す。誤差があれば『最大80秒で最新の情報になるので少々お待ち下さい』」。締めの画面は確定するまで10秒おきにPayPayの実際の入金と最終取得時刻（fetchedAt）を読む。アプリと同じ→そのまま／違う→違うと分かった後に取った記録が来るまで青い帯で待ってもらい、送信も止める（来たら自動で計算し直す）／3分新しくならない→Macの取り込みが止まっているとみなしアプリの額で締める（止めない）。12/8 ダイビル（締めが取り込みより早い）・Bizタワー（取り込みが14分止まった）で「取れず（速報）」になっていた。要 メインGAS 2026-12-08d・paypay worker 2026-12-08。 -->
+<!-- register v3.73 (2026-12-08) 【白米・玄米の打ち間違いをその場で知らせる／個数ずれは1回止める】社長「白米玄米の押し間違いは在庫でわかるよね？その場で販売員に出せばいい」＋B案。締めの「あるはずのお金」で、レジと在庫が合わない弁当を弁当ごと（白米・玄米を外した名前）に足し、合計が合う＝打ち間違い（お金は合う）は黄色で知らせて止めず、送る商品別の販売数を在庫の数に直す（社長「こっちで直せばいい」・直す前は productSalesRaw）。合計がずれる弁当だけ赤で出し、締めを1回止めて数え直してもらう（同じずれのまま2回目は通す）。在庫がマイナスの弁当は登録漏れなので販売員には出さない。送る mismatch は従来どおり全部（GAS の見立てが分ける）。要 メインGAS 2026-12-08c。 -->
 <!-- register v3.72 (2026-12-08) 【二次販売レジにもお茶】社長「必ず2次販売のレジには全部出して」。?mode=2nd は単価マスタ カテゴリー＝二次販売 の300円・500円だけだったので、お茶（100円）を足した。お茶の売上は締めの「あるはずのお金」でレジで打った数から数える（納品0でも壊れない）。残数・賄いの対象外は従来どおり。GAS変更なし。 -->
 <!-- register v3.71 (2026-12-08) 【2次は500円・300円・お茶を必ず出す】社長「2次販売が始まった拠点は必ず500円、300円、お茶の3つのボタンをレジに出して」。12/8 銀座（2次）：切り替えた時の残りが500円の区分だけで、納品0の300円のボタンが隠れていた（v3.38 の「持っている商品だけ出す」）。★切り替えた2次は300円・500円を納品0でも出し、残数の欄も出す。★お茶は切り替えた時に残っていなくてもマスタから足す。二次販売レジ（?mode=2nd）は元から300円・500円を常に出す（お茶は対象外のまま）。GAS変更なし。 -->
 <!-- register v3.70 (2026-12-08) 【古い締めで上書きしない】社長「GASも直して」。12/07 銀座：通常の締め（12:51:02）の28秒後に2次切替（12:51:30）。GAS は通常の締めの処理が約1分かかり、2次切替より後に書いて古い締めが報告ログ・残数照合ログの最後になった。締め・2次切替の1次・残数に押した時刻 clientTs を付けて GAS へ送り、GAS は同じ日×拠点でもっと新しく押された締めが入っていたら書かない（@1050）。画面・動きは変えない＝告知なし。 -->
@@ -4789,7 +4791,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.72';
+var REG_VER_ = 'v3.74';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5182,11 +5184,39 @@ function ppActualStart_() {
   const since = Date.now();
   let tries = 0;
   state.ppActual = { status: 'waiting' };
+  /* ★v3.74 (2026-12-08)【最終取得時刻を見て待つ】社長「12時過ぎから16時まで Mac がずっと取りに行く。その情報から出す。
+     PayPayで誤差があったら『最大80秒で最新の情報になるので少々お待ち下さい』と出せば待ってくれる」。
+     GAS が fetchedAt（Mac がPayPayを取りに行った時刻）を返す時は、確定するまで10秒おきに読む：
+       ・アプリの額と同じ → そのまま（ok）
+       ・違う → 違うと分かった時刻より後に取った記録が来るまで「少々お待ち下さい」（waitNewer）。来たらその額で確定（ok）
+       ・記録が3分以上新しくならない → 待たせずアプリの額で締める（stale＝Mac の取り込みが止まっている）
+     fetchedAt が無い時（古いGAS・昼の時間外）は従来どおり先取りを待ち、約80秒で諦める。 */
+  let diffSeenSrv = 0;
   const ask = async () => {
     tries++;
     try {
       const r = await fetch(ppClientUrl('actual') + `&since=${since}&_cb=${Date.now()}`);
       const j = await r.json();
+      if (j && j.ok && j.ready && Number(j.fetchedAt) > 0) {
+        const sum = Number(j.sum) || 0, fAt = Number(j.fetchedAt), now = Number(j.now) || Date.now();
+        const app = Number(state.paypayAmount) || 0, actual = j.found ? sum : 0;
+        const prev = state.ppActual && state.ppActual.status;
+        let st;
+        if (now - fAt > 180000) st = 'stale';
+        else if (actual === app) { st = 'ok'; diffSeenSrv = 0; }
+        else {
+          if (!diffSeenSrv) diffSeenSrv = now;
+          if (fAt > diffSeenSrv) st = 'ok';                         // 違うと分かった後に取った記録＝最新
+          else if (now - diffSeenSrv > 180000) st = 'stale';
+          else st = 'waitNewer';
+        }
+        const changed = !state.ppActual || prev !== st || state.ppActual.sum !== sum || state.ppActual.fetchedAt !== fAt;
+        state.ppActual = { status: st, found: !!j.found, sum, count: Number(j.count) || 0, fetchedAt: fAt, live: true };
+        if (changed && state.expect) calcExpected_({ refresh: false });
+        if (st === 'ok' || st === 'stale') clearInterval(ppActualTimer);   // 確定したらもう聞かない（/exec は全アプリ共有の枠）
+        if (tries > 90) clearInterval(ppActualTimer);                      // 15分で止める
+        return;
+      }
       if (j && j.ok && j.ready) {
         clearInterval(ppActualTimer);
         state.ppActual = { status: 'ok', found: !!j.found, sum: Number(j.sum) || 0, count: Number(j.count) || 0 };
@@ -5194,9 +5224,10 @@ function ppActualStart_() {
         return;
       }
     } catch (e) { /* 次の周回で聞き直す */ }
-    if (tries >= 20) { clearInterval(ppActualTimer); state.ppActual = { status: 'failed' }; if (state.expect) calcExpected_({ refresh: false }); }
+    if (tries >= 10 && !(state.ppActual && state.ppActual.live)) { clearInterval(ppActualTimer); state.ppActual = { status: 'failed' }; if (state.expect) calcExpected_({ refresh: false }); }
   };
-  ppActualTimer = setInterval(ask, 4000);   // 4秒 × 20 ＝ 約80秒で諦める
+  ask();
+  ppActualTimer = setInterval(ask, 10000);  // 10秒おき（Mac の取り込みは1分おきなので、これより細かく聞いても早くならない）
   setTimeout(ask, 1500);
 }
 function expectReset_() {
@@ -5297,26 +5328,54 @@ async function calcExpected_(opts) {
   const coupon = (state.history || []).filter(h => h.status === 'active').reduce((a, h) => a + (Number(h.couponAmount) || 0), 0);
   sales -= coupon;
   const pa = state.ppActual || {};
-  const useActual = pa.status === 'ok' && pa.found;
+  const useActual = (pa.status === 'ok' || pa.status === 'waitNewer') && pa.found;   // ★v3.74 待っている間も今わかっている入金で出す
   const paypayUsed = useActual ? pa.sum : (Number(state.paypayAmount) || 0);
   const gig = gigCalc_();
   const start = Number(state.registerStart) || 0;
   const expectCash = start + sales - paypayUsed - gig;
-  state.expect = { sales, coupon, paypayUsed, paypaySrc: useActual ? 'actual' : 'app', gig, start, expectCash,
+  state.expect = { sales, coupon, paypayUsed, paypaySrc: (useActual && pa.status === 'ok') ? 'actual' : (pa.status === 'waitNewer' ? 'waiting' : 'app'), gig, start, expectCash,
                    mismatch, moveAdj: Object.assign({}, state.moveAdj || {}), moveAdjAt: state._moveAdjAt || '',
                    movePending: Object.assign({}, state.movePending || {}), ppStatus: pa.status || '' };
   const pendN = Object.values(state.movePending || {}).reduce((a, v) => a + (Number(v) || 0), 0);
-  const mmHtml = mismatch.length
-    ? `<div style="margin-top:8px;padding:8px;border:1px solid var(--red, #c0392b);border-radius:8px;font-size:12px;line-height:1.6;">`
-      + `<b>⚠ レジで打った数と在庫の数が合わない弁当</b>`
-      + mismatch.map(m => `<div>・${m.name}：レジ ${m.reg}個／在庫から ${m.inv}個`
-          + `（納品${m.delivery}・移動${m.mv >= 0 ? '+' : ''}${m.mv}${m.mk ? '・賄い' + m.mk : ''}・残り${m.res}）</div>`).join('')
-      + `<div style="opacity:.8;margin-top:4px;">残りの数え直し・賄いを残りに入れていないか・車の補充や回収の入れ忘れを確かめてください。合っていれば、そのまま進んでかまいません。</div></div>`
-    : '';
+  /* ★v3.73 (2026-12-08) 社長「白米玄米の押し間違いは在庫でわかるよね？その場で販売員に出せばいい」。
+     弁当ごと（「白米」「玄米」を外した名前）に足して、
+       ・合計が合う＝白米と玄米を打ち間違えただけ（同じ値段なのでお金は合う）→ 落ち着いた色で知らせる・止めない
+       ・合計がずれる＝打ち漏れ・打ち過ぎ・残りの数え間違い → 赤で出し、締めを1回止めて数え直してもらう（calcFinal）
+       ・在庫がマイナスの商品を含む弁当＝納品・移動の登録漏れ（販売員ではない）→ 販売員には出さない（社長の通知の見立てに出る） */
+  const mmBase_ = n => String(n || '').replace(/[「（(]?(白米|玄米)[」）)]?/g, '').trim();
+  const mmG = {}, mmOrd = [];
+  mismatch.forEach(m => {
+    const b = mmBase_(m.name);
+    if (!mmG[b]) { mmG[b] = { reg: 0, inv: 0, neg: false, items: [] }; mmOrd.push(b); }
+    mmG[b].reg += m.reg; mmG[b].inv += m.inv; mmG[b].items.push(m); if (m.inv < 0) mmG[b].neg = true;
+  });
+  const mmReal = mmOrd.filter(b => !mmG[b].neg && mmG[b].reg !== mmG[b].inv);
+  const mmSwap = mmOrd.filter(b => !mmG[b].neg && mmG[b].reg === mmG[b].inv);
+  state.mmRealSig = mmReal.map(b => b + ':' + mmG[b].reg + '/' + mmG[b].inv).join('|');
+  // ★v3.73 社長「打ち間違いが検知されたらこっちで直せばいい」＝送る商品別の販売数を在庫の数に直す（お金は同じ）
+  state.mmSwapFix = {};
+  mmSwap.forEach(b => mmG[b].items.forEach(m => { state.mmSwapFix[m.id] = m.inv; }));
+  state.mmRealList = mmReal.map(b => ({ name: b, reg: mmG[b].reg, inv: mmG[b].inv, items: mmG[b].items }));
+  const mmHtml =
+    (mmReal.length
+      ? `<div style="margin-top:8px;padding:8px;border:1px solid var(--red, #c0392b);border-radius:8px;font-size:12px;line-height:1.6;">`
+        + `<b>⚠ 個数が合わない弁当があります。残りをもう一度数えてください</b>`
+        + mmReal.map(b => `<div style="margin-top:4px;">・<b>${b}</b>：レジで打った ${mmG[b].reg}個／在庫から ${mmG[b].inv}個</div>`
+            + mmG[b].items.map(m => `<div style="opacity:.75;padding-left:1em;">${m.name}：納品${m.delivery}・移動${m.mv >= 0 ? '+' : ''}${m.mv}${m.mk ? '・賄い' + m.mk : ''}・残り${m.res}</div>`).join('')).join('')
+        + `<div style="opacity:.8;margin-top:4px;">打ち忘れ・残りの数え間違い・賄いを残りに入れていないか・車の補充や回収の入れ忘れを確かめてください。数え直して合っていれば、そのまま進んでかまいません。</div></div>`
+      : '')
+    + (mmSwap.length
+      ? `<div style="margin-top:8px;padding:8px;border:1px solid #D9B44A;background:#FFF8E1;color:#5C4A00;border-radius:8px;font-size:12px;line-height:1.6;">`
+        + `<b>白米と玄米を打ち間違えたようです（お金は合っています）</b>`
+        + mmSwap.map(b => `<div>・${b}：` + mmG[b].items.map(m => `${(m.name.match(/白米|玄米/) || [''])[0] || m.name} レジ${m.reg}／在庫${m.inv}`).join('・') + `</div>`).join('')
+        + `<div style="opacity:.8;margin-top:4px;">記録はこちらで在庫の数に直します。このまま進んでかまいません。</div></div>`
+      : '');
   const mvcN = (IS_2ND || isSwitched_()) ? 0 : mvcItems.length;   // ★v3.52
   const mvcHtml = mvcN > 0 ? `<div style="margin-top:6px;font-size:12px;color:#C0392B;font-weight:700;">🔎 まだ確かめていない移動が ${mvcN}件あります。販売画面に戻り、上の黄色い帯で確かめてください（違っていれば差の原因です）</div>` : '';
   const pendHtml = pendN > 0 ? `<div style="margin-top:6px;font-size:12px;">🚚 車から下ろした ${pendN}個がまだ到着になっていません（到着を押すと売上に入ります）</div>` : '';
-  const ppNote = useActual ? '（PayPayの記録）'
+  const ppNote = pa.status === 'waitNewer' ? '（PayPayの記録）'
+    : pa.status === 'stale' ? '（PayPayの記録が' + (pa.fetchedAt ? new Date(pa.fetchedAt).toTimeString().slice(0, 5) + 'から' : '') + '更新されていないので、アプリの入力）'
+    : useActual ? '（PayPayの記録' + (pa.fetchedAt ? ' ' + new Date(pa.fetchedAt).toTimeString().slice(0, 5) + '時点' : '') + '）'
     : (pa.status === 'waiting' ? '（PayPayの記録を取得中のため、いまはアプリの入力。取れたら自動で直ります）'
        : (IS_2ND || isSwitched_()) ? '（アプリの入力）' : '（PayPayの記録が取れなかったので、アプリの入力）');
   const b = document.getElementById('expect-body');
@@ -5328,12 +5387,22 @@ async function calcExpected_(opts) {
                   : `<div style="display:flex;justify-content:space-between;"><span>ギャラ</span><span>− ${yen(gig - extGig2ndAmt_())}</span></div>` + extGig2ndHtml_())
     + `<div style="display:flex;justify-content:space-between;"><span>開始金</span><span>＋ ${yen(start)}</span></div>`
     + `<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:6px;padding-top:6px;font-size:16px;font-weight:800;color:var(--ink);"><span>レジに残っているはずの現金</span><span>${yen(expectCash)}</span></div>`
+    + (pa.status === 'waitNewer' ? `<div style="margin-top:8px;padding:8px;border:1px solid #2E86C1;background:#EAF4FB;color:#1B4F72;border-radius:8px;font-size:13px;font-weight:700;line-height:1.6;">⏳ 現状PayPayで誤差が出ています。最大80秒で最新の情報になるので少々お待ち下さい（自動で計算し直します）</div>` : '')
     + mmHtml + pendHtml + mvcHtml
     + `<div style="font-size:12px;margin-top:6px;">ギャラを受け取ってから、金庫の現金を数えて下の「レジ有高」に入れてください。<br>このあとドライバーも現金を数えて照合します。</div>`;
   const btn = document.getElementById('btn-expect');
   if (btn) btn.textContent = '計算し直す';
   saveState();
   return true;
+}
+
+/* ★v3.73 送る商品別の販売数：白米・玄米の打ち間違い（弁当ごとの合計は合う）だけ在庫の数に直す。
+   個数そのものがずれた弁当・在庫がマイナスの弁当は触らない（レジで打った数のまま）。 */
+function productSalesFixed_() {
+  const out = Object.assign({}, state.productSales || {});
+  const fx = state.mmSwapFix || {};
+  Object.keys(fx).forEach(pid => { const n = Number(fx[pid]); if (isFinite(n) && n >= 0) out[pid] = n; });
+  return out;
 }
 
 async function calcFinal() {
@@ -5343,6 +5412,16 @@ async function calcFinal() {
   // ★v3.46 先に「あるはずのお金」を出す（まだなら計算する）
   state._calcAborted = true;   // ★v3.47 途中で止めたら submitFinal も送らない（最後まで来たら false に戻す）
   { const ok = await calcExpected_(); if (!ok) return; }   // 毎回出し直す（残数・賄い・遅刻を直した後でも合うように）
+  // ★v3.73 個数が合わない弁当があれば1回止めて数え直してもらう（同じずれのまま2回目に押したら通す）
+  if (state.mmRealSig && state.mmRealAck !== state.mmRealSig) {
+    state.mmRealAck = state.mmRealSig;
+    saveState();
+    alert('⚠ 個数が合わない弁当があります。\n\n'
+      + (state.mmRealList || []).slice(0, 5).map(g => '・' + g.name + '：レジ ' + g.reg + '個／在庫から ' + g.inv + '個').join('\n')
+      + '\n\n残りをもう一度数えて、違っていたら残数を直してください。\n数え直して合っていれば、もう一度「集計する」を押すとそのまま進みます。');
+    try { const eb = document.getElementById('expect-body'); if (eb) eb.scrollIntoView({ block: 'center', behavior: 'smooth' }); } catch (e) {}
+    return;
+  }
   const regAfterGig  = parseInt(document.getElementById('register-end').value) || 0;   // ★v3.46 ギャラを抜いた後の有高
   /* ★v3.47 (2026-11-28) 社長「レジで有高を入力する時にギャラを抜いていますかと一度注意を入れてほしい」。
      v3.46 から有高は「ギャラを抜いた後」。抜く前の額を入れるとギャラの分だけ多く見える。
@@ -6030,6 +6109,11 @@ async function submitFinalInner_() {
   //   置き弁ギャラを取り終える前に payload を組んでしまい、送信額と支払記録がずれる。
   try { await calcFinal(); } catch (e) { console.error('submitFinal recalc error:', e); }
   if (state._calcAborted) return;   // ★v3.47 残数の空欄・ギャラの確認でキャンセル → 送らない
+  // ★v3.74 PayPayの誤差を最新の記録で確かめている間は送らない（最大80秒。3分新しくならなければ stale で通す）
+  if (state.ppActual && state.ppActual.status === 'waitNewer') {
+    alert('⏳ 現状PayPayで誤差が出ています。\n\n最大80秒で最新の情報になるので、少々お待ち下さい。\n画面の「レジに残っているはずの現金」が自動で計算し直されてから、もう一度送ってください。');
+    return;
+  }
   // ★ 追加販売モード対応：clearSavedStateは呼ばない（再開時にstate保持）
   const diff = document.getElementById('res-diff').textContent;
   const hasDiff = diff.includes('差異');
@@ -6080,7 +6164,9 @@ async function submitFinalInner_() {
     teaSoldCount: state.teaSoldCount || 0,
     soldOutMap: state.soldOutMap,
     soldOutTimesJson: JSON.stringify(state.soldOutMap || {}),
-    productSales: state.productSales,
+    productSales: productSalesFixed_(),   // ★v3.73 白米・玄米の打ち間違いは在庫の数に直して送る
+    productSalesRaw: state.productSales,  // ★v3.73 直す前（レジで打った数）
+    swapFixed: Object.assign({}, state.mmSwapFix || {}),
     baseGigSalary: state.baseGigSalary,
     diffComment: comment,
     memo: memoFull_(),
