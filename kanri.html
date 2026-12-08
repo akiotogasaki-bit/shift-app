@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.42 (2026-12-09) 【⏱ 盛り出し時刻タブ】社長「弁当の盛り出しのスケジュールを出すようにしたい」。★午前便の盛り出し（getSheet2Data）を社長の決めた順（鮭→配達→日替わり→あいもり→カツ重／箱だし・休憩10分／全六鮭…満腹→他社玄米）に並べ、1分10個・商品の切り替え30秒（同じ商品の白米→玄米は数えない）で各商品の開始・仕上がり時刻を出す。目標9:00・開始6:00、6:00で間に合わない日は必要な開始時刻を赤で出す。0個の商品は載せない。配達は商品×等級（梅・竹・松）で1行。A4縦1枚。★一括印刷（📚・夜23:40の自動印刷）で午前便盛り出しの次に1枚。午前盛り出しの「取得」でもこのタブを描く。GAS変更なし。 -->
 <!-- kanri.html v4.41 (2026-12-03) 【ポジション別の指示書が夜に抜けた】12/2 23:40 の自動印刷で店の設定の読み口（Firebase store）が起動直後の 500 を返し、1回で諦めて揚げ場・調理場・スチコン前の3枚が黙って抜けた（社長「今日のポジション別指示書がプリントアウトされていない」）。★s4LoadPosCfg を最大4回（2・4・8秒あけて）読み直す。取れなかった時は window.__posSkipped を立て、夜の印刷ログに ⚠ を出す。GAS変更なし。 -->
 <!-- kanri.html v4.41 (2026-12-04) 【版の番号を見出しに出す】社長「納品管理の名前の横にバージョン情報も出そう」。古い画面のまま開いていてエリア配分の印刷ボタンが見えなかったことがあった（12/4）。★KANRI_VER_ を1つ置き、見出し「🍱 納品管理」の横に「v4.41」と薄く出す（ドライバー v8.36 と同じ形）。版を上げる時は先頭コメントと KANRI_VER_ の2か所。GAS変更なし。 -->
 <!-- kanri.html v4.40 (2026-12-02) 【既定の配分表をエリア配分に】社長「明日からはこのエリア配分の赤坂・銀座だけエリアの数字を出すパターンでやる」「デフォの配分表はエリア配分表になります」→A案。★一括印刷（📚ボタン・夜23:40の自動印刷＝kanri-print-all.mjs も同じ printAllForDay）の配分表を 拠点配分2部 → エリア配分2部 に。s1Res の写しを arToAreaData で畳んで area-body に描く（Mac印刷の2部まとめも area で効く・_printAllLabel に「エリア配分」）。★開いた時の最初のタブ＝🗺エリア配分（タブの先頭・開いたら今日を自動取得）。一括印刷が終わって戻るのもエリア配分。★一括印刷・予定表・ラベル・帳票のボタン（#s1-shared-btns）は、エリア配分／拠点配分の開いている方の操作欄へ移す（DOMは1組だけ＝idの重複なし）。日付は ar⇔s1 を同期。📋拠点配分タブは残す。GAS変更なし。 -->
@@ -123,6 +124,37 @@
 <style id="app-style">
 /* @page は全環境で確実に効く静的指定（用紙＝縦）。横向きはシート1・2をCSS回転で実現（A案） */
 @page { size: A4; margin: 3mm; }
+/* ★v4.42 盛り出し時刻（A4縦1枚・目安の時刻表） */
+#tab-sched .sc-wrap { max-width: 760px; margin: 0 auto; padding: 8px; background: #fff; color: #111; }
+#tab-sched .sc-title { font-size: 20px; font-weight: bold; margin: 0; }
+#tab-sched .sc-sub { font-size: 12px; color: #444; margin-top: 2px; }
+#tab-sched .sc-sum { display: flex; gap: 6px; margin: 8px 0 10px; }
+#tab-sched .sc-sum > div { flex: 1; border: 2px solid #111; padding: 4px 6px; text-align: center; }
+#tab-sched .sc-sum .k { font-size: 11px; color: #444; }
+#tab-sched .sc-sum .v { font-size: 22px; font-weight: bold; }
+#tab-sched .sc-sum .ok { border-color: #1a7f37; } #tab-sched .sc-sum .ok .v { color: #1a7f37; }
+#tab-sched .sc-sum .ng { border-color: #c62828; background: #ffebee; } #tab-sched .sc-sum .ng .v { color: #c62828; }
+#tab-sched table.sc-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 15px; }
+#tab-sched .sc-tbl th, #tab-sched .sc-tbl td { border: 1px solid #333; padding: 3px 6px; }
+#tab-sched .sc-tbl th { background: #222; color: #fff; font-size: 12px; }
+#tab-sched .sc-tbl td.n { text-align: center; }
+#tab-sched .sc-tbl td.num { text-align: right; font-weight: bold; }
+#tab-sched .sc-tbl td.t { text-align: center; font-weight: bold; font-size: 16px; }
+#tab-sched .sc-tbl tr.brk td { background: #fff3c4; text-align: center; font-weight: bold; }
+#tab-sched .sc-tbl tr.sec td { background: #ddd; font-weight: bold; font-size: 12px; }
+#tab-sched .sc-tbl tr.g-ume td:nth-child(2)   { border-left: 6px solid #d9534f; }
+#tab-sched .sc-tbl tr.g-take td:nth-child(2)  { border-left: 6px solid #2e7d32; }
+#tab-sched .sc-tbl tr.g-matsu td:nth-child(2) { border-left: 6px solid #6a1b9a; }
+#tab-sched .sc-tbl tr.last td.t { color: #b00; }
+#tab-sched .sc-tbl tr.odd td { color: #b00; }
+#tab-sched .sc-foot { margin-top: 6px; font-size: 11px; color: #444; }
+@media print {
+  #tab-sched.active { display: block !important; padding: 2mm; }
+  #tab-sched .sc-wrap { max-width: none; padding: 0; }
+  #tab-sched .sc-sum > div, #tab-sched .sc-tbl tr.brk td, #tab-sched .sc-tbl tr.sec td, #tab-sched .sc-tbl th {
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
+}
 * {
   box-sizing: border-box;
   margin: 0;
@@ -2444,12 +2476,13 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.41'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.42'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
   <button class="tab-btn" data-tab="sheet1">📋 拠点配分</button>
   <button class="tab-btn" data-tab="sheet2">📦 午前盛り出し</button>
+  <button class="tab-btn" data-tab="sched">⏱ 盛り出し時刻</button>
   <button class="tab-btn" data-tab="sheet3">🚚 午後便盛り出し</button>
   <button class="tab-btn" data-tab="sheet4">🍳 仕込み</button>
   <button class="tab-btn" data-tab="menu">📋 献立表</button>
@@ -2516,6 +2549,19 @@ body {
     </div>
   </div>
   <div id="sheet2-body"></div>
+</div>
+
+<!-- ★v4.42 盛り出し時刻（午前便の盛り出しを1分10個・切り替え30秒で並べた目安の時刻表） -->
+<div class="tab-pane" id="tab-sched">
+  <div class="ctrl-bar">
+    <label>日付：</label>
+    <input type="date" id="sc-date-input">
+    <button class="btn btn-primary" id="sc-btn-fetch">取得</button>
+    <button class="btn btn-print" onclick="window.print()">🖨 印刷</button>
+    <button class="btn btn-print" onclick="macPrintCurrent()" title="この Mac の印刷係が軽いPDFにしてプリンターへ送ります">🖨 Macで印刷</button>
+    <span class="status-msg" id="sc-status-msg"></span>
+  </div>
+  <div id="sched-body"></div>
 </div>
 
 <!-- 他タブ（準備中） -->
@@ -4313,6 +4359,8 @@ function toJstDateStr() {
 const TODAY = toJstDateStr();
 document.getElementById('s1-date-input').value = TODAY;
 document.getElementById('s2-date-input').value = TODAY;
+document.getElementById('sc-date-input').value = TODAY;   // ★v4.42 盛り出し時刻
+document.querySelectorAll('.tab-btn[data-tab="sched"]').forEach(b => b.addEventListener('click', () => { if (!document.getElementById('sched-body').innerHTML.trim()) fetchSched(); }));
 document.getElementById('s3-date-input').value = TODAY;
 
 // ─────────────────────────────────────────
@@ -5222,6 +5270,7 @@ async function fetchSheet2() {
     if (!data.ok) { s2SetStatus(data.error || '取得エラー', true); return; }
     s2SetStatus('');
     renderSheet2(data);
+    try { document.getElementById('sc-date-input').value = dateVal; renderSched(data); } catch (e2) { console.warn('盛り出し時刻の描画に失敗:', e2); }   // ★v4.42
   } catch(e) {
     s2SetStatus('通信エラー: ' + e.message, true);
   }
@@ -5242,6 +5291,172 @@ function moriSepRowHTML(rows, isBrown, midCols) {
   html += '</tr>';
   return html;
 }
+
+/* ══════════════════════════════════════════════════════════════
+   ★v4.42 (2026-12-09)【盛り出し時刻】社長「弁当の盛り出しのスケジュールを出すようにしたい」。
+   午前便の盛り出し（getSheet2Data＝この表と同じ数）を、決まった順に並べて目安の時刻を出す。GAS変更なし。
+   ・1分10個（＝1個6秒）。商品が変わるごとに30秒。前半と後半の間に「箱だし・休憩」10分。
+   ・後半は1商品で白米→玄米（同じ商品の白米→玄米は切り替えに数えない＝社長 12-09）。
+   ・仕上がり目標 9:00。開始は 6:00。6:00開始で間に合わない日は、間に合う開始時刻（切り捨て）を赤で出す。
+   ・0個の商品は載せない。配達は商品×等級（梅・竹・松）で1行。
+   ・順番（社長 12-09）＝前半：鮭(白)→配達 鮭(白)→配達 鮭(玄)→鮭(玄)→配達(あいもり以外)→日替わり(白)→日替わり(玄)
+       →あいもり配達(白)→あいもり(白)→あいもり配達(玄)→あいもり(玄)→カツ重 ／ 箱だし・休憩10分 ／
+     後半：全六鮭→生姜焼き→茄子味噌→エビハン→カキハン→カキフライ→鯖から→メンチ(他社メンチカツ)→満腹→（順番に無い品）→他社玄米
+   ・日替わり＝海苔弁系のうち銀しゃけ・あいもり以外。配達の鮭＝名前に「鮭/しゃけ」（全六は除く）、あいもり＝名前に「あい」。
+   ・順番に無い拠点の商品は黙って落とさず、後半の最後（他社玄米の前）に赤字で出す。
+   ══════════════════════════════════════════════════════════════ */
+const SC_SEC_PER_PIECE = 6, SC_GAP_SEC = 30, SC_BREAK_SEC = 600;
+const SC_START_SEC = 6 * 3600, SC_TARGET_SEC = 9 * 3600;
+
+function scBuildSteps(data) {
+  const GR = { ume: '【梅】', take: '【竹】', matsu: '【松】' };
+  const GO = { ume: 0, take: 1, matsu: 2 };
+  const kyo = { w: new Map(), b: new Map() }, dl = { w: [], b: [] }, info = {};
+  [['rice', 'w'], ['brown', 'b']].forEach(([k, key]) => {
+    (data[k] || []).forEach(r => {
+      const n = String(r.baseName || '');
+      info[n] = { cat: r.category || '', ext: !!r.isExternal };
+      const kt = Number(r.kyotenTotal) || 0;
+      if (kt) kyo[key].set(n, (kyo[key].get(n) || 0) + kt);
+      (r.deliveryQtys || []).forEach((q, i) => {
+        q = Number(q) || 0;
+        if (q) dl[key].push({ n, g: String((r.deliveryGrades || [])[i] || ''), q });
+      });
+    });
+  });
+  const isSake = n => /鮭|しゃけ/.test(n) && n.indexOf('全六') < 0;
+  const isAi = n => n.indexOf('あい') >= 0;
+  const used = new Set();
+  const take = (key, pred) => {
+    const out = [];
+    kyo[key].forEach((q, n) => { const id = key + '|' + n; if (!used.has(id) && pred(n)) { used.add(id); out.push({ n, q }); } });
+    return out;
+  };
+  const sum = a => a.reduce((s, x) => s + x.q, 0);
+  const deliv = (key, pred) => {
+    const m = new Map();
+    dl[key].filter(x => pred(x.n)).forEach(x => { const id = x.n + '|' + x.g; m.set(id, Object.assign({}, x, { q: (m.has(id) ? m.get(id).q : 0) + x.q })); });
+    return Array.from(m.values())
+      .sort((a, b) => ((GO[a.g] ?? 9) - (GO[b.g] ?? 9)))
+      .map(x => ({ label: '配達 ' + x.n + (GR[x.g] || ''), w: key === 'w' ? x.q : 0, b: key === 'b' ? x.q : 0, grade: x.g }));
+  };
+  const pre = [], post = [];
+  const one = (arr, label, key, list) => { const q = sum(list); if (q) arr.push({ label, w: key === 'w' ? q : 0, b: key === 'b' ? q : 0 }); };
+  const isHigawari = n => info[n] && info[n].cat === '海苔弁系' && n !== '銀しゃけ' && n !== 'あいもり';
+
+  one(pre, '鮭（白米）', 'w', take('w', n => n === '銀しゃけ'));
+  pre.push(...deliv('w', isSake), ...deliv('b', isSake));
+  one(pre, '鮭（玄米）', 'b', take('b', n => n === '銀しゃけ'));
+  pre.push(...deliv('w', n => !isSake(n) && !isAi(n)), ...deliv('b', n => !isSake(n) && !isAi(n)));
+  take('w', isHigawari).forEach(x => pre.push({ label: '日替わり（白米）' + x.n, w: x.q, b: 0 }));
+  take('b', isHigawari).forEach(x => pre.push({ label: '日替わり（玄米）' + x.n, w: 0, b: x.q }));
+  pre.push(...deliv('w', isAi));
+  one(pre, 'あいもり（白米）', 'w', take('w', n => n === 'あいもり'));
+  pre.push(...deliv('b', isAi));
+  one(pre, 'あいもり（玄米）', 'b', take('b', n => n === 'あいもり'));
+  { const w = sum(take('w', n => n === 'カツ重')), b = sum(take('b', n => n === 'カツ重')); if (w || b) pre.push({ label: 'カツ重', w, b }); }
+
+  const both = (label, pred) => { const w = sum(take('w', pred)), b = sum(take('b', pred)); if (w || b) post.push({ label, w, b }); };
+  both('全六鮭', n => n === '全六鮭');
+  both('生姜焼き', n => n === '生姜焼き');
+  both('茄子味噌', n => n === '茄子味噌');
+  both('エビハン', n => n.replace(/[・･]/g, '') === 'エビハン');
+  both('カキハン', n => n.replace(/[・･]/g, '') === 'カキハン');
+  both('カキフライ', n => n === 'カキフライ');
+  both('鯖から', n => n === '鯖から');
+  both('メンチ（他社メンチカツ）', n => n === 'メンチカツ');
+  both('満腹', n => info[n] && info[n].cat === '満腹系');
+  const extB = take('b', n => info[n] && info[n].ext);
+  // 順番に無い品（黙って落とさない）
+  take('w', () => true).forEach(x => post.push({ label: x.n + '（白米）※順番に無い品', w: x.q, b: 0, odd: true }));
+  take('b', () => true).forEach(x => post.push({ label: x.n + '（玄米）※順番に無い品', w: 0, b: x.q, odd: true }));
+  if (extB.length) post.push({ label: '他社玄米（' + extB.map(x => x.n + x.q).join('・') + '）', w: 0, b: sum(extB) });
+  return { pre, post };
+}
+
+function scFmt(sec, floor) {
+  const m = floor ? Math.floor(sec / 60) : Math.round(sec / 60);
+  return Math.floor(m / 60) + ':' + String(m % 60).padStart(2, '0');
+}
+
+function scCompute(data) {
+  const { pre, post } = scBuildSteps(data);
+  const pieces = [...pre, ...post].reduce((s, x) => s + x.w + x.b, 0);
+  const gaps = Math.max(0, pre.length - 1) + Math.max(0, post.length - 1);
+  const hasBreak = pre.length > 0 && post.length > 0;
+  const dur = pieces * SC_SEC_PER_PIECE + gaps * SC_GAP_SEC + (hasBreak ? SC_BREAK_SEC : 0);
+  const latest = SC_TARGET_SEC - dur;
+  const late = latest < SC_START_SEC;
+  const start = late ? Math.floor(latest / 60) * 60 : SC_START_SEC;
+  let t = start;
+  const place = arr => arr.forEach((x, i) => { if (i) t += SC_GAP_SEC; x.s = t; t += (x.w + x.b) * SC_SEC_PER_PIECE; x.e = t; });
+  place(pre);
+  let brk = null;
+  if (hasBreak) { brk = { s: t, e: t + SC_BREAK_SEC }; t += SC_BREAK_SEC; }
+  place(post);
+  return { pre, post, brk, pieces, gaps, dur, latest, late, start, end: t };
+}
+
+function renderSched(data) {
+  const body = document.getElementById('sched-body');
+  if (!body) return;
+  const c = scCompute(data);
+  if (!c.pieces) { body.innerHTML = '<div style="padding:20px;color:#999;">この日の午前便の盛り出しはありません</div>'; return; }
+  const esc = s => String(s).replace(/[&<>"]/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+  let no = 0;
+  const row = (x, last) => {
+    no++;
+    const cls = [x.grade ? 'g-' + x.grade : '', x.odd ? 'odd' : '', last ? 'last' : ''].filter(Boolean).join(' ');
+    return `<tr${cls ? ' class="' + cls + '"' : ''}><td class="n">${no}</td><td>${esc(x.label)}</td>`
+      + `<td class="num">${x.w || ''}</td><td class="num">${x.b || ''}</td>`
+      + `<td class="t">${scFmt(x.s)}</td><td class="t">${scFmt(x.e)}</td></tr>`;
+  };
+  let rows = '';
+  if (c.pre.length) {
+    rows += '<tr class="sec"><td colspan="6">前半（鮭・配達・日替わり・あいもり・カツ重）</td></tr>';
+    c.pre.forEach((x, i) => { rows += row(x, !c.post.length && i === c.pre.length - 1); });
+  }
+  if (c.brk) rows += `<tr class="brk"><td colspan="6">📦 箱だし・休憩 10分（${scFmt(c.brk.s)}〜${scFmt(c.brk.e)}）</td></tr>`;
+  if (c.post.length) {
+    rows += '<tr class="sec"><td colspan="6">後半（白米 → 玄米の順）</td></tr>';
+    c.post.forEach((x, i) => { rows += row(x, i === c.post.length - 1); });
+  }
+  const startBox = c.late
+    ? `<div class="ng"><div class="k">必要な開始（6:00では間に合わない）</div><div class="v">${scFmt(c.start, true)}</div></div>`
+    : `<div><div class="k">開始</div><div class="v">${scFmt(c.start)}</div></div>`;
+  body.innerHTML = `<div class="sc-wrap">
+    <div class="sc-title">🍱 盛り出しスケジュール　${esc(data.dateLabel || '')}</div>
+    <div class="sc-sub">目安の時刻表／1分10個・商品の切り替え30秒で計算／仕上がり目標 9:00／配達は午前便のみ</div>
+    <div class="sc-sum">
+      ${startBox}
+      <div class="${c.end <= SC_TARGET_SEC ? 'ok' : 'ng'}"><div class="k">仕上がり予定</div><div class="v">${scFmt(c.end)}</div></div>
+      <div><div class="k">合計</div><div class="v">${c.pieces.toLocaleString()}個</div></div>
+      <div><div class="k">9:00に間に合う最遅開始</div><div class="v">${scFmt(c.latest, true)}</div></div>
+    </div>
+    <table class="sc-tbl">
+      <colgroup><col style="width:7%"><col style="width:47%"><col style="width:11%"><col style="width:11%"><col style="width:12%"><col style="width:12%"></colgroup>
+      <tr><th>順</th><th>商品</th><th>白米</th><th>玄米</th><th>開始</th><th>仕上がり</th></tr>
+      ${rows}
+    </table>
+    <div class="sc-foot">0個の商品は載せない／切り替え30秒×${c.gaps}回＝${Math.round(c.gaps * SC_GAP_SEC / 60 * 10) / 10}分込み／納品管理 v${typeof KANRI_VER_ !== 'undefined' ? KANRI_VER_ : ''}</div>
+  </div>`;
+}
+
+async function fetchSched() {
+  const st = document.getElementById('sc-status-msg');
+  const set = (m, err) => { st.textContent = m; st.className = 'status-msg' + (err ? ' err' : ''); };
+  const dateVal = document.getElementById('sc-date-input').value;
+  if (!dateVal) { set('日付を選択してください', true); return; }
+  set('取得中…');
+  document.getElementById('sched-body').innerHTML = '';
+  try {
+    const data = await gasGetJson(GAS_URL + '?action=getSheet2Data&date=' + dateVal);
+    if (!data.ok) { set(data.error || '取得エラー', true); return; }
+    set('');
+    renderSched(data);
+  } catch (e) { set('通信エラー: ' + e.message, true); }
+}
+document.getElementById('sc-btn-fetch').addEventListener('click', fetchSched);
 
 function renderSheet2(data) {
   const body = document.getElementById('sheet2-body');
@@ -9089,15 +9304,15 @@ async function printAllForDay(viaMac) {
   // ② 事前確認
   const okConfirm = viaMac ? confirm(
     dateVal + ' を Mac の印刷係でまとめて印刷します。\n\n' +
-    'エリア配分(2部) → 午前便 → (午後便) →\n' +
+    'エリア配分(2部) → 午前便 → 盛り出し時刻 → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n\n' +
     '印刷画面は出ません。1枚あたり数秒〜20秒ほどかかります。\n開始しますか?'
   ) : confirm(
     dateVal + ' の一括印刷を開始します。\n\n' +
-    'エリア配分(2部) → 午前便 → (午後便) →\n' +
+    'エリア配分(2部) → 午前便 → 盛り出し時刻 → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n' +
     '※金曜は3枚目が「土日月」の合算になります。\n\n' +
-    '印刷ダイアログが順番に 6〜7 回開きます。\n' +
+    '印刷ダイアログが順番に 7〜8 回開きます。\n' +
     '各ダイアログで「印刷」を押してください。\n' +
     '(キャンセルしても次のダイアログが開きます)\n\n' +
     '開始しますか?'
@@ -9150,6 +9365,8 @@ async function printAllForDay(viaMac) {
     document.getElementById('ar-date-input').value = dateVal;
     renderSheet1(s1Res);
     renderSheet2(s2Res);
+    document.getElementById('sc-date-input').value = dateVal;   // ★v4.42 盛り出し時刻（同じ午前便のデータ）
+    renderSched(s2Res);
 
     // 午後便有無判定
     hasAfternoon = (s3Res.deliveries && s3Res.deliveries.length > 0);
@@ -9189,7 +9406,7 @@ async function printAllForDay(viaMac) {
   _printAllPrepToday = prepToday;
 
   // ⑦ 印刷キュー構築（要素はオブジェクト。仕込みは data と区分を持つ）
-  _printAllQueue = [{ tab: 'area' }, { tab: 'area' }, { tab: 'sheet2' }];  // ★v4.40 エリア配分を2部（以前は拠点配分2部）
+  _printAllQueue = [{ tab: 'area' }, { tab: 'area' }, { tab: 'sheet2' }, { tab: 'sched' }];  // ★v4.40 エリア配分を2部／★v4.42 午前便の次に盛り出し時刻
   if (hasAfternoon) {
     _printAllQueue.push({ tab: 'sheet3' });
   }
@@ -9530,6 +9747,7 @@ function _printAllLabel(item) {
     'sheet1': '拠点配分',
     'area': 'エリア配分',
     'sheet2': '午前便盛り出し',
+    'sched': '盛り出し時刻',   // ★v4.42
     'sheet3': '午後便盛り出し'
   };
   if (item && item.tab === 'sheet4') {
