@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.44 (2026-12-09) 【盛り出し時刻：前半・後半にかかる時間】社長「前半・後半の右端にそれぞれかかる時間を入れてみて」。★見出し行の右端に「◯分（開始〜仕上がり）」（切り替えの30秒込み・休憩は含まない）。GAS変更なし。 -->
 <!-- kanri.html v4.43 (2026-12-09) 【盛り出し時刻の印刷】社長「端がちょっと切れてる」「夜の印刷時は2枚欲しい」。★印刷の余白を上下9mm・左右11mm（@page 3mm＋padding 6mm/8mm）。★一括印刷（📚・夜23:40）で盛り出し時刻を2部（Macで印刷は2部にまとめて1件）。GAS変更なし。 -->
 <!-- kanri.html v4.42 (2026-12-09) 【⏱ 盛り出し時刻タブ】社長「弁当の盛り出しのスケジュールを出すようにしたい」。★午前便の盛り出し（getSheet2Data）を社長の決めた順（鮭→配達→日替わり→あいもり→カツ重／箱だし・休憩10分／全六鮭…満腹→他社玄米）に並べ、1分10個・商品の切り替え30秒（同じ商品の白米→玄米は数えない）で各商品の開始・仕上がり時刻を出す。目標9:00・開始6:00、6:00で間に合わない日は必要な開始時刻を赤で出す。0個の商品は載せない。配達は商品×等級（梅・竹・松）で1行。A4縦1枚。★一括印刷（📚・夜23:40の自動印刷）で午前便盛り出しの次に1枚。午前盛り出しの「取得」でもこのタブを描く。GAS変更なし。 -->
 <!-- kanri.html v4.41 (2026-12-03) 【ポジション別の指示書が夜に抜けた】12/2 23:40 の自動印刷で店の設定の読み口（Firebase store）が起動直後の 500 を返し、1回で諦めて揚げ場・調理場・スチコン前の3枚が黙って抜けた（社長「今日のポジション別指示書がプリントアウトされていない」）。★s4LoadPosCfg を最大4回（2・4・8秒あけて）読み直す。取れなかった時は window.__posSkipped を立て、夜の印刷ログに ⚠ を出す。GAS変更なし。 -->
@@ -149,6 +150,7 @@
 #tab-sched .sc-tbl tr.g-matsu td:nth-child(2) { background: #b39ddb; }
 #tab-sched .sc-tbl tr.g-none td:nth-child(2)  { background: #eceff1; }
 #tab-sched .sc-tbl b.sc-rice { font-weight: 900; }
+#tab-sched .sc-tbl tr.sec td.sc-dur { text-align: right; font-size: 14px; white-space: nowrap; }
 #tab-sched .sc-tbl tr.last td.t { color: #b00; }
 #tab-sched .sc-tbl tr.odd td { color: #b00; }
 #tab-sched .sc-foot { margin-top: 6px; font-size: 11px; color: #444; }
@@ -2480,7 +2482,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.43'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.44'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -5431,14 +5433,20 @@ function renderSched(data) {
       + `<td class="num">${x.w || ''}</td><td class="num">${x.b || ''}</td>`
       + `<td class="t">${scFmt(x.s)}</td><td class="t">${scFmt(x.e)}</td></tr>`;
   };
+  // ★v4.44 前半・後半の右端にかかる時間（社長 12-09）。最初の開始〜最後の仕上がり（切り替えの30秒込み）
+  const secRow = (title, arr) => {
+    const min = Math.round(arr[arr.length - 1].e / 60) - Math.round(arr[0].s / 60);   // 表に出す時刻どうしの差（見た目と合わせる）
+    return `<tr class="sec"><td colspan="4">${title}</td>`
+      + `<td colspan="2" class="sc-dur">${min}分（${scFmt(arr[0].s)}〜${scFmt(arr[arr.length - 1].e)}）</td></tr>`;
+  };
   let rows = '';
   if (c.pre.length) {
-    rows += '<tr class="sec"><td colspan="6">前半（鮭・配達・日替わり・あいもり・カツ重）</td></tr>';
+    rows += secRow('前半（鮭・配達・日替わり・あいもり・カツ重）', c.pre);
     c.pre.forEach((x, i) => { rows += row(x, !c.post.length && i === c.pre.length - 1); });
   }
   if (c.brk) rows += `<tr class="brk"><td colspan="6">📦 箱だし・休憩 10分（${scFmt(c.brk.s)}〜${scFmt(c.brk.e)}）</td></tr>`;
   if (c.post.length) {
-    rows += '<tr class="sec"><td colspan="6">後半（白米 → 玄米の順）</td></tr>';
+    rows += secRow('後半（白米 → 玄米の順）', c.post);
     c.post.forEach((x, i) => { rows += row(x, i === c.post.length - 1); });
   }
   const startBox = c.late
