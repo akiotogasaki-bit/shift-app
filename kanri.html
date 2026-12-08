@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.43 (2026-12-09) 【盛り出し時刻の印刷】社長「端がちょっと切れてる」「夜の印刷時は2枚欲しい」。★印刷の余白を上下9mm・左右11mm（@page 3mm＋padding 6mm/8mm）。★一括印刷（📚・夜23:40）で盛り出し時刻を2部（Macで印刷は2部にまとめて1件）。GAS変更なし。 -->
 <!-- kanri.html v4.42 (2026-12-09) 【⏱ 盛り出し時刻タブ】社長「弁当の盛り出しのスケジュールを出すようにしたい」。★午前便の盛り出し（getSheet2Data）を社長の決めた順（鮭→配達→日替わり→あいもり→カツ重／箱だし・休憩10分／全六鮭…満腹→他社玄米）に並べ、1分10個・商品の切り替え30秒（同じ商品の白米→玄米は数えない）で各商品の開始・仕上がり時刻を出す。目標9:00・開始6:00、6:00で間に合わない日は必要な開始時刻を赤で出す。0個の商品は載せない。配達は商品×等級（梅・竹・松）で1行。A4縦1枚。★一括印刷（📚・夜23:40の自動印刷）で午前便盛り出しの次に1枚。午前盛り出しの「取得」でもこのタブを描く。GAS変更なし。 -->
 <!-- kanri.html v4.41 (2026-12-03) 【ポジション別の指示書が夜に抜けた】12/2 23:40 の自動印刷で店の設定の読み口（Firebase store）が起動直後の 500 を返し、1回で諦めて揚げ場・調理場・スチコン前の3枚が黙って抜けた（社長「今日のポジション別指示書がプリントアウトされていない」）。★s4LoadPosCfg を最大4回（2・4・8秒あけて）読み直す。取れなかった時は window.__posSkipped を立て、夜の印刷ログに ⚠ を出す。GAS変更なし。 -->
 <!-- kanri.html v4.41 (2026-12-04) 【版の番号を見出しに出す】社長「納品管理の名前の横にバージョン情報も出そう」。古い画面のまま開いていてエリア配分の印刷ボタンが見えなかったことがあった（12/4）。★KANRI_VER_ を1つ置き、見出し「🍱 納品管理」の横に「v4.41」と薄く出す（ドライバー v8.36 と同じ形）。版を上げる時は先頭コメントと KANRI_VER_ の2か所。GAS変更なし。 -->
@@ -152,7 +153,7 @@
 #tab-sched .sc-tbl tr.odd td { color: #b00; }
 #tab-sched .sc-foot { margin-top: 6px; font-size: 11px; color: #444; }
 @media print {
-  #tab-sched.active { display: block !important; padding: 2mm; }
+  #tab-sched.active { display: block !important; padding: 6mm 8mm; }   /* @page 3mm と合わせて上下9mm・左右11mm（端が切れた 12-09） */
   #tab-sched .sc-wrap { max-width: none; padding: 0; }
   #tab-sched .sc-sum > div, #tab-sched .sc-tbl tr.brk td, #tab-sched .sc-tbl tr.sec td, #tab-sched .sc-tbl th, #tab-sched .sc-tbl td {
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
@@ -2479,7 +2480,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.42'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.43'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -9323,15 +9324,15 @@ async function printAllForDay(viaMac) {
   // ② 事前確認
   const okConfirm = viaMac ? confirm(
     dateVal + ' を Mac の印刷係でまとめて印刷します。\n\n' +
-    'エリア配分(2部) → 午前便 → 盛り出し時刻 → (午後便) →\n' +
+    'エリア配分(2部) → 午前便 → 盛り出し時刻(2部) → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n\n' +
     '印刷画面は出ません。1枚あたり数秒〜20秒ほどかかります。\n開始しますか?'
   ) : confirm(
     dateVal + ' の一括印刷を開始します。\n\n' +
-    'エリア配分(2部) → 午前便 → 盛り出し時刻 → (午後便) →\n' +
+    'エリア配分(2部) → 午前便 → 盛り出し時刻(2部) → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n' +
     '※金曜は3枚目が「土日月」の合算になります。\n\n' +
-    '印刷ダイアログが順番に 7〜8 回開きます。\n' +
+    '印刷ダイアログが順番に 8〜9 回開きます。\n' +
     '各ダイアログで「印刷」を押してください。\n' +
     '(キャンセルしても次のダイアログが開きます)\n\n' +
     '開始しますか?'
@@ -9425,7 +9426,7 @@ async function printAllForDay(viaMac) {
   _printAllPrepToday = prepToday;
 
   // ⑦ 印刷キュー構築（要素はオブジェクト。仕込みは data と区分を持つ）
-  _printAllQueue = [{ tab: 'area' }, { tab: 'area' }, { tab: 'sheet2' }, { tab: 'sched' }];  // ★v4.40 エリア配分を2部／★v4.42 午前便の次に盛り出し時刻
+  _printAllQueue = [{ tab: 'area' }, { tab: 'area' }, { tab: 'sheet2' }, { tab: 'sched' }, { tab: 'sched' }];  // ★v4.40 エリア配分を2部／★v4.42 午前便の次に盛り出し時刻
   if (hasAfternoon) {
     _printAllQueue.push({ tab: 'sheet3' });
   }
@@ -9703,7 +9704,7 @@ async function _macPrintQueue() {
   try {
     for (let i = 0; i < _printAllQueue.length; i++) {
       const item = _printAllQueue[i];
-      if ((item.tab === 'sheet1' || item.tab === 'area') && i > 0 && _printAllQueue[i - 1].tab === item.tab) { docs[docs.length - 1].copies++; continue; }
+      if ((item.tab === 'sheet1' || item.tab === 'area' || item.tab === 'sched') && i > 0 && _printAllQueue[i - 1].tab === item.tab) { docs[docs.length - 1].copies++; continue; }
       s1SetStatus('Macで一括印刷の準備中... (' + (i + 1) + '/' + _printAllQueue.length + ') ' + _printAllLabel(item));
       _printAllActivate(item);
       await new Promise(r => setTimeout(r, 150));
