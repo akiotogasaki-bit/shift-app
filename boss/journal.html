@@ -9,7 +9,8 @@
 <link rel="apple-touch-icon" href="journal-icon.png">
 <link rel="icon" href="journal-icon.png">
 <link rel="manifest" href="journal.webmanifest">
-<!-- boss/journal v1.9 (2026-11-09) ★v1.9 社長「レポートを見ながら目標を立てたい」（A案）。週の左ページの「週のレポートを開く ›」で Cockpit へ飛ばず、その場に先週のレポートを重ねる。
+<!-- boss/journal v1.10 (2026-12-09) ★v1.10 日付の横の数字をタップした時の「2次へ回った」を、1次の残り（拠点に残した＋車へ回収）・車から2次へ置いた・2次販売（置いた先＋その場の2次）に分けた（社長決定 A案）。古い日は従来の1行。
+     boss/journal v1.9 (2026-11-09) ★v1.9 社長「レポートを見ながら目標を立てたい」（A案）。週の左ページの「週のレポートを開く ›」で Cockpit へ飛ばず、その場に先週のレポートを重ねる。
      縦画面＝目標欄（ページ下）を隠さないよう上側に・横画面＝ページの横に出す。読むのは Cockpit と同じ dlist（key=weekly-<先週の月曜>）。ページをめくると閉じる。
      boss/journal v1.8 (2026-11-07) ★v1.8 週・月を見開き2ページに（社長決定 → 設計書 §6-3・§6-4）。
      週＝左「先週の振り返り（作成・販売・先週比・残り＝自動／やり残したタスク＝Todoist）＋今週の目標」・右「7日の行（その日の Todoist）＋目標ごとのタスク」。
@@ -233,7 +234,12 @@ function numPop(s){
     L.push('作成 <b>' + cnt(n.made) + '</b>個　<span class="s">' + split(d.made) + (d.madeExt ? '（他社製品 ' + cnt(d.madeExt) + ' は別）' : '') + '</span>');
     L.push('販売 <b>' + cnt(n.sold) + '</b>個 ＝ 1次 ' + cnt(d.sold1) + '（' + cnt(d.n1) + '拠点）＋ 2次 ' + cnt(d.sold2) + '（' + cnt(d.n2) + '拠点）');
     if(d.sold1Cat) L.push('<span class="s">1次の内訳 ' + split(d.sold1Cat) + (d.sold1Ext ? '・他社製品 ' + cnt(d.sold1Ext) + '（販売に入れていません）' : '') + '</span>');
-    if(d.toSecond != null) L.push('2次へ回った ' + cnt(d.toSecond) + '個 → 最終の残り 約' + cnt(d.left) + '個');
+    if(d.end1 != null){
+      // ★v1.10 (2026-12-09) 社長「2次に回った120個で2次販売180個ってどういう事？」A案：拠点に残した分だけでなく、車へ回収した分・車から2次に置いた分も出す
+      L.push('1次の残り ' + cnt(d.end1) + '個　<span class="s">拠点に残した ' + cnt(d.stay1) + '・車へ回収 ' + cnt(d.moved1) + '</span>');
+      L.push('車から2次へ置いた ' + cnt(d.placed2) + '個 → 2次販売 ' + cnt(d.sold2) + '個　<span class="s">置いた先 ' + cnt(d.sold2Placed) + '・その場の2次 ' + cnt(d.sold2Here) + '</span>');
+      L.push('最終の残り 約' + cnt(d.left) + '個');
+    } else if(d.toSecond != null) L.push('2次へ回った（拠点に残した分だけ） ' + cnt(d.toSecond) + '個 → 最終の残り 約' + cnt(d.left) + '個');
     if(n.temp12 != null || n.wind12 != null) L.push('12時の天気　' + (n.temp12 != null ? n.temp12 + '℃' : '—') + '・風 ' + (n.wind12 != null ? n.wind12 + 'm/s' : '—'));
   } else {
     L.push('作成予定 <b>' + cnt(n.plan) + '</b>個（行商・初回納品）　<span class="s">' + split(d.planCat) + '</span>');
