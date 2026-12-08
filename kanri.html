@@ -142,16 +142,19 @@
 #tab-sched .sc-tbl td.t { text-align: center; font-weight: bold; font-size: 16px; }
 #tab-sched .sc-tbl tr.brk td { background: #fff3c4; text-align: center; font-weight: bold; }
 #tab-sched .sc-tbl tr.sec td { background: #ddd; font-weight: bold; font-size: 12px; }
-#tab-sched .sc-tbl tr.g-ume td:nth-child(2)   { border-left: 6px solid #d9534f; }
-#tab-sched .sc-tbl tr.g-take td:nth-child(2)  { border-left: 6px solid #2e7d32; }
-#tab-sched .sc-tbl tr.g-matsu td:nth-child(2) { border-left: 6px solid #6a1b9a; }
+/* 配達は商品名のセルを等級の色で塗る（社長 12-09）。竹・松は盛り出し表の印刷と同じ色、梅は盛り出し表では白なのでここだけ薄い橙 */
+#tab-sched .sc-tbl tr.g-ume td:nth-child(2)   { background: #ffe0b2; }
+#tab-sched .sc-tbl tr.g-take td:nth-child(2)  { background: #a5d6a7; }
+#tab-sched .sc-tbl tr.g-matsu td:nth-child(2) { background: #b39ddb; }
+#tab-sched .sc-tbl tr.g-none td:nth-child(2)  { background: #eceff1; }
+#tab-sched .sc-tbl b.sc-rice { font-weight: 900; }
 #tab-sched .sc-tbl tr.last td.t { color: #b00; }
 #tab-sched .sc-tbl tr.odd td { color: #b00; }
 #tab-sched .sc-foot { margin-top: 6px; font-size: 11px; color: #444; }
 @media print {
   #tab-sched.active { display: block !important; padding: 2mm; }
   #tab-sched .sc-wrap { max-width: none; padding: 0; }
-  #tab-sched .sc-sum > div, #tab-sched .sc-tbl tr.brk td, #tab-sched .sc-tbl tr.sec td, #tab-sched .sc-tbl th {
+  #tab-sched .sc-sum > div, #tab-sched .sc-tbl tr.brk td, #tab-sched .sc-tbl tr.sec td, #tab-sched .sc-tbl th, #tab-sched .sc-tbl td {
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
 }
@@ -5298,7 +5301,8 @@ function moriSepRowHTML(rows, isBrown, midCols) {
    ・1分10個（＝1個6秒）。商品が変わるごとに30秒。前半と後半の間に「箱だし・休憩」10分。
    ・後半は1商品で白米→玄米（同じ商品の白米→玄米は切り替えに数えない＝社長 12-09）。
    ・仕上がり目標 9:00。開始は 6:00。6:00開始で間に合わない日は、間に合う開始時刻（切り捨て）を赤で出す。
-   ・0個の商品は載せない。配達は商品×等級（梅・竹・松）で1行。
+   ・0個の商品は載せない。配達は商品×等級（梅・竹・松）で1行。同じ商品の等級違いは続けて作り、その間は切り替えに数えない。
+     配達の商品名セルは等級の色（梅＝薄い橙／竹＝緑／松＝紫／等級なし＝灰）。
    ・順番（社長 12-09）＝前半：鮭(白)→配達 鮭(白)→配達 鮭(玄)→鮭(玄)→配達(あいもり以外)→日替わり(白)→日替わり(玄)
        →あいもり配達(白)→あいもり(白)→あいもり配達(玄)→あいもり(玄)→カツ重 ／ 箱だし・休憩10分 ／
      後半：全六鮭→生姜焼き→茄子味噌→エビハン→カキハン→カキフライ→鯖から→メンチ(他社メンチカツ)→満腹→（順番に無い品）→他社玄米
@@ -5333,12 +5337,23 @@ function scBuildSteps(data) {
     return out;
   };
   const sum = a => a.reduce((s, x) => s + x.q, 0);
+  // ★配達は同じ商品の等級違いを続けて作る（社長 12-09）。「竹秘伝白」の頭の竹/松は等級なので外して同じ商品に寄せる。
+  //   同じ商品の等級違いへ移る所は切り替え30秒に数えない（sameAsPrev）。
+  const dBase = n => n.replace(/^(竹|松|梅)/, '');
   const deliv = (key, pred) => {
-    const m = new Map();
-    dl[key].filter(x => pred(x.n)).forEach(x => { const id = x.n + '|' + x.g; m.set(id, Object.assign({}, x, { q: (m.has(id) ? m.get(id).q : 0) + x.q })); });
+    const m = new Map(), firstAt = new Map();
+    dl[key].filter(x => pred(x.n)).forEach((x, i) => {
+      const base = dBase(x.n), id = base + '|' + x.g;
+      if (!firstAt.has(base)) firstAt.set(base, i);
+      m.set(id, { base, g: x.g, q: (m.has(id) ? m.get(id).q : 0) + x.q });
+    });
+    let prev = null;
     return Array.from(m.values())
-      .sort((a, b) => ((GO[a.g] ?? 9) - (GO[b.g] ?? 9)))
-      .map(x => ({ label: '配達 ' + x.n + (GR[x.g] || ''), w: key === 'w' ? x.q : 0, b: key === 'b' ? x.q : 0, grade: x.g }));
+      .sort((a, b) => (firstAt.get(a.base) - firstAt.get(b.base)) || ((GO[a.g] ?? 9) - (GO[b.g] ?? 9)))
+      .map(x => { const same = prev === x.base; prev = x.base;
+        const nm = /白$/.test(x.base) ? x.base.slice(0, -1) + '（白米）' : /玄$/.test(x.base) ? x.base.slice(0, -1) + '（玄米）' : x.base;   // 鮭白→鮭（白米）
+        const nm2 = nm.replace(/^あい（/, 'あいもり（');   // あい白→あいもり（白米）
+        return { label: '配達 ' + nm2 + (GR[x.g] || ''), w: key === 'w' ? x.q : 0, b: key === 'b' ? x.q : 0, grade: x.g || 'none', sameAsPrev: same }; });
   };
   const pre = [], post = [];
   const one = (arr, label, key, list) => { const q = sum(list); if (q) arr.push({ label, w: key === 'w' ? q : 0, b: key === 'b' ? q : 0 }); };
@@ -5382,14 +5397,15 @@ function scFmt(sec, floor) {
 function scCompute(data) {
   const { pre, post } = scBuildSteps(data);
   const pieces = [...pre, ...post].reduce((s, x) => s + x.w + x.b, 0);
-  const gaps = Math.max(0, pre.length - 1) + Math.max(0, post.length - 1);
+  const gaps = Math.max(0, pre.length - 1) + Math.max(0, post.length - 1)
+    - [...pre, ...post].filter((x, i, a) => x.sameAsPrev && i > 0).length;
   const hasBreak = pre.length > 0 && post.length > 0;
   const dur = pieces * SC_SEC_PER_PIECE + gaps * SC_GAP_SEC + (hasBreak ? SC_BREAK_SEC : 0);
   const latest = SC_TARGET_SEC - dur;
   const late = latest < SC_START_SEC;
   const start = late ? Math.floor(latest / 60) * 60 : SC_START_SEC;
   let t = start;
-  const place = arr => arr.forEach((x, i) => { if (i) t += SC_GAP_SEC; x.s = t; t += (x.w + x.b) * SC_SEC_PER_PIECE; x.e = t; });
+  const place = arr => arr.forEach((x, i) => { if (i && !x.sameAsPrev) t += SC_GAP_SEC; x.s = t; t += (x.w + x.b) * SC_SEC_PER_PIECE; x.e = t; });
   place(pre);
   let brk = null;
   if (hasBreak) { brk = { s: t, e: t + SC_BREAK_SEC }; t += SC_BREAK_SEC; }
@@ -5407,7 +5423,8 @@ function renderSched(data) {
   const row = (x, last) => {
     no++;
     const cls = [x.grade ? 'g-' + x.grade : '', x.odd ? 'odd' : '', last ? 'last' : ''].filter(Boolean).join(' ');
-    return `<tr${cls ? ' class="' + cls + '"' : ''}><td class="n">${no}</td><td>${esc(x.label)}</td>`
+    const lb = esc(x.label).replace(/(白米|玄米)/g, '<b class="sc-rice">$1</b>');   // ★白米・玄米を太字（社長 12-09）
+    return `<tr${cls ? ' class="' + cls + '"' : ''}><td class="n">${no}</td><td>${lb}</td>`
       + `<td class="num">${x.w || ''}</td><td class="num">${x.b || ''}</td>`
       + `<td class="t">${scFmt(x.s)}</td><td class="t">${scFmt(x.e)}</td></tr>`;
   };
