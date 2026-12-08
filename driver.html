@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.49 (2026-12-09) 【12:20以降の売り切れ補充】社長決定 2026-12-08＝0個になった商品は車にあれば置く（海苔弁3種2個・ほか1個）・営業終了30分前まで・メインが予定分を持つ日だけ。判定はメインGAS（byLoc.zeroFill）。画面は再分配の説明に「🍱 売り切れ補充」を1行足すだけ（青い数字は今のまま）。 -->
 <!-- driver v8.48 (2026-12-08) 【買い物に仕込みの分】社長「揚げなすはパック数切り上げで買い物のハナマサ」「カキフライは毎日20パック取り置き＝必要量−20P」「ハンバーグは毎日4パック取り置き・足りない分をハナマサで」→A（次の営業日の仕込みの分）。メインGAS が買い物リストに kind='仕込み' を毎日足す（業者が買い物先の食材・必要パック−食材マスタM列の取り置き）。行の下に「12/9（水）の仕込み 必要◯P−取り置き◯P」。 -->
 <!-- driver v8.47 (2026-12-08) 【全六を鮭と肉に分けた・並び】12/9〜 全六鮭（P020/P021）の次に 生姜焼き（P140/P141）・茄子味噌（P142/P143）が並ぶように（register v3.69 と同じ）。GAS変更なし。 -->
 <!-- driver v8.46 (2026-12-08) 【エリア別マトリクスの拠点名の下に販売員の名前】社長「拠点名の下に販売員の名前入れて。拠点毎の幅は変えずに入る部分だけで。途中で切れてもいい」→モックで決定。★見出しを 拠点名／販売員名（灰色11px）／完売率 の3段に。`.matrix-loc-seller` は width:0＋min-width:100% で列幅に一切効かせず、はみ出しは切る。2人以上は「・」でつなぐ。★名前は実況の行の userName（Firebase の sellerNames・締め報告・/exec）。公開スナップショットの行には名前が無いので、一度見えた名前を拠点ごとに端末のメモリで覚えて補う（`rtSellerNameById_`・日付つき）。まだ見えていない拠点は空白（高さは揃える）。GAS変更なし・通信は増えていない。 -->
@@ -2699,7 +2700,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.48';
+var DRIVER_VER_ = '8.49';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -9375,6 +9376,13 @@ function ptRenderWhy_(locId, put, back, resOK) {
       if (_ns.length) _go += '<br>🚚 <b>来る元</b>：' + _ns.map(r => _esc(r.veh ? '車' : r.fromName) + ' ' + r.qty + '個').join(' / ');
       if (_ys.length) _go += '<br>📥 <b>寄せ</b>：' + _ys.map(r => _esc(r.veh ? '車' : r.fromName) + ' ' + r.qty + '個').join(' / ')
         + '（回す先が無い余りをここに集めます）';
+    }
+    /* ★v8.49 12:20以降の売り切れ補充（社長決定 2026-12-08）。0個の商品は車にあれば置く・営業終了30分前まで */
+    const _Z = (ptRec.byLoc[locId].zeroFill || []);
+    if (_Z.length) {
+      _go += '<br>🍱 <b>売り切れ補充</b>：' + _Z.map(r => _esc(r.name) + ' ' + (Number(r.qty) || 0) + '個').join('・')
+        + (ptRec.byLoc[locId].zeroUntil ? '（' + _esc(ptRec.byLoc[locId].zeroUntil) + 'まで）' : '')
+        + '<br>0個の商品は車にあれば置いてください（車に無い商品は出ません）。';
     }
     el.className = 'pt-why';
     el.innerHTML = '12:20の再分配' + (_T.main ? '（<b>メイン拠点</b>＝エリアの余りを集める）' : '') + '：'
