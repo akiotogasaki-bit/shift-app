@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.71 (2026-12-08) 【2次は500円・300円・お茶を必ず出す】社長「2次販売が始まった拠点は必ず500円、300円、お茶の3つのボタンをレジに出して」。12/8 銀座（2次）：切り替えた時の残りが500円の区分だけで、納品0の300円のボタンが隠れていた（v3.38 の「持っている商品だけ出す」）。★切り替えた2次は300円・500円を納品0でも出し、残数の欄も出す。★お茶は切り替えた時に残っていなくてもマスタから足す。二次販売レジ（?mode=2nd）は元から300円・500円を常に出す（お茶は対象外のまま）。GAS変更なし。 -->
 <!-- register v3.70 (2026-12-08) 【古い締めで上書きしない】社長「GASも直して」。12/07 銀座：通常の締め（12:51:02）の28秒後に2次切替（12:51:30）。GAS は通常の締めの処理が約1分かかり、2次切替より後に書いて古い締めが報告ログ・残数照合ログの最後になった。締め・2次切替の1次・残数に押した時刻 clientTs を付けて GAS へ送り、GAS は同じ日×拠点でもっと新しく押された締めが入っていたら書かない（@1050）。画面・動きは変えない＝告知なし。 -->
 <!-- register v3.69 (2026-12-08) 【全六を鮭と肉に分けた・並び】社長決定（12/9〜）全六鮭（P020/P021）と 豚の生姜焼き（P140/P141・略称 生姜焼き）・豚肉と茄子の味噌炒め（P142/P143・略称 茄子味噌）を別の商品に。ボタンは単価マスタから自動で出る。並びだけ全六鮭の次に肉2品が来るようにした（sortProductsForDisplay_）。GAS変更なし（メインGAS @1054 は仕込み・推奨側）。表示だけ＝告知なし。 -->
 <!-- register v3.68 (2026-12-05) 【締めた後に売れた分を Firebase にも送る】社長「直して」。v3.64 の afterCloseSale は GAS にだけ届き、Firebase の締め（M1 並走）は古いまま＝12/04 神田スクエア・パソナ（2次）・セカンド芝商店街で答え合わせが1個ずれた。GAS が ok を返した分（と取消）を shadow の afterCloseSale で送る。画面・動き・GAS は変えない＝告知なし。 -->
@@ -1859,7 +1860,10 @@ function applySw2ndProducts_() {
   const sp = (state.secondProducts || []).slice();
   if (!sp.length) return;
   const keep = sp.map(p => String(p.id));
-  const tea = (state.sw2nd.teaProducts || []).filter(p => keep.indexOf(String(p.id)) < 0);
+  // ★v3.71 お茶は切り替えた時に残っていなくても必ず出す（社長「500円・300円・お茶の3つは必ず」）
+  const teaSrc = (state.sw2nd.teaProducts || []).concat(state.teaMaster || []);
+  const tea = [];
+  teaSrc.forEach(p => { const id = String(p.id); if (keep.indexOf(id) < 0 && !tea.some(t => String(t.id) === id)) tea.push(p); });
   state.allProducts = sp.concat(tea);
   state.products    = state.allProducts.slice();
   state.activeCategory = null;
@@ -2292,6 +2296,7 @@ function applyMasterToState(data) {
   // ★v3.45 (2026-11-28) その場の2次も300円・500円で打つ（社長「500円と300円の表示に統一して」）。
   //   通常レジは2次の2品を一覧から外しているので、切り替えた時に使う原本をここで持っておく。
   state.secondProducts = rawProducts.map(p => ({ ...p, price: Number(p.price) })).filter(is2ndProd_);
+  state.teaMaster = normalized.filter(p => String(p.name || '').indexOf('お茶') >= 0);   // ★v3.71 2次で必ず出すお茶
   // ★2026-10-14 v3.34 二次販売の締めで残りを数える他社弁当（単価マスタ カテゴリー＝他社商品）
   state.extProducts   = rawProducts.filter(p => String(p.category || '').trim() === '他社商品');
   // ★2026-08-13 拠点も同じ規則で分ける。通常レジに二次販売拠点が並ぶと押し間違えるため。
@@ -3416,7 +3421,9 @@ function getProductsForActiveTab() {
   const npOff = noPlanHiddenIds_();
   let src = npOff.size ? state.products.filter(p => !npOff.has(String(p.id))) : state.products;
   // ★v3.38 2次販売中は持っている商品とお茶だけ
-  if (isSwitched_()) src = src.filter(p => Number(state.deliveryCount[p.id]) > 0 || String(p.name || '').indexOf('お茶') >= 0);
+  //   ★v3.71 (2026-12-08) 300円・500円は納品0でも必ず出す（12/8 銀座（2次）で残りが500円の区分だけ→300円のボタンが消えた。
+  //   社長「2次販売が始まった拠点は必ず500円、300円、お茶の3つのボタンをレジに出して」）
+  if (isSwitched_()) src = src.filter(p => is2ndProd_(p) || Number(state.deliveryCount[p.id]) > 0 || String(p.name || '').indexOf('お茶') >= 0);
   const cat = state.activeCategory;
   if (!cat) return src;
   // 該当カテゴリーの商品 + 「全」のお茶を末尾に
@@ -4779,7 +4786,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.70';
+var REG_VER_ = 'v3.71';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5589,7 +5596,7 @@ function toggleMakanai() {
 // 残数・賄いの対象はお弁当のみ（お茶は数えない＝サーバの理論残と数え方を揃える）
 function rcBentoProducts() {
   const list = (state.products || []).filter(p => String(p.name || '').indexOf('お茶') === -1);
-  return isSwitched_() ? list.filter(p => Number(state.deliveryCount[p.id]) > 0) : list;   // ★v3.38
+  return isSwitched_() ? list.filter(p => is2ndProd_(p) || Number(state.deliveryCount[p.id]) > 0) : list;   // ★v3.38 ★v3.71 300円・500円は納品0でも残数欄を出す（売れた分を締めで数えられるように）
 }
 
 // ★2026-08-03 商品ごとの計算上の残り数（在庫画面の「残」と同じ式。賄いぶんも引く）
