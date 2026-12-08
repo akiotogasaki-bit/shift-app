@@ -5298,7 +5298,7 @@ function moriSepRowHTML(rows, isBrown, midCols) {
 /* ══════════════════════════════════════════════════════════════
    ★v4.42 (2026-12-09)【盛り出し時刻】社長「弁当の盛り出しのスケジュールを出すようにしたい」。
    午前便の盛り出し（getSheet2Data＝この表と同じ数）を、決まった順に並べて目安の時刻を出す。GAS変更なし。
-   ・1分10個（＝1個6秒）。商品が変わるごとに30秒。前半と後半の間に「箱だし・休憩」10分。
+   ・白米1分12個（1個5秒）・玄米1分8個（1個7.5秒）（社長 12-09。最初は両方1分10個）。商品が変わるごとに30秒。前半と後半の間に「箱だし・休憩」10分。
    ・後半は1商品で白米→玄米（同じ商品の白米→玄米は切り替えに数えない＝社長 12-09）。
    ・仕上がり目標 9:00。開始は 6:00。6:00開始で間に合わない日は、間に合う開始時刻（切り捨て）を赤で出す。
    ・0個の商品は載せない。配達は商品×等級（梅・竹・松）で1行。同じ商品の等級違いは続けて作り、その間は切り替えに数えない。
@@ -5309,7 +5309,8 @@ function moriSepRowHTML(rows, isBrown, midCols) {
    ・日替わり＝海苔弁系のうち銀しゃけ・あいもり以外。配達の鮭＝名前に「鮭/しゃけ」（全六は除く）、あいもり＝名前に「あい」。
    ・順番に無い拠点の商品は黙って落とさず、後半の最後（他社玄米の前）に赤字で出す。
    ══════════════════════════════════════════════════════════════ */
-const SC_SEC_PER_PIECE = 6, SC_GAP_SEC = 30, SC_BREAK_SEC = 600;
+const SC_SEC_W = 5, SC_SEC_B = 7.5, SC_GAP_SEC = 30,   // ★白米1分12個・玄米1分8個（社長 12-09）
+      SC_BREAK_SEC = 600;
 const SC_START_SEC = 6 * 3600, SC_TARGET_SEC = 9 * 3600;
 
 function scBuildSteps(data) {
@@ -5400,12 +5401,13 @@ function scCompute(data) {
   const gaps = Math.max(0, pre.length - 1) + Math.max(0, post.length - 1)
     - [...pre, ...post].filter((x, i, a) => x.sameAsPrev && i > 0).length;
   const hasBreak = pre.length > 0 && post.length > 0;
-  const dur = pieces * SC_SEC_PER_PIECE + gaps * SC_GAP_SEC + (hasBreak ? SC_BREAK_SEC : 0);
+  const work = [...pre, ...post].reduce((s, x) => s + x.w * SC_SEC_W + x.b * SC_SEC_B, 0);
+  const dur = work + gaps * SC_GAP_SEC + (hasBreak ? SC_BREAK_SEC : 0);
   const latest = SC_TARGET_SEC - dur;
   const late = latest < SC_START_SEC;
   const start = late ? Math.floor(latest / 60) * 60 : SC_START_SEC;
   let t = start;
-  const place = arr => arr.forEach((x, i) => { if (i && !x.sameAsPrev) t += SC_GAP_SEC; x.s = t; t += (x.w + x.b) * SC_SEC_PER_PIECE; x.e = t; });
+  const place = arr => arr.forEach((x, i) => { if (i && !x.sameAsPrev) t += SC_GAP_SEC; x.s = t; t += x.w * SC_SEC_W + x.b * SC_SEC_B; x.e = t; });
   place(pre);
   let brk = null;
   if (hasBreak) { brk = { s: t, e: t + SC_BREAK_SEC }; t += SC_BREAK_SEC; }
@@ -5443,7 +5445,7 @@ function renderSched(data) {
     : `<div><div class="k">開始</div><div class="v">${scFmt(c.start)}</div></div>`;
   body.innerHTML = `<div class="sc-wrap">
     <div class="sc-title">🍱 盛り出しスケジュール　${esc(data.dateLabel || '')}</div>
-    <div class="sc-sub">目安の時刻表／1分10個・商品の切り替え30秒で計算／仕上がり目標 9:00／配達は午前便のみ</div>
+    <div class="sc-sub">目安の時刻表／白米1分12個・玄米1分8個・商品の切り替え30秒で計算／仕上がり目標 9:00／配達は午前便のみ</div>
     <div class="sc-sum">
       ${startBox}
       <div class="${c.end <= SC_TARGET_SEC ? 'ok' : 'ng'}"><div class="k">仕上がり予定</div><div class="v">${scFmt(c.end)}</div></div>
