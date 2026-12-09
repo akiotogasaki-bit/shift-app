@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.76 (2026-12-09) 【入力欄の商品名を表示名に揃える】社長「メニューも納品も全六鮭にして欲しい」→A案。納品数の入力・修正（2か所）・残数・賄いの5か所の欄が正式名（全六なし「白米」等）だったのを、販売画面と同じ 表示名＋「白米/玄米」（全六鮭「白米」・銀しゃけ「玄米」等）に。表示名が無い商品は正式名のまま。表示だけ＝送るデータ・GASは変えない。 -->
 <!-- register v3.75 (2026-12-09) 【締め後の販売を Firebase へ確実に送る】社長「直して」。12/08 神保町（2次）：締め後の販売10件のうち PayPay 3件（1,100円）が Firebase に届かず M1 が不合格（GAS と PayPay の実入金は正しい）。締め後の販売と取消の Firebase 送りを、投げっぱなしから「端末に控え→届いたと返事が来るまで時間で粘る→アプリを開き直した時にも送る」に変えた。どの締めに足す分かも一緒に送る（遅れて届いても締め直し後の締めに足さない）。画面・GAS は変えない＝告知なし。 -->
 <!-- register v3.74 (2026-12-08) 【PayPayは最終取得時刻を見て待つ】社長案「Mac が12〜16時ずっと取りに行き、その情報から出す。誤差があれば『最大80秒で最新の情報になるので少々お待ち下さい』」。締めの画面は確定するまで10秒おきにPayPayの実際の入金と最終取得時刻（fetchedAt）を読む。アプリと同じ→そのまま／違う→違うと分かった後に取った記録が来るまで青い帯で待ってもらい、送信も止める（来たら自動で計算し直す）／3分新しくならない→Macの取り込みが止まっているとみなしアプリの額で締める（止めない）。12/8 ダイビル（締めが取り込みより早い）・Bizタワー（取り込みが14分止まった）で「取れず（速報）」になっていた。要 メインGAS 2026-12-08d・paypay worker 2026-12-08。 -->
 <!-- register v3.73 (2026-12-08) 【白米・玄米の打ち間違いをその場で知らせる／個数ずれは1回止める】社長「白米玄米の押し間違いは在庫でわかるよね？その場で販売員に出せばいい」＋B案。締めの「あるはずのお金」で、レジと在庫が合わない弁当を弁当ごと（白米・玄米を外した名前）に足し、合計が合う＝打ち間違い（お金は合う）は黄色で知らせて止めず、送る商品別の販売数を在庫の数に直す（社長「こっちで直せばいい」・直す前は productSalesRaw）。合計がずれる弁当だけ赤で出し、締めを1回止めて数え直してもらう（同じずれのまま2回目は通す）。在庫がマイナスの弁当は登録漏れなので販売員には出さない。送る mismatch は従来どおり全部（GAS の見立てが分ける）。要 メインGAS 2026-12-08c。 -->
@@ -2966,7 +2967,7 @@ function renderDeliveryInputs() {
   const container = document.getElementById('delivery-inputs');
   container.innerHTML = state.products.map(p => `
     <div class="form-row">
-      <span class="form-label">${p.name}</span>
+      <span class="form-label">${formLabel_(p)}</span>
       <input type="number" class="form-input" id="delivery-${p.id}" placeholder="0" inputmode="numeric" min="0">
       <span class="form-unit">個</span>
     </div>
@@ -3441,6 +3442,15 @@ function getProductsForActiveTab() {
 // ═══════════════════════════════════════════════════════════════
 // REGISTER（商品グリッド）
 // ═══════════════════════════════════════════════════════════════
+// ★2026-12-09 v3.76 入力欄（納品数・修正・残数・賄い）の名前も販売画面と同じ表示名に揃える
+//   社長「メニューも納品も全六鮭にして欲しい」。正式名（全六なし「白米」）ではなく 表示名＋「白米/玄米」。
+function formLabel_(p) {
+  try {
+    const { mainName, variant } = parseProductName(p.name || '', p.displayName);
+    return variant ? `${mainName}「${variant}」` : mainName;
+  } catch (e) { return p.name; }
+}
+
 function parseProductName(name, displayName) {
   // 表示名（displayName）が設定されていればそれを使う
   if (displayName) {
@@ -4574,7 +4584,7 @@ function loadEditFromReport(report) {
   const container = document.getElementById('edit-delivery-inputs');
   container.innerHTML = productsForEdit_(report.deliveryCount).map(p => `
     <div class="form-row">
-      <span class="form-label">${p.name}</span>
+      <span class="form-label">${formLabel_(p)}</span>
       <input type="number" class="form-input" id="edit-delivery-${p.id}"
         value="${(report.deliveryCount || {})[p.id] || 0}" inputmode="numeric">
       <span class="form-unit">個</span>
@@ -4854,7 +4864,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.75';
+var REG_VER_ = 'v3.76';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5857,7 +5867,7 @@ function renderResidualInputs() {
       : rcDefaultResidualValue_(p.id);
     return `
     <div class="form-row">
-      <span class="form-label">${p.name}</span>
+      <span class="form-label">${formLabel_(p)}</span>
       <input type="number" class="form-input rc-res" id="residual-${p.id}" placeholder="未入力" inputmode="numeric" min="0"
              style="width:80px;text-align:right;" value="${val}"
              oninput="onResidualInput('${p.id}')">
@@ -5912,7 +5922,7 @@ function renderMakanaiInputs() {
   // 賄いに選べるのは「その日扱った弁当」。残数が0でも食べた分はあり得るので全弁当を出す。
   c.innerHTML = rcBentoProducts().map(p => `
     <div class="form-row">
-      <span class="form-label">${p.name}</span>
+      <span class="form-label">${formLabel_(p)}</span>
       <input type="number" class="form-input" id="makanai-${p.id}" placeholder="0" inputmode="numeric" min="0"
              style="width:80px;text-align:right;" value="${state.makanaiDetail[p.id] || ''}"
              oninput="updateMakanaiTotal()">
@@ -6806,7 +6816,7 @@ function goToEdit() {
   const container = document.getElementById('edit-delivery-inputs');
   container.innerHTML = productsForEdit_(state.deliveryCount).map(p => `
     <div class="form-row">
-      <span class="form-label">${p.name}</span>
+      <span class="form-label">${formLabel_(p)}</span>
       <input type="number" class="form-input" id="edit-delivery-${p.id}"
         value="${state.deliveryCount[p.id] || 0}" inputmode="numeric" ${canEdit ? '' : 'disabled'}>
       <span class="form-unit">個</span>
