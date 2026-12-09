@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.50 (2026-12-10) 【M2 読みの切り替え：回収済み・休止の印を Firebase から】社長決定 A＝印は自動の読みも🔄も Firebase（🔄で取るレジの報告は /exec のまま）。スイッチは Firestore config/flags の drvStateFb（オフの間は従来どおり公開スナップショット→/exec）＝配り直さずに戻せる。読めない端末（PWA・ログイン前）は従来どおり。★回収・休止を押した時の Firebase への送りを、投げっぱなしから「返事を確かめ、届くまで3分粘る＋控えを置いて開き直した時に送り直す」へ（drvStateSend_）。古い印の送り直しは新しい押下で止める。★見た目・操作は変えない（版の告知なし）。自動休止（auto=1）は /exec のまま。→ 40_ドキュメント/計画_Firebase移行の段取り_2026-12-01.md -->
 <!-- driver v8.49 (2026-12-09) 【12:20以降の売り切れ補充】社長決定 2026-12-08＝0個になった商品は車にあれば置く（海苔弁3種2個・ほか1個）・営業終了30分前まで・メインが予定分を持つ日だけ。判定はメインGAS（byLoc.zeroFill）。画面は再分配の説明に「🍱 売り切れ補充」を1行足すだけ（青い数字は今のまま）。 -->
 <!-- driver v8.48 (2026-12-08) 【買い物に仕込みの分】社長「揚げなすはパック数切り上げで買い物のハナマサ」「カキフライは毎日20パック取り置き＝必要量−20P」「ハンバーグは毎日4パック取り置き・足りない分をハナマサで」→A（次の営業日の仕込みの分）。メインGAS が買い物リストに kind='仕込み' を毎日足す（業者が買い物先の食材・必要パック−食材マスタM列の取り置き）。行の下に「12/9（水）の仕込み 必要◯P−取り置き◯P」。 -->
 <!-- driver v8.47 (2026-12-08) 【全六を鮭と肉に分けた・並び】12/9〜 全六鮭（P020/P021）の次に 生姜焼き（P140/P141）・茄子味噌（P142/P143）が並ぶように（register v3.69 と同じ）。GAS変更なし。 -->
@@ -2700,7 +2701,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.49';
+var DRIVER_VER_ = '8.50';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3745,6 +3746,130 @@ async function fetchDriverStatePublic_() {
   } catch (e) { return null; }
 }
 
+/* ★v8.50 (2026-12-10) 【M2 読みの切り替え】社長決定 A＝回収済み・休止の印は、自動の読みも🔄も Firebase から読む
+   （🔄で取るレジの報告は従来どおり /exec）。→ 40_ドキュメント/計画_Firebase移行の段取り_2026-12-01.md §M2
+   【スイッチ】Firestore t/{FC}/config/flags の drvStateFb（true＝Firebase／無い・false＝従来）。配り直さずに戻せる（60秒で効く）。
+   【読めない時】PWA（パスワード入口＝Firebase にログインしない）・ログイン前・通信が詰まった時は null
+     ＝従来どおり 公開スナップショット → /exec。
+   【印を書くのは】driver の drvStateSend_（GAS が受けた後に送る・届くまで時間で粘る）と、
+     レジの2次切替（shadow submitReport via=sw2nd）。門番 M2 が 12/04〜12/10 で GAS と一致を確かめた。
+   ⚠ 自動休止（納品0・getDriverState&auto=1・1時間に1回）は計算が要るので /exec のまま。 */
+var drvFbFlags_ = null, drvFbFlagsAt_ = 0;
+function drvFbTimeout_(p, ms) {
+  return Promise.race([p, new Promise((_, ng) => setTimeout(() => ng(new Error('timeout')), ms))]);
+}
+async function drvStateFromFb_() {
+  try {
+    if (typeof fbReady_ === 'undefined' || !fbReady_) return null;
+    const who = await Promise.race([fbReady_, new Promise(r => setTimeout(() => r(null), 4000))]);
+    if (!who || !who.tenant || !window.firebase) return null;
+    const db = firebase.firestore();
+    if (!drvFbFlags_ || Date.now() - drvFbFlagsAt_ > 60000) {
+      const f = await drvFbTimeout_(db.doc('t/' + who.tenant + '/config/flags').get(), 6000);
+      drvFbFlags_ = f.exists ? (f.data() || {}) : {};
+      drvFbFlagsAt_ = Date.now();
+    }
+    if (!drvFbFlags_.drvStateFb) return null;
+    // ⚠ server 指定＝端末の古いキャッシュで回収済みを戻さない（読めなければ従来の経路へ落ちる）
+    const dd = await drvFbTimeout_(db.doc('t/' + who.tenant + '/live/' + fbJstYmd_()).get({ source: 'server' }), 6000);
+    const d = (dd.exists ? dd.data() : {}) || {};
+    return { collected: Object.keys(d.collected || {}).map(id => ({ locationId: id })),
+             inactive:  Object.keys(d.inactive  || {}).map(id => ({ locationId: id })), fromFb: true };
+  } catch (e) { console.warn('drvStateFromFb_', e); return null; }
+}
+/* どこから読んだかを受け口へ（切り替えの効き目と、Firebase に入れていない端末を数える）。同じ値は30分に1回だけ。 */
+var drvStSrcLast_ = '', drvStSrcAt_ = 0;
+function drvStateSrcNote_(src) {
+  try {
+    if (src === drvStSrcLast_ && Date.now() - drvStSrcAt_ < 30 * 60000) return;
+    drvStSrcLast_ = src; drvStSrcAt_ = Date.now();
+    if (typeof fbProbe_ === 'function') fbProbe_({ ok: true, step: 'drvState:' + src, ms: 0 });
+  } catch (e) {}
+}
+/** 回収済み・休止の印：Firebase（スイッチがオンの時）→ 公開スナップショット → null（呼び出し側が /exec へ） */
+async function fetchDriverStateBest_() {
+  const fb = await drvStateFromFb_();
+  if (fb) { drvStateSrcNote_('fb'); return fb; }
+  const pub = await fetchDriverStatePublic_();
+  if (pub) drvStateSrcNote_('snap');
+  return pub;
+}
+
+/* ★v8.50 回収・休止の印を Firebase へ送る（GAS が受けた後）。従来の shadowSend_ は投げっぱなしで、
+   落ちると Firebase に印が無いまま＝切り替え後は回収済みの拠点が「未回収」に戻って見える。
+   → 届いた返事（ok）を確かめ、届くまで時間で粘る（2秒→倍々→最大30秒間隔・3分まで）。
+   ⚠ 同じ拠点・同じ種類をもう一度押したら古い方の送り直しはやめる（古い印が後から届いて上書きしないため）。
+   ⚠ 端末を閉じても残るよう控え（localStorage・当日・最新1件）を置き、次に開いた時に30分以内のものだけ送り直す。 */
+var DRV_ST_PEND_KEY_ = 'drvStatePending_v1';
+var drvStSeq_ = {};
+function drvStPendLoad_() {
+  const day = fbJstYmd_();
+  try {
+    const o = JSON.parse(localStorage.getItem(DRV_ST_PEND_KEY_) || 'null');
+    if (o && o.day === day && o.m) return o;
+  } catch (e) {}
+  return { day: day, m: {} };
+}
+function drvStPendSave_(o) { try { localStorage.setItem(DRV_ST_PEND_KEY_, JSON.stringify(o)); } catch (e) {} }
+async function drvStatePost_(p) {
+  if (!SHADOW_URL) return true;
+  let timer = null;
+  try {
+    let tok = null;
+    try {
+      const u = (window.firebase && firebase.apps && firebase.apps.length) ? firebase.auth().currentUser : null;
+      if (u) tok = await Promise.race([u.getIdToken(), new Promise(r => setTimeout(() => r(null), 5000))]);
+    } catch (e) { tok = null; }
+    const body = tok ? Object.assign({}, p, { fbIdToken: tok }) : p;
+    const ctl = (typeof AbortController === 'function') ? new AbortController() : null;
+    if (ctl) timer = setTimeout(() => ctl.abort(), 10000);
+    const r = await fetch(SHADOW_URL, { method: 'POST', body: JSON.stringify(body), signal: ctl ? ctl.signal : undefined });
+    if (!r.ok) return false;
+    const j = await r.json().catch(() => null);
+    return !!(j && j.ok);
+  } catch (e) { return false; }
+  finally { if (timer) clearTimeout(timer); }
+}
+async function drvStatePush_(key, seq, p, t0) {
+  let wait = 2000;
+  while (drvStSeq_[key] === seq && Date.now() - t0 < 180000) {
+    if (await drvStatePost_(p)) {
+      if (drvStSeq_[key] === seq) { const o = drvStPendLoad_(); delete o.m[key]; drvStPendSave_(o); }
+      return true;
+    }
+    await new Promise(r => setTimeout(r, wait));
+    wait = Math.min(wait * 2, 30000);
+  }
+  return false;
+}
+function drvStateSend_(p) {
+  try {
+    if (!p || !p.locationId || !/^(set|unset)(Collected|Inactive)$/.test(String(p.action || ''))) return;
+    const key = (/Collected$/.test(p.action) ? 'c:' : 'i:') + p.locationId;
+    const seq = (drvStSeq_[key] || 0) + 1;
+    drvStSeq_[key] = seq;
+    const o = drvStPendLoad_();
+    o.m[key] = { action: p.action, locationId: p.locationId, t: Date.now() };
+    drvStPendSave_(o);
+    drvStatePush_(key, seq, { action: p.action, locationId: p.locationId }, Date.now());
+  } catch (e) {}
+}
+window.addEventListener('load', function () {
+  setTimeout(function () {
+    try {
+      const o = drvStPendLoad_();
+      Object.keys(o.m).forEach(function (k) {
+        const v = o.m[k];
+        if (!v || Date.now() - (Number(v.t) || 0) > 30 * 60000) { delete o.m[k]; return; }
+        const seq = (drvStSeq_[k] || 0) + 1;
+        drvStSeq_[k] = seq;
+        drvStatePush_(k, seq, { action: v.action, locationId: v.locationId }, Date.now());
+      });
+      drvStPendSave_(o);
+    } catch (e) {}
+  }, 6000);
+});
+
 /* ★2026-09-19 公開スナップショットの**2行目以降**＝実況データ（拠点別の納品・販売・3区間予定）。
    1行目は回収状態。**同じCSVのURLで両方取れる**ので、社長の公開作業は1回で済んでいる。
    ⚠ ここに入っているのは **拠点ID・商品ID・数だけ。**現金・給与・販売員名・LINE UID は
@@ -3774,8 +3899,9 @@ async function syncDriverState() {
   if (Date.now() - state.lastUserActionAt < SELF_ACTION_GRACE_MS) return;
 
   try {
-    let data = await fetchDriverStatePublic_();
+    let data = await fetchDriverStateBest_();   // ★v8.50 Firebase（スイッチ drvStateFb）→ 公開スナップショット
     if (!data) {
+      drvStateSrcNote_('exec');
       const res = await fetch(GAS_URL + '?action=getDriverState', { redirect: 'follow' });
       data = await res.json();
     }
@@ -4044,7 +4170,7 @@ async function reloadCollectionData_(force) {
     /* 変化マーカーを見る。取れて、かつ前回と同じなら**サーバーへ行かない**。 */
     try {
       live = await fetchSnapLive_(20000);
-      st   = await fetchDriverStatePublic_();
+      st   = await fetchDriverStateBest_();   // ★v8.50 印は Firebase（スイッチ drvStateFb）から
       if (live && st) {
         const sig = _collSig_(live, st);
         if (sig !== null && drvCollSig !== null && sig === drvCollSig) {
@@ -4061,7 +4187,13 @@ async function reloadCollectionData_(force) {
   try {
     // ★v8.17 自動の取り直しは Firebase から（🔄 と、Firebase で揃わない時は従来どおり /exec）
     const fromFb = force ? null : await fetchCollectionFromFb_(live, st);
-    const { reportsRes, intermediateRes, driverStateRes } = fromFb || await fetchCollectionData_(false);
+    let { reportsRes, intermediateRes, driverStateRes } = fromFb || await fetchCollectionData_(false);
+    /* ★v8.50 社長決定 A：🔄（force）や /exec に落ちた時も、回収済み・休止の印は Firebase を使う（スイッチ drvStateFb がオンの時だけ）。
+       報告は /exec のまま（🔄で最新の報告を取る逃げ道は残す）。 */
+    if (!(driverStateRes && driverStateRes.fromFb)) {
+      const fbSt = await drvStateFromFb_();
+      if (fbSt) driverStateRes = fbSt;
+    }
     /* ⚠ 取れなかった時は**古い値を消さない**。空で上書きすると
        報告済みの拠点がカードごと「未報告」に戻り、リマインドが誤発射される。
        （置き弁のリストで同じ事故を一度やっている＝loadSpotToday のコメント参照） */
@@ -4797,7 +4929,7 @@ async function toggleCollection(id) {
     if (!result || result.success === false) {
       throw new Error((result && result.error) || 'サーバーエラー');
     }
-    shadowSend_({ action, locationId: id });
+    drvStateSend_({ action, locationId: id });   // ★v8.50 届くまで粘る（M2 読みの切り替えで Firebase が正になるため）
     // 成功時：キャッシュも更新
     persistDrvDriverStateFromState();
   } catch(e) {
@@ -5719,7 +5851,7 @@ async function confirmCash(kind) {
     } catch (e2) { m2wAck_(h2, false, null, e2); throw e2; }
     m2wAck_(h2, !!j2 && j2.success !== false, j2);
     if (!j2 || j2.success === false) throw new Error((j2 && j2.error) || '回収状態の更新に失敗');
-    shadowSend_({ action: 'setCollected', locationId: id });
+    drvStateSend_({ action: 'setCollected', locationId: id });   // ★v8.50
 
     // ★2026-08-05 「移動」を選んだのに移動が立たなかった時の保険。
     //   置き弁など残数照合ログに行が無い拠点では submitCollectionCheck が空振りするため、
@@ -5884,7 +6016,7 @@ async function confirmToggleInactive() {
     if (!result || result.success === false) {
       throw new Error((result && result.error) || 'サーバーエラー');
     }
-    shadowSend_({ action, locationId });
+    drvStateSend_({ action, locationId });   // ★v8.50
     showToast(wasInactive ? `${loc.name} の休止を解除しました` : `${loc.name} を休止にしました`, 'success');
     // 成功時：キャッシュも更新
     persistDrvDriverStateFromState();
