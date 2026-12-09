@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.48 (2026-12-10) 【仕込み：当日の紙の表記】社長「塩チキン152人前／鶏もも正肉76枚の2行を1行に」「つくねは0.2単位・1で5本」「ひじきは人前だけ」「豚の生姜焼きと味噌炒めの豚こまは0.63掛け・玉ねぎはそのまま・豚こまと玉ねぎの合計も」「調理場にソース・タレの分量」「明太子・穴子は出さない」「当日分だけ。翌日は今まで通り」。★当日の紙（一括印刷の day='当日'・画面は1日だけ選んだ時＝s4IsTodayFmt）だけ：材料が1つの仕込みは見出しと1行（prep-one）／ひじき SHK011・あいもり玉子 SHK009 は人前だけ／つくね ING:14 は5本で1P＝「49P +1本」（社長「246人前なら49P +1本」）／人前は小さく／豚2品 SHK026・SHK027 の豚こまを×0.63（1g丸め）＋2品目の後ろに「豚2品の合計」（豚こま0.63倍後・むき玉ねぎ。カツ重の玉ねぎは入れない＝社長選択）／穴子 ING:16・明太子 ING:17 は全体の紙からも外す。★調理場の紙の最後に「ソース・タレ」＝レシピ（recipe-app の recipes。デミグラスソース・味噌だれ・生姜だれを1人前で登録済み 2026-12-10）×その日の人前（ハンバーグ ING:23・味噌炒め・生姜焼き）を1g単位。分量を変える時はレシピアプリで直す。レシピが取れない時はその欄に ⚠。翌日・土日月の紙は一切変えていない。GAS変更なし。 -->
 <!-- kanri.html v4.47 (2026-12-10) 【盛り出し時刻：あいもりの前に5分・配達は1個+2秒】社長「スケジュールにあいもりの前に５分の余白入れて」「配達は1個あたり２秒足して」。★前半で最初の「あいもり」（配達のあいもりを含む）の前は切り替え30秒の代わりに5分（表に「⏸ 余白 5分」の行）。★配達の行は白米7秒・玄米9.5秒／個。GAS変更なし。 -->
 <!-- kanri.html v4.46 (2026-12-09) 【盛り出し時刻：配達の鮭(玄米)の位置】社長「配達の鮭玄米は秘伝の上だね」。★前半＝鮭(白)→配達 鮭(白)→鮭(玄)→配達 鮭(玄)→配達(あいもり以外)の玄米(秘伝→塩山椒→その他)→同 白米→日替わり…。GAS変更なし。 -->
 <!-- kanri.html v4.45 (2026-12-09) 【盛り出し時刻：配達の順番】社長「鮭玄米の後にあいもり以外の玄米配達を入れる」「配達は秘伝・塩山椒唐揚げ・その他の順」。★前半＝鮭(玄)→配達(あいもり以外)の玄米→同 白米→日替わり…。★配達の中は 秘伝→塩山椒→その他（その他は出てきた順）、同じ商品の等級違いは続けたまま。GAS変更なし。 -->
@@ -1675,7 +1676,35 @@ body {
   #tab-sheet4 .prep-direct-amt   { font-size: 27px; color: #000; font-family: inherit; white-space: nowrap; }
   #tab-sheet4 .prep-direct-pack  { font-size: 19px; color: #444; font-family: inherit; width: 58px; text-align: right; white-space: nowrap; }
   #tab-sheet4 .pds-deco { display: none; }   /* 「───── 食材直接 ─────」の飾り罫は紙では出さない */
+  /* ★v4.48 当日の紙：材料1つの品は1行／豚2品の合計／調理場のタレ */
+  #tab-sheet4 .prep-one { flex-wrap: nowrap; font-size: 22px; gap: 5px; padding: 3px 5px; white-space: nowrap; letter-spacing: 0; }
+  #tab-sheet4 .prep-one .prep-portion { margin: 0; font-size: 13px; font-weight: normal; color: #444; }
+  #tab-sheet4 .prep-t .prep-portion { font-size: 14px; font-weight: normal; color: #444; }
+  #tab-sheet4 .prep-t ~ .prep-ing .prep-ing-name { font-size: 18px; }
+  #tab-sheet4 .prep-one-ing { margin-left: auto; font-size: 14px; font-weight: normal; white-space: nowrap; }
+  #tab-sheet4 .prep-one-ing b { font-size: 22px; }
+  #tab-sheet4 .prep-one-pack { display: none; }   /* 1行に収めるため袋数は出さない */
+  #tab-sheet4 .prep-sum { border: 2px solid #333; padding: 2px 0; }
+  #tab-sheet4 .prep-sum-t { font-size: 20px; font-weight: bold; padding: 0 7px; }
+  #tab-sheet4 .tare-box { break-inside: avoid; border: 2.5px solid #333; padding: 4px 8px; margin-top: 8px; }
+  #tab-sheet4 .tare-h { font-size: 24px; font-weight: bold; border-bottom: 1.5px solid #333; }
+  #tab-sheet4 .tare-cols { columns: 2; column-gap: 6mm; }
+  #tab-sheet4 .tare-grp { break-inside: avoid; margin: 4px 0; }
+  #tab-sheet4 .tare-gt { font-size: 22px; font-weight: bold; border-bottom: 1px solid #999; }
+  #tab-sheet4 .tare-gt span { font-size: 16px; color: #444; font-weight: normal; }
+  #tab-sheet4 .tare-ln { display: flex; justify-content: space-between; font-size: 21px; padding: 1px 8px; }
+  #tab-sheet4 .tare-per { font-size: 12px; color: #555; padding: 0 8px; }
 }
+/* ★v4.48 画面でも同じ並びで見えるように（印刷の値は上の @media print が勝つ） */
+.prep-one { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
+.prep-one-ing { margin-left: auto; font-weight: normal; }
+.prep-one-pack { font-size: .8em; color: #555; margin-left: 4px; }
+.prep-sum { border: 2px solid #333; margin: 4px 0; }
+.prep-sum-t { font-weight: bold; padding: 0 6px; }
+.tare-box { border: 2px solid #333; padding: 6px; margin-top: 8px; }
+.tare-h { font-weight: bold; }
+.tare-ln { display: flex; justify-content: space-between; padding: 0 8px; }
+.tare-per { font-size: 11px; color: #555; padding: 0 8px; }
 
 /* ============================================================
    基本数マスタ画面（tab-master）専用スタイル
@@ -2486,7 +2515,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.47'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.48'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -3426,6 +3455,36 @@ let s4View = 'total';   // 'total' | 'am' | 'pm'
 let s4PrintDay = '';
 // ★v4.34 翌日の仕込みの紙で箱数を切り上げる品（社長 2026-11-30「ちくわは切り上げ」）
 const S4_NEXT_PACK_CEIL = ['ING:9'];
+// ★v4.48 当日の紙の表記（社長 2026-12-10「当日分だけ。翌日は今まで通り」）
+const S4_T_HIDE     = ['ING:16', 'ING:17'];          // 穴子・明太子＝当日の紙には出さない（全体の紙も）
+const S4_T_PORTION  = ['SHK011', 'SHK009'];          // ひじき・あいもり玉子＝人前だけ
+const S4_T_TSUKUNE  = 'ING:14';                      // つくね＝5本で1P。246本なら「49P +1本」
+const S4_T_PORK     = ['SHK026', 'SHK027'];          // 豚の生姜焼き・豚肉と茄子の味噌炒め
+const S4_T_PORK_ING = '豚こま', S4_T_PORK_RATE = 0.63, S4_T_ONION = 'むき玉ねぎ';
+// タレの分量はレシピ（recipe-app の recipes）の1人前×その日の人前。レシピ名 → どの品の人前で掛けるか
+const S4_T_TARE = [
+  { recipe: 'デミグラスソース', key: 'ING:23', dish: 'ハンバーグ' },
+  { recipe: '味噌だれ',         key: 'SHK027', dish: '豚肉と茄子の味噌炒め' },
+  { recipe: '生姜だれ',         key: 'SHK026', dish: '豚の生姜焼き' },
+];
+const S4_T_TARE_POS = '調理場';
+const S4_RECIPE_URL = 'https://script.google.com/macros/s/AKfycbwlHS1jmbTrlndHgdNlL3o5Rjq2HF8MoOI_xQrRxpJzM6kBR5bLRljJsgAtTnF-v1C_/exec?action=getRecipes';
+let s4Recipes = null;   // null＝まだ／取れなかった
+async function s4LoadRecipes() {
+  for (const w of [0, 2000, 4000]) {
+    if (w) await new Promise(r => setTimeout(r, w));
+    try {
+      const j = await (await fetch(S4_RECIPE_URL + '&_cb=' + Date.now(), { cache: 'no-store' })).json();
+      if (Array.isArray(j)) { s4Recipes = j; return j; }
+    } catch (e) { console.warn('レシピが取れません:', e); }
+  }
+  return null;
+}
+/** 当日の紙か（翌日・土日月の紙は今まで通り）。画面で見ている時は1日だけ選んでいれば当日の表記 */
+function s4IsTodayFmt() {
+  if (s4PrintDay) return s4PrintDay === '当日';
+  return s4SelectedDates && s4SelectedDates.size === 1;
+}
 
 /* ★v4.32 ポジション別の指示書。s4Pos＝いま描いているポジション {id,name}（null＝ふだんの仕込み表）。
    s4PosCfg＝店の設定の振り分け（Firebase store 関数が返したもの）。id '__un' は「⚠ 未割り当て」の別紙。 */
@@ -3710,7 +3769,61 @@ function s4BuildSectionHTML(sec) {
     const flushBlk = () => {
       if (blk.length) { listHtml += '<div class="prep-blk">' + blk.join('') + '</div>'; blk = []; }
     };
-    orderedRows.forEach(r => {
+    // ★v4.48 当日の紙の表記（翌日の紙は今まで通り）
+    const tFmt = s4IsTodayFmt();
+    if (tFmt) orderedRows = orderedRows.filter(r => S4_T_HIDE.indexOf(r.shikomiId) < 0);
+    const ingCount = {};   // 仕込みごとの材料の行数（1つなら見出しと1行にまとめる）
+    orderedRows.forEach(r => { if (r.type === 'shikomi_ing') ingCount[r.shikomiId] = (ingCount[r.shikomiId] || 0) + 1; });
+    const porkAmt = (r) => Math.round(r.amount * S4_T_PORK_RATE);
+    // 豚2品の合計（豚こまは0.63倍後・玉ねぎはそのまま）。2品目の後ろに出す
+    let porkSum = null, porkLast = null;
+    if (tFmt) {
+      orderedRows.forEach(r => {
+        if (r.type !== 'shikomi_ing' || S4_T_PORK.indexOf(r.shikomiId) < 0 || r.amount == null) return;
+        porkSum = porkSum || { pork: 0, porkU: '', onion: 0, onionU: '' };
+        if (r.ingName === S4_T_PORK_ING) { porkSum.pork += porkAmt(r); porkSum.porkU = r.unit || ''; }
+        if (r.ingName === S4_T_ONION)    { porkSum.onion += r.amount;  porkSum.onionU = r.unit || ''; }
+        porkLast = r.shikomiId;
+      });
+      if (porkSum && new Set(orderedRows.filter(r => r.type === 'shikomi_header' && S4_T_PORK.indexOf(r.shikomiId) >= 0).map(r => r.shikomiId)).size < 2) porkSum = null;  // 1品だけの日は合計を出さない
+    }
+    const numFmt = (v) => (Math.round(v * 10) / 10).toLocaleString();
+    const porkSumHtml = () => `<div class="prep-blk"><div class="prep-sum">
+        <div class="prep-sum-t">豚2品の合計</div>
+        <div class="prep-ing"><span class="prep-ing-name">${escHtml(S4_T_PORK_ING)}</span><span class="prep-ing-amt">${numFmt(porkSum.pork)}${escHtml(porkSum.porkU)}</span><span class="prep-ing-pack"></span></div>
+        <div class="prep-ing"><span class="prep-ing-name">${escHtml(S4_T_ONION)}</span><span class="prep-ing-amt">${numFmt(porkSum.onion)}${escHtml(porkSum.onionU)}</span><span class="prep-ing-pack"></span></div>
+      </div></div>`;
+    let pendingHeader = null;   // 1行にまとめる見出し（次の材料行を待つ）
+    orderedRows.forEach((r, i) => {
+      if (tFmt && r.type === 'shikomi_header') {
+        flushBlk();
+        const one = ingCount[r.shikomiId] === 1 && fmtOf(r.shikomiId) !== 'portion' && S4_T_PORTION.indexOf(r.shikomiId) < 0;
+        if (one) { pendingHeader = r; return; }
+        blk.push(`<div class="prep-header prep-t">${numHtml(r.shikomiId)}${escHtml(r.shikomiName)}<span class="prep-portion">(${r.portion}人前)</span></div>`);
+        if (S4_T_PORTION.indexOf(r.shikomiId) >= 0 || fmtOf(r.shikomiId) === 'portion') { flushBlk(); if (porkSum && porkLast === r.shikomiId) listHtml += porkSumHtml(); }
+        return;
+      }
+      if (tFmt && r.type === 'shikomi_ing') {
+        if (S4_T_PORTION.indexOf(r.shikomiId) >= 0 || fmtOf(r.shikomiId) === 'portion') return;
+        const isPork = S4_T_PORK.indexOf(r.shikomiId) >= 0 && r.ingName === S4_T_PORK_ING && r.amount != null;
+        const a = isPork ? porkAmt(r) : r.amount;
+        const amt = (a != null) ? ((fmtOf(r.shikomiId) === 'ceil' ? Math.ceil(a - 1e-9) : (isPork ? a.toLocaleString() : a)) + (r.unit || '')) : '–';
+        const pack = (!isPork && r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '';
+        if (pendingHeader && pendingHeader.shikomiId === r.shikomiId) {
+          const h = pendingHeader; pendingHeader = null;
+          listHtml += `<div class="prep-blk"><div class="prep-header prep-one">${numHtml(h.shikomiId)}<span class="prep-one-nm">${escHtml(h.shikomiName)}</span><span class="prep-portion">${h.portion}人前</span>
+            <span class="prep-one-ing">${escHtml(r.ingName)} <b>${escHtml(amt)}</b>${pack ? '<span class="prep-one-pack">' + escHtml(pack) + '</span>' : ''}</span></div></div>`;
+        } else {
+          blk.push(`<div class="prep-ing">
+          <span class="prep-ing-name">${escHtml(r.ingName)}</span>
+          <span class="prep-ing-amt">${escHtml(amt)}</span>
+          <span class="prep-ing-pack">${escHtml(pack)}</span>
+        </div>`);
+        }
+        const nx = orderedRows[i + 1];
+        if (porkSum && porkLast === r.shikomiId && !(nx && nx.type === 'shikomi_ing' && nx.shikomiId === r.shikomiId)) { flushBlk(); listHtml += porkSumHtml(); }
+        return;
+      }
       if (r.type === 'shikomi_header') {
         flushBlk();
         blk.push(`<div class="prep-header">${numHtml(r.shikomiId)}${escHtml(r.shikomiName)}<span class="prep-portion">(${r.portion}人前)</span></div>`);
@@ -3727,8 +3840,9 @@ function s4BuildSectionHTML(sec) {
         // ★v4.33 順番のある紙は「食材直接」の区切りを出さず、1品1ブロックで順番の中に混ぜる
         flushBlk();
         const fd = fmtOf(r.shikomiId);
-        const amt = fd === 'portion' ? '' : (r.amount != null) ? ((fd === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
-        const pack = fd === 'portion' ? '' : (r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '–';
+        let amt = fd === 'portion' ? '' : (r.amount != null) ? ((fd === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
+        let pack = fd === 'portion' ? '' : (r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '–';
+        if (tFmt && r.shikomiId === S4_T_TSUKUNE && r.amount != null) { const n = Math.ceil(r.amount - 1e-9); amt = Math.floor(n / 5) + 'P' + (n % 5 ? ' +' + (n % 5) + '本' : ''); pack = ''; }   // ★v4.48
         listHtml += `<div class="prep-blk"><div class="prep-direct">
           <span class="prep-direct-name">${numHtml(r.shikomiId)}${escHtml(r.ingName)}</span>
           <span class="prep-direct-order">${r.orderCount}人前</span>
@@ -3743,10 +3857,11 @@ function s4BuildSectionHTML(sec) {
           directSectionStarted = true;
         }
         const fd = fmtOf(r.shikomiId);   // ★v4.32 人前だけ（ちくわ）／量を切り上げ
-        const amt = fd === 'portion' ? '' : (r.amount != null) ? ((fd === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
+        let amt = fd === 'portion' ? '' : (r.amount != null) ? ((fd === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
         // ★v4.34 翌日の仕込みの紙だけ、箱で切り上げる品（ちくわ＝1箱50本）は箱数を切り上げて出す
         const nextCeil = !!s4PrintDay && s4PrintDay !== '当日' && S4_NEXT_PACK_CEIL.indexOf(r.shikomiId) >= 0;
-        const pack = fd === 'portion' ? '' : (r.packCount != null) ? ((nextCeil ? String(Math.ceil(r.packCount - 1e-9)) : r.packCount.toFixed(1)) + 'P') : '–';
+        let pack = fd === 'portion' ? '' : (r.packCount != null) ? ((nextCeil ? String(Math.ceil(r.packCount - 1e-9)) : r.packCount.toFixed(1)) + 'P') : '–';
+        if (tFmt && r.shikomiId === S4_T_TSUKUNE && r.amount != null) { const n = Math.ceil(r.amount - 1e-9); amt = Math.floor(n / 5) + 'P' + (n % 5 ? ' +' + (n % 5) + '本' : ''); pack = ''; }   // ★v4.48
         listHtml += `<div class="prep-direct">
           <span class="prep-direct-name">${escHtml(r.ingName)}</span>
           <span class="prep-direct-order">${r.orderCount}人前</span>
@@ -3762,11 +3877,41 @@ function s4BuildSectionHTML(sec) {
 
   const metaHtml = `<div class="s4-meta" style="margin-top:8px;font-size:12px;color:#666;">📊 拠点分: ${meta.kyotenItems || 0}件 / 配達分: ${meta.deliveryItems || 0}件</div>`;
 
+  // ★v4.48 当日の調理場の紙だけ、ソース・タレの分量（レシピの1人前 × その日の人前・1g単位）
+  let tareHTML = '';
+  if (posMode && s4Pos.name === S4_T_TARE_POS && s4IsTodayFmt()) {
+    const portionOf = (key) => {
+      let n = 0;
+      (sec.rows || []).forEach(r => {
+        if (r.shikomiId !== key) return;
+        if (r.type === 'shikomi_header') n += Number(r.portion) || 0;
+        if (r.type === 'direct') n += Number(r.orderCount) || 0;
+      });
+      return n;
+    };
+    const grps = [];
+    S4_T_TARE.forEach(t => {
+      const n = portionOf(t.key);
+      if (!n) return;
+      const rec = (s4Recipes || []).find(x => String(x.name || '').trim() === t.recipe);
+      if (!rec) { grps.push(`<div class="tare-grp"><div class="tare-gt">${escHtml(t.recipe)} <span>${escHtml(t.dish)} ${n}人前</span></div><div class="tare-ln">⚠ レシピ「${escHtml(t.recipe)}」が取れませんでした</div></div>`); return; }
+      const sv = Number(rec.servings) || 1;
+      const lines = (rec.ingredients || []).map(g => {
+        const v = Math.round((Number(g.amount) || 0) / sv * n);
+        return `<div class="tare-ln"><span>${escHtml(g.name)}</span><span>${v.toLocaleString()}${escHtml(g.unit || 'g')}</span></div>`;
+      }).join('');
+      const per = (rec.ingredients || []).map(g => escHtml(g.name) + ' ' + ((Number(g.amount) || 0) / sv) + escHtml(g.unit || 'g')).join('・');
+      grps.push(`<div class="tare-grp"><div class="tare-gt">${escHtml(t.recipe)} <span>${escHtml(t.dish)} ${n}人前</span></div>${lines}<div class="tare-per">1人前：${per}</div></div>`);
+    });
+    if (grps.length) tareHTML = `<div class="tare-box"><div class="tare-h">ソース・タレ</div><div class="tare-cols">${grps.join('')}</div></div>`;
+  }
+
   if (posMode) {   // ★v4.32 米の箱は RICE を付けた紙だけ・解凍と件数はポジションの紙に出さない
     return `
     ${s4PosHas(s4PosCfg, s4Pos, 'RICE') ? riceHTML : ''}
     <div class="s4-section-title">仕込み表</div>
-    ${tableContent}`;
+    ${tableContent}
+    ${tareHTML}`;
   }
   return `
     ${riceHTML}
@@ -9445,7 +9590,8 @@ async function printAllForDay(viaMac) {
     const [t, n, pc] = await Promise.all([
       gasGetJson(GAS_URL + '?action=getSheet4Data&dates=' + dateVal),                      // ★2026-09-13 v3.83
       gasGetJson(GAS_URL + '?action=getSheet4Data&dates=' + nextInfo.dates.join(',')),      // ★2026-09-13 v3.83
-      s4LoadPosCfg()                                                                        // ★v4.32 取れなければ null（3枚を飛ばすだけ）
+      s4LoadPosCfg(),                                                                       // ★v4.32 取れなければ null（3枚を飛ばすだけ）
+      s4LoadRecipes()                                                                       // ★v4.48 調理場の紙のタレ（取れなければ ⚠ を出すだけ）
     ]);
     s4PosCfg = pc;
     window.__posSkipped = !pc;   // ★v4.41 夜の印刷ログに出す
@@ -9776,7 +9922,7 @@ function s4PosQueue(data, view, day) {
 async function s4PrintPositions() {
   if (!s4LastData || !s4LastData.ok) { alert('先に「取得」を押してください'); return; }
   if (_printAllQueue.length > 0) { alert('一括印刷が進行中です'); return; }
-  s4PosCfg = await s4LoadPosCfg();
+  [s4PosCfg] = await Promise.all([s4LoadPosCfg(), s4LoadRecipes()]);   // ★v4.48 タレのレシピも
   if (!s4PosCfg) { alert('店の設定（ポジション）が取れませんでした。通信を確かめてください'); return; }
   // ★v4.33 揚げる順番の切り替えに午前便の配達を見る（1日だけ選んでいる時。複数日は配達なし扱い）
   s4DelivNames = [];
