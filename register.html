@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.78 (2026-12-10) 【取消も Firebase へ送る】M3 並走の門番（社長決定 B案）。12/09 森ビル・田町などで Firebase の販売数だけ+1 残っていた正体＝`sendCancellation` が GAS にしか送っていなかった。→ 同じ中身を `shadowSend_` でも送る（PayPay の受取累計も載せる）。受け口は販売と同じ「販売員ごとの最新の累計」で置き、取引の数には足さない。販売員のやることは変わらない（告知なし）。要: Firebase shadow の submitCancellation（2026-12-10）。 -->
 <!-- register v3.77 (2026-12-10) 【締め（報告）も端末に控えて届くまで送る】引き継ぎ_締めの送信を確実に届ける_2026-12-09（社長決定C案のA）。12/9 六本木の締めが通信の瞬断で本部に届かず、残数だけ届いてドライバーの回収画面が「報告が未提出」で止まった。★submitReport を送る前に端末へ控え（REPORT_QUEUE_KEY）、success:true が返るまで最大10分粘る。届かなければ完了画面に赤で出し、開き直し・電波復帰で自動送信（日付が変わった控えは捨てる）。★closingId を GAS にも送る＝メインGAS @2026-12-10 が同じ締めを1行しか書かない（Load failed でも書けている締めが毎日4〜8件あるため）。★締め後の販売の Firebase 送りで、ログイン確認（fbAcIdToken_）に上限5秒（12/9 銀座新規・M1 並走チャットの直し）。★販売員のやることは変わらない。 -->
 <!-- register v3.76 (2026-12-09) 【入力欄の商品名を表示名に揃える】社長「メニューも納品も全六鮭にして欲しい」→A案。納品数の入力・修正（2か所）・残数・賄いの5か所の欄が正式名（全六なし「白米」等）だったのを、販売画面と同じ 表示名＋「白米/玄米」（全六鮭「白米」・銀しゃけ「玄米」等）に。表示名が無い商品は正式名のまま。表示だけ＝送るデータ・GASは変えない。 -->
 <!-- register v3.75 (2026-12-09) 【締め後の販売を Firebase へ確実に送る】社長「直して」。12/08 神保町（2次）：締め後の販売10件のうち PayPay 3件（1,100円）が Firebase に届かず M1 が不合格（GAS と PayPay の実入金は正しい）。締め後の販売と取消の Firebase 送りを、投げっぱなしから「端末に控え→届いたと返事が来るまで時間で粘る→アプリを開き直した時にも送る」に変えた。どの締めに足す分かも一緒に送る（遅れて届いても締め直し後の締めに足さない）。画面・GAS は変えない＝告知なし。 -->
@@ -4554,11 +4555,13 @@ function sendCancellation(sale) {
     soldCount:    state.soldCount,
     cashSales:    state.cashSales,
     paypayAmount: state.paypayAmount,
+    paypayReceivedTotal: state.paypayReceivedTotal || 0,   // ★v3.78 Firebase の金額が取消で0に戻らないように
     productSales: state.productSales,
     timestamp:    new Date().toISOString(),
   };
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload) })
     .catch(e => console.warn('cancel sync error:', e));
+  shadowSend_(payload);   // ★v3.78 M3：取消も Firebase へ（送っていなかったので Firebase の販売数だけ+1のまま残った）
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -4867,7 +4870,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.77';
+var REG_VER_ = 'v3.78';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
