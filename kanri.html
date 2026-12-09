@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.49 (2026-12-10) 【仕込み：豚2品の合計は0.63前】社長「豚こまの合計は0.63をかける前の数字だよ」。★「豚2品の合計」の豚こまを、各品の0.63倍後の足し算から、掛ける前の必要量の足し算に（12/11＝2,397g→3,805g）。各品の行は0.63倍のまま。GAS変更なし。 -->
 <!-- kanri.html v4.48 (2026-12-10) 【仕込み：当日の紙の表記】社長「塩チキン152人前／鶏もも正肉76枚の2行を1行に」「つくねは0.2単位・1で5本」「ひじきは人前だけ」「豚の生姜焼きと味噌炒めの豚こまは0.63掛け・玉ねぎはそのまま・豚こまと玉ねぎの合計も」「調理場にソース・タレの分量」「明太子・穴子は出さない」「当日分だけ。翌日は今まで通り」。★当日の紙（一括印刷の day='当日'・画面は1日だけ選んだ時＝s4IsTodayFmt）だけ：材料が1つの仕込みは見出しと1行（prep-one）／ひじき SHK011・あいもり玉子 SHK009 は人前だけ／つくね ING:14 は5本で1P＝「49P +1本」（社長「246人前なら49P +1本」）／人前は小さく／豚2品 SHK026・SHK027 の豚こまを×0.63（1g丸め）＋2品目の後ろに「豚2品の合計」（豚こま0.63倍後・むき玉ねぎ。カツ重の玉ねぎは入れない＝社長選択）／穴子 ING:16・明太子 ING:17 は全体の紙からも外す。★調理場の紙の最後に「ソース・タレ」＝レシピ（recipe-app の recipes。デミグラスソース・味噌だれ・生姜だれを1人前で登録済み 2026-12-10）×その日の人前（ハンバーグ ING:23・味噌炒め・生姜焼き）を1g単位。分量を変える時はレシピアプリで直す。レシピが取れない時はその欄に ⚠。翌日・土日月の紙は一切変えていない。GAS変更なし。 -->
 <!-- kanri.html v4.47 (2026-12-10) 【盛り出し時刻：あいもりの前に5分・配達は1個+2秒】社長「スケジュールにあいもりの前に５分の余白入れて」「配達は1個あたり２秒足して」。★前半で最初の「あいもり」（配達のあいもりを含む）の前は切り替え30秒の代わりに5分（表に「⏸ 余白 5分」の行）。★配達の行は白米7秒・玄米9.5秒／個。GAS変更なし。 -->
 <!-- kanri.html v4.46 (2026-12-09) 【盛り出し時刻：配達の鮭(玄米)の位置】社長「配達の鮭玄米は秘伝の上だね」。★前半＝鮭(白)→配達 鮭(白)→鮭(玄)→配達 鮭(玄)→配達(あいもり以外)の玄米(秘伝→塩山椒→その他)→同 白米→日替わり…。GAS変更なし。 -->
@@ -2515,7 +2516,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.48'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.49'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -3775,13 +3776,13 @@ function s4BuildSectionHTML(sec) {
     const ingCount = {};   // 仕込みごとの材料の行数（1つなら見出しと1行にまとめる）
     orderedRows.forEach(r => { if (r.type === 'shikomi_ing') ingCount[r.shikomiId] = (ingCount[r.shikomiId] || 0) + 1; });
     const porkAmt = (r) => Math.round(r.amount * S4_T_PORK_RATE);
-    // 豚2品の合計（豚こまは0.63倍後・玉ねぎはそのまま）。2品目の後ろに出す
+    // 豚2品の合計（豚こまは0.63を掛ける前の必要量・玉ねぎはそのまま）。2品目の後ろに出す
     let porkSum = null, porkLast = null;
     if (tFmt) {
       orderedRows.forEach(r => {
         if (r.type !== 'shikomi_ing' || S4_T_PORK.indexOf(r.shikomiId) < 0 || r.amount == null) return;
         porkSum = porkSum || { pork: 0, porkU: '', onion: 0, onionU: '' };
-        if (r.ingName === S4_T_PORK_ING) { porkSum.pork += porkAmt(r); porkSum.porkU = r.unit || ''; }
+        if (r.ingName === S4_T_PORK_ING) { porkSum.pork += Math.round(r.amount); porkSum.porkU = r.unit || ''; }   // ★v4.49 合計は0.63を掛ける前（社長 12-10）
         if (r.ingName === S4_T_ONION)    { porkSum.onion += r.amount;  porkSum.onionU = r.unit || ''; }
         porkLast = r.shikomiId;
       });
