@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.77 (2026-12-10) 【締め（報告）も端末に控えて届くまで送る】引き継ぎ_締めの送信を確実に届ける_2026-12-09（社長決定C案のA）。12/9 六本木の締めが通信の瞬断で本部に届かず、残数だけ届いてドライバーの回収画面が「報告が未提出」で止まった。★submitReport を送る前に端末へ控え（REPORT_QUEUE_KEY）、success:true が返るまで最大10分粘る。届かなければ完了画面に赤で出し、開き直し・電波復帰で自動送信（日付が変わった控えは捨てる）。★closingId を GAS にも送る＝メインGAS @2026-12-10 が同じ締めを1行しか書かない（Load failed でも書けている締めが毎日4〜8件あるため）。★販売員のやることは変わらない。 -->
 <!-- register v3.76 (2026-12-09) 【入力欄の商品名を表示名に揃える】社長「メニューも納品も全六鮭にして欲しい」→A案。納品数の入力・修正（2か所）・残数・賄いの5か所の欄が正式名（全六なし「白米」等）だったのを、販売画面と同じ 表示名＋「白米/玄米」（全六鮭「白米」・銀しゃけ「玄米」等）に。表示名が無い商品は正式名のまま。表示だけ＝送るデータ・GASは変えない。 -->
 <!-- register v3.75 (2026-12-09) 【締め後の販売を Firebase へ確実に送る】社長「直して」。12/08 神保町（2次）：締め後の販売10件のうち PayPay 3件（1,100円）が Firebase に届かず M1 が不合格（GAS と PayPay の実入金は正しい）。締め後の販売と取消の Firebase 送りを、投げっぱなしから「端末に控え→届いたと返事が来るまで時間で粘る→アプリを開き直した時にも送る」に変えた。どの締めに足す分かも一緒に送る（遅れて届いても締め直し後の締めに足さない）。画面・GAS は変えない＝告知なし。 -->
 <!-- register v3.74 (2026-12-08) 【PayPayは最終取得時刻を見て待つ】社長案「Mac が12〜16時ずっと取りに行き、その情報から出す。誤差があれば『最大80秒で最新の情報になるので少々お待ち下さい』」。締めの画面は確定するまで10秒おきにPayPayの実際の入金と最終取得時刻（fetchedAt）を読む。アプリと同じ→そのまま／違う→違うと分かった後に取った記録が来るまで青い帯で待ってもらい、送信も止める（来たら自動で計算し直す）／3分新しくならない→Macの取り込みが止まっているとみなしアプリの額で締める（止めない）。12/8 ダイビル（締めが取り込みより早い）・Bizタワー（取り込みが14分止まった）で「取れず（速報）」になっていた。要 メインGAS 2026-12-08d・paypay worker 2026-12-08。 -->
@@ -4812,7 +4813,9 @@ var fbAcBusy_ = false, fbAcWait_ = 2000, fbAcTimer_ = null;
 function fbAcIdToken_() {
   try {
     var u = (window.firebase && firebase.apps && firebase.apps.length) ? firebase.auth().currentUser : null;
-    if (u) return u.getIdToken().catch(function () { return null; });
+    // ★v3.77 上限5秒（12/9 銀座新規：ログイン券の取得で待ちっぱなしになり、締め後の販売2件が Firebase に流れなかった疑い）
+    if (u) return Promise.race([u.getIdToken().catch(function () { return null; }),
+                                new Promise(function (ok) { setTimeout(function () { ok(null); }, 5000); })]);
   } catch (e) {}
   return Promise.resolve(null);
 }
@@ -4864,7 +4867,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.76';
+var REG_VER_ = 'v3.77';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6062,6 +6065,129 @@ async function sendClosingResidual(closingId, clientTs) {
   }
 }
 
+/* 🔴 ★v3.77 (2026-12-10)【締め（報告）も端末に控えて、届くまで粘る】引き継ぎ_締めの送信を確実に届ける_2026-12-09（C案のA）。
+     12/9 六本木：12:50 の締めが通信の瞬断（98ms で Load failed）で本部に届かず、残数だけ控えから再送されて届いた
+     → ドライバーの回収画面が「報告が未提出」で止まった。報告の1本目にだけ控えも再送も無かった。
+     ・送る前に端末へ控える（REPORT_QUEUE_KEY）→ 時間で粘る（最大10分）→ それでもだめなら赤で出し、開き直し・電波復帰で送る。
+     ・GAS は昼に遅く、iPhone が返事を待ち切れず Load failed でも書けていることが毎日4〜8件ある＝送り直しの大半は2本目。
+       メインGAS @2026-12-10 が closingId で覚えて1行しか書かない（古いGASでも「同じ中身6時間」の止めで弾かれる）。
+     ・残数（2本目）は締めの結果が出てから送る（今までどおり・報告が届かなくても残数は送る）。 */
+const REPORT_QUEUE_KEY = STATE_KEY + '_report_pending';
+let rpBusy_ = false;
+function rpQueueSave_(payload, closingId) {
+  try { localStorage.setItem(REPORT_QUEUE_KEY, JSON.stringify({ day: ppToday(), closingId: closingId, payload: payload })); } catch (e) {}
+}
+function rpQueueClear_(closingId) {
+  try {
+    const q = rpQueueLoad_();
+    if (!q || !closingId || q.closingId === closingId) localStorage.removeItem(REPORT_QUEUE_KEY);   // 新しい締めの控えは消さない
+  } catch (e) {}
+}
+function rpQueueLoad_() {
+  try {
+    const raw = localStorage.getItem(REPORT_QUEUE_KEY);
+    if (!raw) return null;
+    const q = JSON.parse(raw);
+    if (!q || !q.payload || q.day !== ppToday()) { localStorage.removeItem(REPORT_QUEUE_KEY); return null; }   // 前日の締めを今日送らない（GAS は受け取った日で書く）
+    return q;
+  } catch (e) { return null; }
+}
+async function rpPostOnce_(payload) {
+  const res = await fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' });
+  const t = await res.text();
+  let j = null; try { j = JSON.parse(t); } catch (e) {}
+  if (!j || j.success !== true) throw new Error(j ? ((j.error || 'success でない') + '') : ('応答が読めない ' + res.status + ' ' + String(t).slice(0, 60)));
+  return j;
+}
+async function rpPostWithRetry_(payload, budgetMs) {
+  const until = Date.now() + (budgetMs || 600000);
+  let wait = 3000, lastErr = null;
+  while (Date.now() < until) {
+    try { return await rpPostOnce_(payload); }
+    catch (e) {
+      lastErr = e;
+      if (Date.now() + wait >= until) break;
+      await new Promise(r => setTimeout(r, wait));
+      wait = Math.min(wait * 2, 30000);
+    }
+  }
+  throw lastErr || new Error('時間内に送信できませんでした');
+}
+function rpRenderSending_(on) {
+  const box = document.getElementById('pp-check');
+  if (!box) return;
+  let d = document.getElementById('rp-sending-note');
+  if (!on) { if (d) d.remove(); return; }
+  if (d) return;
+  d = document.createElement('div');
+  d.id = 'rp-sending-note';
+  d.style.cssText = 'margin-top:10px;font-size:12px;opacity:.9;';
+  d.textContent = '📤 報告を本部へ送っています…';
+  box.style.display = 'block';
+  box.appendChild(d);
+}
+function rpRenderFailed_(on) {
+  const box = document.getElementById('pp-check');
+  if (!box) return;
+  let d = document.getElementById('rp-failed-note');
+  if (!on) { if (d) d.remove(); return; }
+  if (d) return;
+  d = document.createElement('div');
+  d.id = 'rp-failed-note';
+  d.style.cssText = 'margin-top:10px;padding:10px 11px;border-radius:8px;background:#B71C1C;color:#FFF;font-size:13px;line-height:1.8;';
+  d.innerHTML = '⚠️ <b>報告（締め）がまだ本部に届いていません。</b>'
+              + '<br>入力した内容はこの端末に残っています。電波が戻るか、次にアプリを開いた時に自動で送ります。'
+              + '<br><button onclick="rpRetryNow_()" '
+              + 'style="margin-top:7px;padding:7px 14px;border:none;border-radius:6px;background:#FFF;color:#B71C1C;font-weight:700;font-size:13px;cursor:pointer;">'
+              + 'いま送り直す</button>';
+  box.style.display = 'block';
+  box.appendChild(d);
+}
+/* 締めの送信（submitFinal から）。結果を待たずに完了画面へ進んでよい */
+async function rpSendReport_(payload, closingId, t0) {
+  rpQueueSave_(payload, closingId);   // 先に控える＝途中でアプリが落ちても次の起動で送る
+  rpBusy_ = true;
+  rpRenderFailed_(false); rpRenderSending_(true);
+  let ok = false;
+  try {
+    await rpPostWithRetry_(payload, 600000);
+    ok = true;
+    rpQueueClear_(closingId);
+    try { closingAck_('report', payload, closingId, true, 200, t0); } catch (e) {}
+  } catch (e) {
+    console.error('報告の送信に失敗:', e);
+    try { closingAck_('report', payload, closingId, false, 0, t0, e && e.message); } catch (e3) {}
+  } finally { rpBusy_ = false; rpRenderSending_(false); }
+  if (!ok) rpRenderFailed_(true);
+  // 報告が届かなくても残数は送っておく（今までどおり）
+  try { sendClosingResidual(closingId, payload.clientTs); } catch (e2) { console.error(e2); }
+}
+/* 起動時・電波が戻った時：控えに残った締めを黙って送る */
+async function rpFlushPending_(budgetMs) {
+  if (rpBusy_) return false;
+  const q = rpQueueLoad_();
+  if (!q) return true;
+  rpBusy_ = true;
+  const t0 = Date.now();
+  try {
+    await rpPostWithRetry_(q.payload, budgetMs || 60000);
+    rpQueueClear_(q.closingId);
+    try { closingAck_('report', q.payload, q.closingId, true, 200, t0, 'resend'); } catch (e) {}
+    rpRenderFailed_(false);
+    showToast('送れていなかった報告（締め）を送信しました');
+    return true;
+  } catch (e) { return false; }
+  finally { rpBusy_ = false; }
+}
+async function rpRetryNow_() {
+  if (!rpQueueLoad_()) { rpRenderFailed_(false); showToast('送信待ちの報告はありません'); return; }
+  if (rpBusy_) { showToast('いま送っています。少しお待ちください'); return; }
+  showToast('報告を送り直しています…');
+  const ok = await rpFlushPending_(60000);
+  if (!ok) showToast('まだ送れません。電波の良い場所でもう一度お試しください', 5000);
+}
+try { window.addEventListener('online', function () { rpFlushPending_(60000).then(function () { try { rcFlushPendingResidual_(); } catch (e) {} }); }); } catch (e) {}
+
 /* 残数だけが送れなかったことを完了画面に赤で出す。
    ここを黙らせていたせいで「販売員は入力した／記録には無い」が毎日起きていた。 */
 function rcRenderResidualFailed_() {
@@ -6072,7 +6198,7 @@ function rcRenderResidualFailed_() {
   d.id = 'rc-failed-note';
   d.style.cssText = 'margin-top:10px;padding:10px 11px;border-radius:8px;background:#B71C1C;color:#FFF;font-size:13px;line-height:1.8;';
   d.innerHTML = '⚠️ <b>残った数だけ、まだ送れていません。</b>'
-              + '<br>報告（締め）は送信できています。<b>この画面を閉じずにお待ちください。</b>'
+              + (rpQueueLoad_() ? '' : '<br>報告（締め）は送信できています。') + '<b>この画面を閉じずにお待ちください。</b>'   // ★v3.77 報告も届いていない時は言わない
               + '<br>電波が戻れば自動で送ります。<button onclick="rcRetryNow_()" '
               + 'style="margin-top:7px;padding:7px 14px;border:none;border-radius:6px;background:#FFF;color:#B71C1C;font-weight:700;font-size:13px;cursor:pointer;">'
               + 'いま送り直す</button>';
@@ -6309,20 +6435,9 @@ async function submitFinalInner_() {
   payload.clientTs = new Date().toISOString();   // ★v3.70 押した時刻を GAS にも（古い締めで上書きさせない）
   try { shadowSend_(Object.assign({}, payload, { closingId: _closingId, clientTs: payload.clientTs, regVer: REG_VER_ })); } catch (e) {}
   fbCloseIdSave_(payload.locationId, _closingId);   // ★v3.75 締め後の販売をこの締めに足す印
-  fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload), redirect: 'follow' })
-    .then((res) => {
-      try {   // ★v3.50 GAS の返事を Firebase へ（流れは変えない＝待たない）
-        res.clone().text().then(t => { let j = null; try { j = JSON.parse(t); } catch (e) {}
-          closingAck_('report', payload, _closingId, !!(j && j.success === true), res.status, _t0, j ? '' : String(t).slice(0, 80)); },
-          e => closingAck_('report', payload, _closingId, false, res.status, _t0, e && e.message));
-      } catch (e) {}
-      try { sendClosingResidual(_closingId, payload.clientTs); } catch (e) { console.error(e); } })
-    .catch(e => {
-      console.error(e);
-      try { closingAck_('report', payload, _closingId, false, 0, _t0, e && e.message); } catch (e3) {}
-      // 報告の送信結果が取れなくても残数だけは送っておく（後追いで突き合わせできる）
-      try { sendClosingResidual(_closingId, payload.clientTs); } catch (e2) { console.error(e2); }
-    });
+  // ★v3.77 締めも端末に控えて、届くまで粘る（残数と同じ形）。GAS は closingId で2本目を書かない
+  payload.closingId = _closingId;
+  rpSendReport_(payload, _closingId, _t0);
   try { acSave_([]); renderAfterCloseList_(); } catch (e) {}   // ★v3.64 締め直し＝締め後の分はこの締めに含まれた
   showScreen('complete');
   // ★2026-07-31 締め送信後にPayPay照合を開始（結果は数十秒後にこの画面へ出る）
@@ -6968,7 +7083,8 @@ init().then(() => {
   attachModalSwipeClose();
   /* ★2026-09-16 v3.30 前回送れなかった残数があれば、ここで黙って送り直す。
      締めたあとにアプリを閉じてしまっても、次に開いた時点で拾える。 */
-  try { rcFlushPendingResidual_(); } catch (e) { console.warn(e); }
+  // ★v3.77 締め（報告）の控えを先に送り、そのあと残数（残数は報告ログの販売数を読むため）
+  try { rpFlushPending_(60000).then(function () { try { rcFlushPendingResidual_(); } catch (e) { console.warn(e); } }); } catch (e) { console.warn(e); }
   try { fbAcFlush_(); } catch (e) { console.warn(e); }   // ★v3.75 届いていない締め後の販売を Firebase へ
 });
 </script>
