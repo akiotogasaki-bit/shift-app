@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.47 (2026-12-10) 【盛り出し時刻：あいもりの前に5分・配達は1個+2秒】社長「スケジュールにあいもりの前に５分の余白入れて」「配達は1個あたり２秒足して」。★前半で最初の「あいもり」（配達のあいもりを含む）の前は切り替え30秒の代わりに5分（表に「⏸ 余白 5分」の行）。★配達の行は白米7秒・玄米9.5秒／個。GAS変更なし。 -->
 <!-- kanri.html v4.46 (2026-12-09) 【盛り出し時刻：配達の鮭(玄米)の位置】社長「配達の鮭玄米は秘伝の上だね」。★前半＝鮭(白)→配達 鮭(白)→鮭(玄)→配達 鮭(玄)→配達(あいもり以外)の玄米(秘伝→塩山椒→その他)→同 白米→日替わり…。GAS変更なし。 -->
 <!-- kanri.html v4.45 (2026-12-09) 【盛り出し時刻：配達の順番】社長「鮭玄米の後にあいもり以外の玄米配達を入れる」「配達は秘伝・塩山椒唐揚げ・その他の順」。★前半＝鮭(玄)→配達(あいもり以外)の玄米→同 白米→日替わり…。★配達の中は 秘伝→塩山椒→その他（その他は出てきた順）、同じ商品の等級違いは続けたまま。GAS変更なし。 -->
 <!-- kanri.html v4.44 (2026-12-09) 【盛り出し時刻：前半・後半にかかる時間】社長「前半・後半の右端にそれぞれかかる時間を入れてみて」。★見出し行の右端に「◯分（開始〜仕上がり）」（切り替えの30秒込み・休憩は含まない）。GAS変更なし。 -->
@@ -145,6 +146,7 @@
 #tab-sched .sc-tbl td.num { text-align: right; font-weight: bold; }
 #tab-sched .sc-tbl td.t { text-align: center; font-weight: bold; font-size: 16px; }
 #tab-sched .sc-tbl tr.brk td { background: #fff3c4; text-align: center; font-weight: bold; }
+#tab-sched .sc-tbl tr.ai-gap td { background: #fffde7; font-weight: normal; font-size: 13px; }
 #tab-sched .sc-tbl tr.sec td { background: #ddd; font-weight: bold; font-size: 12px; }
 /* 配達は商品名のセルを等級の色で塗る（社長 12-09）。竹・松は盛り出し表の印刷と同じ色、梅は盛り出し表では白なのでここだけ薄い橙 */
 #tab-sched .sc-tbl tr.g-ume td:nth-child(2)   { background: #ffe0b2; }
@@ -2484,7 +2486,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.46'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.47'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -5314,6 +5316,7 @@ function moriSepRowHTML(rows, isBrown, midCols) {
    ・日替わり＝海苔弁系のうち銀しゃけ・あいもり以外。配達の鮭＝名前に「鮭/しゃけ」（全六は除く）、あいもり＝名前に「あい」。
    ・順番に無い拠点の商品は黙って落とさず、後半の最後（他社玄米の前）に赤字で出す。
    ══════════════════════════════════════════════════════════════ */
+const SC_DELIV_ADD = 2, SC_AI_GAP_SEC = 300;   // ★v4.47 配達は1個あたり+2秒／あいもりの前に5分の余白（社長 12-10）
 const SC_SEC_W = 5, SC_SEC_B = 7.5, SC_GAP_SEC = 30,   // ★白米1分12個・玄米1分8個（社長 12-09）
       SC_BREAK_SEC = 600;
 const SC_START_SEC = 6 * 3600, SC_TARGET_SEC = 9 * 3600;
@@ -5361,7 +5364,7 @@ function scBuildSteps(data) {
       .map(x => { const same = prev === x.base; prev = x.base;
         const nm = /白$/.test(x.base) ? x.base.slice(0, -1) + '（白米）' : /玄$/.test(x.base) ? x.base.slice(0, -1) + '（玄米）' : x.base;   // 鮭白→鮭（白米）
         const nm2 = nm.replace(/^あい（/, 'あいもり（');   // あい白→あいもり（白米）
-        return { label: '配達 ' + nm2 + (GR[x.g] || ''), w: key === 'w' ? x.q : 0, b: key === 'b' ? x.q : 0, grade: x.g || 'none', sameAsPrev: same }; });
+        return { label: '配達 ' + nm2 + (GR[x.g] || ''), w: key === 'w' ? x.q : 0, b: key === 'b' ? x.q : 0, grade: x.g || 'none', sameAsPrev: same, deliv: true }; });
   };
   const pre = [], post = [];
   const one = (arr, label, key, list) => { const q = sum(list); if (q) arr.push({ label, w: key === 'w' ? q : 0, b: key === 'b' ? q : 0 }); };
@@ -5407,20 +5410,35 @@ function scFmt(sec, floor) {
 function scCompute(data) {
   const { pre, post } = scBuildSteps(data);
   const pieces = [...pre, ...post].reduce((s, x) => s + x.w + x.b, 0);
-  const gaps = Math.max(0, pre.length - 1) + Math.max(0, post.length - 1)
-    - [...pre, ...post].filter((x, i, a) => x.sameAsPrev && i > 0).length;
   const hasBreak = pre.length > 0 && post.length > 0;
-  const work = [...pre, ...post].reduce((s, x) => s + x.w * SC_SEC_W + x.b * SC_SEC_B, 0);
-  const dur = work + gaps * SC_GAP_SEC + (hasBreak ? SC_BREAK_SEC : 0);
+  // ★v4.47 前半で最初の「あいもり」（配達含む）の前は30秒でなく5分の余白（社長 12-10）
+  const aiIdx = pre.findIndex(x => /あいもり/.test(x.label));
+  pre.forEach((x, i) => { x.aiGap = (i === aiIdx && i > 0); });
+  // ★v4.47 配達は1個あたり2秒足す（白米7秒・玄米9.5秒）
+  const secOf = x => x.w * (SC_SEC_W + (x.deliv ? SC_DELIV_ADD : 0)) + x.b * (SC_SEC_B + (x.deliv ? SC_DELIV_ADD : 0));
+  let gaps = 0;
+  const place = (arr, t0) => {
+    let t = t0;
+    arr.forEach((x, i) => {
+      if (i && x.aiGap) { x.gs = t; t += SC_AI_GAP_SEC; }
+      else if (i && !x.sameAsPrev) { t += SC_GAP_SEC; gaps++; }
+      x.s = t; t += secOf(x); x.e = t;
+    });
+    return t;
+  };
+  // 1回目＝所要時間を測る（0時起点）／2回目＝本当の開始から並べる
+  let t = place(pre, 0);
+  if (hasBreak) t += SC_BREAK_SEC;
+  t = place(post, t);
+  const dur = t;
   const latest = SC_TARGET_SEC - dur;
   const late = latest < SC_START_SEC;
   const start = late ? Math.floor(latest / 60) * 60 : SC_START_SEC;
-  let t = start;
-  const place = arr => arr.forEach((x, i) => { if (i && !x.sameAsPrev) t += SC_GAP_SEC; x.s = t; t += x.w * SC_SEC_W + x.b * SC_SEC_B; x.e = t; });
-  place(pre);
+  gaps = 0;
+  t = place(pre, start);
   let brk = null;
   if (hasBreak) { brk = { s: t, e: t + SC_BREAK_SEC }; t += SC_BREAK_SEC; }
-  place(post);
+  t = place(post, t);
   return { pre, post, brk, pieces, gaps, dur, latest, late, start, end: t };
 }
 
@@ -5448,7 +5466,10 @@ function renderSched(data) {
   let rows = '';
   if (c.pre.length) {
     rows += secRow('前半（鮭・配達・日替わり・あいもり・カツ重）', c.pre);
-    c.pre.forEach((x, i) => { rows += row(x, !c.post.length && i === c.pre.length - 1); });
+    c.pre.forEach((x, i) => {
+      if (x.aiGap) rows += `<tr class="brk ai-gap"><td colspan="6">⏸ 余白 5分（${scFmt(x.gs)}〜${scFmt(x.s)}）</td></tr>`;   // ★v4.47
+      rows += row(x, !c.post.length && i === c.pre.length - 1);
+    });
   }
   if (c.brk) rows += `<tr class="brk"><td colspan="6">📦 箱だし・休憩 10分（${scFmt(c.brk.s)}〜${scFmt(c.brk.e)}）</td></tr>`;
   if (c.post.length) {
@@ -5460,7 +5481,7 @@ function renderSched(data) {
     : `<div><div class="k">開始</div><div class="v">${scFmt(c.start)}</div></div>`;
   body.innerHTML = `<div class="sc-wrap">
     <div class="sc-title">🍱 盛り出しスケジュール　${esc(data.dateLabel || '')}</div>
-    <div class="sc-sub">目安の時刻表／白米1分12個・玄米1分8個・商品の切り替え30秒で計算／仕上がり目標 9:00／配達は午前便のみ</div>
+    <div class="sc-sub">目安の時刻表／白米1分12個・玄米1分8個（配達は1個+2秒）・商品の切り替え30秒・あいもりの前に5分で計算／仕上がり目標 9:00／配達は午前便のみ</div>
     <div class="sc-sum">
       ${startBox}
       <div class="${c.end <= SC_TARGET_SEC ? 'ok' : 'ng'}"><div class="k">仕上がり予定</div><div class="v">${scFmt(c.end)}</div></div>
@@ -5472,7 +5493,7 @@ function renderSched(data) {
       <tr><th>順</th><th>商品</th><th>白米</th><th>玄米</th><th>開始</th><th>仕上がり</th></tr>
       ${rows}
     </table>
-    <div class="sc-foot">0個の商品は載せない／切り替え30秒×${c.gaps}回＝${Math.round(c.gaps * SC_GAP_SEC / 60 * 10) / 10}分込み／納品管理 v${typeof KANRI_VER_ !== 'undefined' ? KANRI_VER_ : ''}</div>
+    <div class="sc-foot">0個の商品は載せない／切り替え30秒×${c.gaps}回＝${Math.round(c.gaps * SC_GAP_SEC / 60 * 10) / 10}分込み${c.pre.some(x => x.aiGap) ? '／あいもりの前の余白5分込み' : ''}／納品管理 v${typeof KANRI_VER_ !== 'undefined' ? KANRI_VER_ : ''}</div>
   </div>`;
 }
 
