@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.55 (2026-12-11) 【献立：全六系ローテーション】社長「エビ・ハン＋生姜焼き ⇔ カキ・ハン＋茄子味噌 を日替わりで」。⚙に「🔁 全六系ローテーション」欄（組の追加・弁当の追加/✕・↑↓・基準日）。保存で rotation2 を saveMenuRules に送る。要メインGAS v2026-12-11b（設定 menu_rotation2）。合算は単価マスタの集約グループ（全六肉／ハンバーグ系）。 -->
 <!-- kanri.html v4.54 (2026-12-11) 【仕込み：ポジションの紙をカードに・当日の全体の紙をやめる】社長「スチコン前を1種類ずつカードで」「揚げ場と調理場もカードで（3ポジション全部）」「全体の紙はいらない・解凍は翌日には必要・当日は必要ない」「色はこれでOK」「作る順番ではないから番号は出さなくていい」「豚1種だったら0.63掛けたのは出さなくていい」。★一括印刷で当日の全体の紙を刷らない（ポジションの紙が作れない日だけ刷る）。当日の午後便と翌日・土日月の紙は今まで通り。★当日の3ポジションの紙（S4_CARD_POS）を1品1枚のカードに（揚げ場は番号付き・カツ重はとんかつの枚数だけ／調理場は米とソース・タレの欄はそのまま）（s4CardsHTML）。並び順は店の設定の order のまま。豚2品の日は各カードに豚こま×0.63と玉ねぎ、後ろに「豚2品の合計」（0.63前）。色は食材で決める（鶏オレンジ・豚ピンク・魚青・卵黄・野菜緑・つくね/ハンバーグ/とんかつ茶）。品数に合わせて字と列（3〜4列）を変えてA4の1枚に収める（s4CardsHTML の中で行数から決める）。★番号と「揚げる順番」の見出しは揚げ場だけ。★豚が1品だけの日は豚こまに0.63を掛けない（リストの紙も）。GAS変更なし。 -->
 <!-- kanri.html v4.53 (2026-12-11) 【仕込み：ポジションの紙】社長「揚げ場：カキフライは最後・かつ重表記ではなくとんかつの枚数だけ」「調理場：照り焼きの肉1枚につき照りタレ10g（表示順は変更なし）」「スチコン前の順番」「日替わり鮭にする」。★揚げ場の紙のカツ重（SHK028）は見出しを出さず「とんかつ ◯枚」の1行（S4_POS_ONLY_ING）。★調理場のソース・タレの最後に照りタレ＝照り焼き（SHK004・全六なし_照り焼き SHK014）の鶏もも正肉の枚数×レシピ「照りタレ」（1枚10g・レシピアプリに登録）。★順番の見出しは揚げ場だけ「揚げる順番」、ほかは「作る順番」。★当日の紙で全六なし_鮭（SHK022）・全六あり_鮭（SHK020）を「日替わり鮭」と表記。★並び順そのもの（揚げ場にカキフライ・スチコン前の13段）は Firebase 店の設定の order。GAS変更なし。 -->
 <!-- kanri.html v4.52 (2026-12-11) 【仕込み：米の表記】社長「白米は小数点切り上げて総kg・8キロ・7キロ・6キロを組み合わせて（51キロだと 8x4 7x1 6x2）」「パックじゃなくてケース（1ケース24キロ）」「玄米も翌日以降はカウントと1ケース24キロのケース表示も」。★当日の紙（s4IsTodayFmt）の白米＝人前・総kg（切り上げ）・8/7/6kgの組み合わせ（炊く回数がいちばん少ない組み方・ちょうど組めない量（土日の配達だけ）は総kgだけ）・ケース。★翌日・土日月の紙＝白米の袋(P)をケース（24kg・小数1けた）に、玄米はカウントの横にケースも。当日の玄米は今まで通り。★当日の紙のひじき（SHK011）は人前だけ→材料のg数も出す（社長「ひじきはg数も書いて」）。GAS変更なし。 -->
@@ -2563,7 +2564,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.54'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.55'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -2887,6 +2888,16 @@ body {
           <button class="mn-mini" id="mn-tb-add-btn">＋ 品目を追加</button>
         </div>
         <div class="mn-hint">ここに入れた品目は毎営業日ONになり、配分調整でも0にされません（例：銀しゃけ・あいもり）。</div>
+      </div>
+      <div class="mn-teiban-box" id="mn-r2-box">
+        <h4 class="mn-h4">🔁 全六系ローテーション（組ごとに1営業日ずつ回る）</h4>
+        <div id="mn-r2-list"></div>
+        <div class="mn-rot-add"><button class="mn-mini" id="mn-r2-addset">＋ 組を追加</button></div>
+        <div class="mn-basedate">
+          <span>基準日：</span>
+          <input type="date" id="mn-r2-base">
+        </div>
+        <div class="mn-hint">基準日の日が①の組。組に入れた弁当はその日だけ立ちます（海苔弁のローテとは別に回ります）。生姜焼きと茄子味噌、エビ・ハンとカキ・ハンは集約グループで推奨が合算されます。</div>
       </div>
       <div class="mn-rules-grid">
         <div>
@@ -10324,6 +10335,48 @@ var mnState = {
   initialized: false, loading: false
 };
 
+// ★v4.55 全六系ローテの品目（全六グループの商品を表示名で白米・玄米まとめ）
+function mnR2Items() {
+  var map = {}, order = [];
+  ((mnState.meta && mnState.meta.zenrokuBases) || []).forEach(function (b) {
+    var lb = b.displayName || b.name;
+    if (!map[lb]) { map[lb] = { label: lb, pids: [] }; order.push(lb); }
+    map[lb].pids.push(String(b.id));
+  });
+  return order.map(function (k) { return map[k]; });
+}
+function mnR2LabelsOf(set) {
+  var out = [];
+  mnR2Items().forEach(function (it) {
+    if (it.pids.some(function (p) { return (set.pids || []).indexOf(p) >= 0; })) out.push(it.label);
+  });
+  return out;
+}
+function mnR2Sync(set) { set.label = mnR2LabelsOf(set).join('＋'); }
+function mnRenderR2() {
+  var rd = mnState.rulesDraft, box = document.getElementById('mn-r2-list');
+  if (!rd || !box) return;
+  var r2 = rd.rotation2 || (rd.rotation2 = { baseDate: '', sets: [] });
+  var items = mnR2Items(), marks = '①②③④⑤⑥⑦⑧⑨⑩';
+  box.innerHTML = r2.sets.length ? r2.sets.map(function (set, i) {
+    var chips = mnR2LabelsOf(set).map(function (lb) {
+      return '<span class="mn-chip on" style="cursor:default;">' + mnEsc(lb)
+           + ' <button class="mn-mini" data-r2act="delitem" data-i="' + i + '" data-lb="' + mnEsc(lb) + '">✕</button></span>';
+    }).join(' ');
+    var opts = items.map(function (it) { return '<option value="' + mnEsc(it.label) + '">' + mnEsc(it.label) + '</option>'; }).join('');
+    return '<div class="mn-zen-row"><span class="mn-zen-base">' + (marks.charAt(i) || (i + 1)) + '</span>'
+         + (chips || '<span class="mn-empty">（弁当なし）</span>')
+         + ' <select data-r2sel="' + i + '">' + opts + '</select>'
+         + '<button class="mn-mini" data-r2act="additem" data-i="' + i + '">＋</button>'
+         + '<span class="mn-sp"></span>'
+         + '<button class="mn-mini" data-r2act="up" data-i="' + i + '">↑</button>'
+         + '<button class="mn-mini" data-r2act="down" data-i="' + i + '">↓</button>'
+         + '<button class="mn-mini" data-r2act="delset" data-i="' + i + '">組を削除</button></div>';
+  }).join('') : '<div class="mn-empty">（未設定＝全六系は毎日すべて立つ）</div>';
+  var bd = document.getElementById('mn-r2-base');
+  if (bd) bd.value = r2.baseDate || '';
+}
+
 function mnEsc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
     return { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c];
@@ -10405,6 +10458,9 @@ function mnNormalizeRules(rules) {
   });
   // ★v4.04 全六の主菜ルール { kind:{ shu1:{mode,weekly:{月:{id,name}},rotation:[{id,name}]}, shu2:{...} } }
   out.zenroku = JSON.parse(JSON.stringify((rules && rules.zenroku) || {}));
+  // ★v4.55 2本目のローテ（全六系）{ baseDate, sets:[{label,pids:[]}] }
+  out.rotation2 = JSON.parse(JSON.stringify((rules && rules.rotation2) || { baseDate: '', sets: [] }));
+  if (!Array.isArray(out.rotation2.sets)) out.rotation2.sets = [];
   return out;
 }
 
@@ -10768,6 +10824,7 @@ function mnRenderRules() {
     }).join('');
   }
   mnRenderZenRules();   // ★v4.04
+  mnRenderR2();         // ★v4.55
 }
 
 async function mnSaveRules() {
@@ -10785,6 +10842,14 @@ async function mnSaveRules() {
     payload.weekly[d] = (rd.weekly[d] || []).map(function (w) { return { category: w.category, label: w.label }; });
   });
   payload.zenroku = rd.zenroku || {};   // ★v4.04 全六の主菜ルール
+  // ★v4.55 2本目のローテ（全六系）
+  var r2b = document.getElementById('mn-r2-base');
+  var r2 = rd.rotation2 || { sets: [] };
+  payload.rotation2 = { baseDate: (r2b && r2b.value) || '', sets: (r2.sets || []).filter(function (x) { return (x.pids || []).length; }) };
+  if (payload.rotation2.sets.length && !payload.rotation2.baseDate) {
+    mnSetStatus('mn-rules-status', '全六系ローテを使うには基準日が必要です', 'err');
+    return;
+  }
   var zenRot = Object.keys(payload.zenroku).some(function (k) {
     return ['shu1', 'shu2'].some(function (s) { var z = payload.zenroku[k][s]; return z && z.mode === 'rot' && (z.rotation || []).length; });
   });
@@ -10949,6 +11014,38 @@ async function mnSaveRules() {
       if (list[i]) list[i] = it;
     });
   }
+  // ★v4.55 全六系ローテの操作
+  var r2box = $('mn-r2-list');
+  if (r2box) r2box.addEventListener('click', function (ev) {
+    var btn = ev.target.closest ? ev.target.closest('button[data-r2act]') : null;
+    if (!btn || !mnState.rulesDraft) return;
+    var r2 = mnState.rulesDraft.rotation2 || (mnState.rulesDraft.rotation2 = { baseDate: '', sets: [] });
+    var act = btn.getAttribute('data-r2act'), i = Number(btn.getAttribute('data-i')), list = r2.sets, set = list[i];
+    if (!set) return;
+    var items = mnR2Items();
+    if (act === 'delitem') {
+      var it = items.filter(function (x) { return x.label === btn.getAttribute('data-lb'); })[0];
+      if (it) set.pids = (set.pids || []).filter(function (p) { return it.pids.indexOf(p) < 0; });
+      mnR2Sync(set);
+    } else if (act === 'additem') {
+      var sel = r2box.querySelector('select[data-r2sel="' + i + '"]');
+      var it2 = items.filter(function (x) { return sel && x.label === sel.value; })[0];
+      if (it2) { it2.pids.forEach(function (p) { if ((set.pids || []).indexOf(p) < 0) set.pids.push(p); }); mnR2Sync(set); }
+    } else if (act === 'up' && i > 0) list.splice(i - 1, 0, list.splice(i, 1)[0]);
+    else if (act === 'down' && i < list.length - 1) list.splice(i + 1, 0, list.splice(i, 1)[0]);
+    else if (act === 'delset') list.splice(i, 1);
+    mnRenderR2();
+  });
+  if ($('mn-r2-addset')) $('mn-r2-addset').addEventListener('click', function () {
+    if (!mnState.rulesDraft) return;
+    var r2 = mnState.rulesDraft.rotation2 || (mnState.rulesDraft.rotation2 = { baseDate: '', sets: [] });
+    r2.sets.push({ label: '', pids: [] });
+    mnRenderR2();
+  });
+  if ($('mn-r2-base')) $('mn-r2-base').addEventListener('change', function () {
+    if (mnState.rulesDraft) (mnState.rulesDraft.rotation2 || (mnState.rulesDraft.rotation2 = { sets: [] })).baseDate = this.value;
+  });
+
   // ★v4.04 全六の主菜ルールの操作
   var zr = $('mn-zr-list');
   if (zr) {
