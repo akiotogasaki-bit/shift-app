@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.79 (2026-12-10) 【同じ場所で別の人が続ける時の引き継ぎ】社長決定（設計_同じ場所の引き継ぎ_2026-12-10）。★①二次販売レジ（セカンド◯◯）を開くと、同じ場所の1次が締めた残りを「◯◯の残り 13個を受け取りますか？」で出す（1次の人は何もしない）。受け取ると300円/500円で2次の納品に入り、ドライバーの回収では「2次へ追加されました」になる＝二重に数えない。1次がまだ締めていなければ3分おきに見直して、締めた時に出す。★②販売画面に「🔁 交代する（途中で帰る時）」＝現金を数えて交代を記録（締めない・ギャラは抜かない＝回収で担当ドライバーが追加ギャラで決める）。★③次の人が「交代して続けますか？」でOKすると、前の人が打った売上（交代を押さずに帰った時は販売中ログから）を引き継ぐ＝締めは最後の人が1日ぶんを1回だけ出す。ギャラのインセンティブと途中の送信は自分が打った分だけ。★交代した人の古い端末から後で締めても本部は書かない（そう表示する）。★④クーポン：1会計ごと・取消ごとに自分のクーポン累計を送る（販売中ログ14列目）。引き継いだ前の人のクーポンも締めの「あるはずのお金」から引く（スマホの履歴にしか無かったので、交代の日に差が出ていた）。要: メインGAS 2026-12-10b＋12-10d。 -->
 <!-- register v3.78 (2026-12-10) 【取消も Firebase へ送る】M3 並走の門番（社長決定 B案）。12/09 森ビル・田町などで Firebase の販売数だけ+1 残っていた正体＝`sendCancellation` が GAS にしか送っていなかった。→ 同じ中身を `shadowSend_` でも送る（PayPay の受取累計も載せる）。受け口は販売と同じ「販売員ごとの最新の累計」で置き、取引の数には足さない。販売員のやることは変わらない（告知なし）。要: Firebase shadow の submitCancellation（2026-12-10）。 -->
 <!-- register v3.77 (2026-12-10) 【締め（報告）も端末に控えて届くまで送る】引き継ぎ_締めの送信を確実に届ける_2026-12-09（社長決定C案のA）。12/9 六本木の締めが通信の瞬断で本部に届かず、残数だけ届いてドライバーの回収画面が「報告が未提出」で止まった。★submitReport を送る前に端末へ控え（REPORT_QUEUE_KEY）、success:true が返るまで最大10分粘る。届かなければ完了画面に赤で出し、開き直し・電波復帰で自動送信（日付が変わった控えは捨てる）。★closingId を GAS にも送る＝メインGAS @2026-12-10 が同じ締めを1行しか書かない（Load failed でも書けている締めが毎日4〜8件あるため）。★締め後の販売の Firebase 送りで、ログイン確認（fbAcIdToken_）に上限5秒（12/9 銀座新規・M1 並走チャットの直し）。★販売員のやることは変わらない。 -->
 <!-- register v3.76 (2026-12-09) 【入力欄の商品名を表示名に揃える】社長「メニューも納品も全六鮭にして欲しい」→A案。納品数の入力・修正（2か所）・残数・賄いの5か所の欄が正式名（全六なし「白米」等）だったのを、販売画面と同じ 表示名＋「白米/玄米」（全六鮭「白米」・銀しゃけ「玄米」等）に。表示名が無い商品は正式名のまま。表示だけ＝送るデータ・GASは変えない。 -->
@@ -1784,6 +1785,32 @@ html, body { overscroll-behavior-y: contain; }
   </div>
 </div>
 
+<!-- ★v3.79 交代する（途中で帰る時） -->
+<div class="modal-overlay" id="shift-modal" onclick="if(event.target===this)closeShiftModal_()">
+  <div class="modal-sheet" data-swipe-close="closeShiftModal_">
+    <button class="modal-close-x" onclick="closeShiftModal_()" aria-label="閉じる">✕</button>
+    <div class="modal-handle"></div>
+    <div class="modal-title" style="padding-right:48px;">🔁 交代する（途中で帰る時）</div>
+    <div style="color:rgba(255,255,255,.75);font-size:12px;line-height:1.7;margin-bottom:10px;">体調不良などで途中で帰る時に押します。<b>レジは締めません。</b>次の人が自分のスマホでこの拠点を選ぶと、続きから売れます。<br>ギャラはレジから抜かないでください（担当ドライバーが回収の時に決めます）。</div>
+    <div id="shift-summary" style="font-size:14px;line-height:1.8;"></div>
+    <div style="font-weight:700;margin:12px 0 6px;">レジのお金を数えて入れてください</div>
+    <input type="number" inputmode="numeric" id="shift-cash" placeholder="例：25300" style="width:100%;box-sizing:border-box;padding:12px;font-size:20px;border-radius:8px;border:2px solid #5D6D7E;background:#1b2631;color:#FFF;">
+    <button class="modal-confirm-btn" id="shift-ok" onclick="confirmShift_()" style="margin-top:14px;">交代する</button>
+  </div>
+</div>
+
+<!-- ★v3.79 2次：同じ場所の1次の残りを受け取る -->
+<div class="modal-overlay" id="hs2-modal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🔁 1次の残りを受け取りますか？</div>
+    <div id="hs2-body" style="font-size:14px;line-height:1.7;"></div>
+    <button class="modal-confirm-btn" id="hs2-ok" onclick="hs2Answer_(true)" style="margin-top:14px;">受け取る（手元にある）</button>
+    <button onclick="hs2Answer_(false)" style="width:100%;margin-top:8px;padding:12px;border-radius:10px;border:2px solid #888;background:transparent;color:#FFF;font-weight:700;font-size:14px;cursor:pointer;">受け取らない（手元に無い）</button>
+    <button onclick="closeHs2_()" style="width:100%;margin-top:8px;padding:8px;border:none;background:transparent;color:rgba(255,255,255,.6);font-size:13px;cursor:pointer;">あとで</button>
+  </div>
+</div>
+
 <!-- TOAST -->
 <div class="toast" id="toast"></div>
 
@@ -2131,6 +2158,16 @@ async function init() {
         // ◆ 違う人：名前入りダイアログで確認
         const otherName = restored.savedUserName || '別のユーザー';
         if (loc && confirm(`${otherName}さんのデータが残っています。\n\n拠点：${loc.name}\n販売数：${state.soldCount}個\n\n引き継ぎますか？`)) {
+          /* ★v3.79 同じ端末で交代＝この端末の数が前の人たちの1日ぶん。それを引き継いだ分にして、本部にも交代を残す
+             （前の人の古い締めを書かせない・ギャラはドライバーが決める）。数は端末のものを使う（本部の記録より新しい）。 */
+          try {
+            state.inherit = { sold: state.soldCount || 0, tea: state.teaSoldCount || 0, cash: state.cashSales || 0, paypay: state.paypayAmount || 0,
+                              coupon: histCoupon_(), couponInHist: true,
+                              productSales: Object.assign({}, state.productSales || {}), people: [{ name: otherName }] };
+            state.inheritPending = null;
+            saveState();
+            takeShiftCall_(restored.savedUserId || '', otherName).catch(() => {});
+          } catch (e) {}
           document.getElementById('start-location-name').textContent  = loc.name;
           document.getElementById('start-user-name').textContent      = state.userName;
           document.getElementById('reg-location-name').textContent    = loc.name;
@@ -2664,6 +2701,7 @@ function showScreen(name) {
   //   入口が7か所（通常フロー・引き継ぎ・復元・締めから戻る…）あるので、
   //   個別に呼ぶと必ずどれか付け忘れる。ここ1か所に集約する（60秒スロットル）。
   if (name === 'register') { try { loadHandover_(false); } catch (e) {} try { loadMoveConfirms_(false); } catch (e) {} }
+  if (name === 'register' && IS_2ND) { setTimeout(() => { try { hs2Check_(); } catch (e) {} }, 1500); }   // ★v3.79 1次の残りの受け取り
   if (name === 'complete') { try { renderAfterCloseList_(); } catch (e) {} }   // ★v3.64
 }
 
@@ -2806,7 +2844,7 @@ async function selectLocation(id) {
       const tsLabel = data.timestamp ? `（${data.timestamp}）` : '';
       const msg = isSameUser
         ? `すでにあなた自身が納品数を入力済みです${tsLabel}。\n\nOK : そのまま使う\nキャンセル : 入力し直す`
-        : `すでに ${data.userName} さんが納品数を入力済みです${tsLabel}。\n\n引き継いでレジを開始しますか？\n\nOK : 引き継いでレジ画面へ\nキャンセル : 自分で入力し直す`;
+        : `すでに ${data.userName} さんがこの拠点でレジを開始しています${tsLabel}。\n\n交代して、続きを売りますか？\n（${data.userName} さんが打った売上も引き継ぎます。締めはあなたが1日ぶんを出します）\n\nOK : 交代して続ける\nキャンセル : 自分で入力し直す`;   // ★v3.79
       if (confirm(msg)) {
         // 引き継ぎ：納品数を読み込んで直接レジ画面へ
         state.deliveryCount = data.deliveryCount;
@@ -2814,6 +2852,8 @@ async function selectLocation(id) {
         state.startReported = true;   // ★v3.1 引き継ぎ元の開始ログ行が既に存在
         state.takeoverFromUserId   = data.userId;
         state.takeoverFromUserName = data.userName;
+        // ★v3.79 前の人が打った売上を引き継ぐ（交代を押さずに帰った時も本部の記録から拾う）。待たずに進め、取れなければ締めの前にもう一度
+        if (!isSameUser) { try { takeoverInherit_(data.userId, data.userName); } catch (e) {} }
         document.getElementById('reg-sales-count').textContent = '0個';
         renderCategoryTabs();
         renderProducts();
@@ -4557,8 +4597,10 @@ function sendCancellation(sale) {
     paypayAmount: state.paypayAmount,
     paypayReceivedTotal: state.paypayReceivedTotal || 0,   // ★v3.78 Firebase の金額が取消で0に戻らないように
     productSales: state.productSales,
+    couponTotal:  couponOwn_(),   // ★v3.79 クーポン累計（販売中ログ14列目・自分の分）
     timestamp:    new Date().toISOString(),
   };
+  if (inh_()) { const o = ownSales_(); payload.soldCount = o.soldCount; payload.cashSales = o.cashSales; payload.paypayAmount = o.paypayAmount; payload.productSales = o.productSales; }   // ★v3.79
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload) })
     .catch(e => console.warn('cancel sync error:', e));
   shadowSend_(payload);   // ★v3.78 M3：取消も Firebase へ（送っていなかったので Firebase の販売数だけ+1のまま残った）
@@ -4656,6 +4698,8 @@ function saveState() {
       residualTouched: state.residualTouched || {},
       ext2nd:          state.ext2nd          || {},   // ★v3.34 二次販売の他社弁当の残り
       sw2nd:           state.sw2nd           || null, // ★v3.38
+      inherit:         state.inherit         || null, // ★v3.79 交代で引き継いだ前の人たちの売上
+      inheritPending:  state.inheritPending  || null, // ★v3.79 まだ読み込めていない引き継ぎ（締めの前に取りに行く）
       makanaiDetail:   state.makanaiDetail   || {},
       moveAdj:         state.moveAdj         || {},
       movePending:     state.movePending     || {},
@@ -4677,6 +4721,8 @@ function restoreState() {
     const loc = state.locations.find(l => l.id === save.locationId) || (save.sw2nd && save.sw2nd.loc);
     if (!loc) return null;
     state.sw2nd          = save.sw2nd || null;
+    state.inherit        = save.inherit || null;          // ★v3.79
+    state.inheritPending = save.inheritPending || null;   // ★v3.79
     state.location       = loc;
     state.baseGigSalary  = save.baseGigSalary;
     state.registerStart  = save.registerStart;
@@ -4870,7 +4916,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.78';
+var REG_VER_ = 'v3.79';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -4984,8 +5030,219 @@ function renderSw2ndBar_() {
   bar.style.display = 'block';
   bar.innerHTML = isSwitched_()
     ? `<div style="background:#E67E22;color:#FFF;font-weight:700;font-size:13px;text-align:center;padding:7px;">🛒 2次販売中（1次：${state.sw2nd.fromName}）</div>`
-    : `<button onclick="openSw2ndModal()" style="width:100%;border:none;background:#E67E22;color:#FFF;font-weight:700;font-size:13px;padding:7px;cursor:pointer;">🛒 2次販売へ切り替え</button>`;
+    : `<div style="display:flex;">`
+      + `<button onclick="openSw2ndModal()" style="flex:2;border:none;background:#E67E22;color:#FFF;font-weight:700;font-size:13px;padding:7px;cursor:pointer;">🛒 2次販売へ切り替え</button>`
+      + `<button onclick="openShiftModal_()" style="flex:1;border:none;border-left:1px solid rgba(255,255,255,.4);background:#5D6D7E;color:#FFF;font-weight:700;font-size:12px;padding:7px 4px;cursor:pointer;">🔁 交代する</button>`   // ★v3.79
+      + `</div>`;
 }
+
+// ═══════════════════════════════════════════════════════
+// ★v3.79 同じ場所で別の人が続ける時の引き継ぎ（40_ドキュメント/設計_同じ場所の引き継ぎ_2026-12-10・社長決定A＋C）
+//   ・state.inherit＝交代で引き継いだ前の人たちの売上（販売数・お茶・現金・PayPay・商品別）。
+//     state の数（soldCount 等）には足してある＝締めの計算・在庫との比べ合わせ・報告は1日ぶん。
+//     自分の分に戻すのは「ギャラのインセンティブ」「途中の送信（販売中ログ）」「交代の記録」だけ。
+//   ・報告ログは拠点ごとに1日1行（後の締めが勝つ）。だから締めは最後の人が1回だけ出す。
+// ═══════════════════════════════════════════════════════
+function inh_() { return state.inherit || null; }
+function inhNonTea_() { const h = inh_(); return h ? (Number(h.sold) || 0) - (Number(h.tea) || 0) : 0; }
+function ownNonTea_() { return Math.max(0, state.soldCount - (state.teaSoldCount || 0) - inhNonTea_()); }
+// ★v3.79 クーポン：履歴（このスマホで打った分）＋引き継いだ前の人の分。同じスマホで交代した時は前の人の分も履歴に入っている（couponInHist）
+function histCoupon_() { return (state.history || []).filter(h => h.status === 'active').reduce((s, h) => s + (Number(h.couponAmount) || 0), 0); }
+function couponAll_() { const h = inh_(); return histCoupon_() + ((h && !h.couponInHist) ? (Number(h.coupon) || 0) : 0); }
+function couponOwn_() { const h = inh_(); return Math.max(0, couponAll_() - (h ? (Number(h.coupon) || 0) : 0)); }
+function ownSales_() {
+  const h = inh_() || {};
+  const hp = h.productSales || {};
+  const ps = {};
+  Object.keys(state.productSales || {}).forEach(pid => {
+    const n = (Number(state.productSales[pid]) || 0) - (Number(hp[pid]) || 0);
+    if (n) ps[pid] = n;
+  });
+  return {
+    soldCount:    state.soldCount - (Number(h.sold) || 0),
+    teaSoldCount: (state.teaSoldCount || 0) - (Number(h.tea) || 0),
+    cashSales:    state.cashSales - (Number(h.cash) || 0),
+    paypayAmount: state.paypayAmount - (Number(h.paypay) || 0),
+    productSales: ps,
+    couponTotal:  couponOwn_(),
+  };
+}
+// 引き継いだ分を state の数に足す。前に足した分との差だけ足す（開き直しで二重にしない）
+function applyInherit_(b) {
+  if (!b) return;
+  const prev = inh_() || { sold: 0, tea: 0, cash: 0, paypay: 0, productSales: {} };
+  const d = k => (Number(b[k]) || 0) - (Number(prev[k]) || 0);
+  state.soldCount    = (state.soldCount || 0) + d('sold');
+  state.teaSoldCount = (state.teaSoldCount || 0) + d('tea');
+  state.cashSales    = (state.cashSales || 0) + d('cash');
+  state.paypayAmount = (state.paypayAmount || 0) + d('paypay');
+  const ps = Object.assign({}, state.productSales || {});
+  const bp = b.productSales || {}, pp = prev.productSales || {};
+  Object.keys(Object.assign({}, bp, pp)).forEach(pid => {
+    const n = (Number(bp[pid]) || 0) - (Number(pp[pid]) || 0);
+    if (n) ps[pid] = (Number(ps[pid]) || 0) + n;
+  });
+  state.productSales = ps;
+  state.inherit = { sold: Number(b.sold) || 0, tea: Number(b.tea) || 0, cash: Number(b.cash) || 0, paypay: Number(b.paypay) || 0,
+                    coupon: Number(b.coupon) || 0, couponInHist: false,
+                    productSales: Object.assign({}, bp), people: b.people || [] };
+  state.inheritPending = null;
+  saveState();
+  try { document.getElementById('reg-sales-count').textContent = `${state.soldCount}個`; } catch (e) {}
+  try { renderProducts(); renderStockList(); } catch (e) {}
+}
+// 次の人が引き継いだ時に本部へ知らせ、前の人たちの売上（baseline）をもらう
+async function takeShiftCall_(prevUserId, prevUserName) {
+  const payload = { action: 'takeShift', locationId: state.location.id, locationName: state.location.name,
+                    prevUserId: prevUserId || '', prevUserName: prevUserName || '',
+                    userId: state.userId, userName: state.userName };
+  for (let i = 0; i < 3; i++) {
+    const r = await postJson(payload, 0);
+    if (r.ok && r.data && r.data.ok) return r.data;
+    await new Promise(res => setTimeout(res, 2000 * (i + 1)));
+  }
+  return null;
+}
+async function takeoverInherit_(prevUserId, prevUserName) {
+  state.inheritPending = { prevUserId: prevUserId || '', prevUserName: prevUserName || '' };
+  saveState();
+  const tk = await takeShiftCall_(prevUserId, prevUserName);
+  if (!tk || !tk.baseline) {
+    showToast('前の人の売上をまだ読み込めていません。締めの前にもう一度読み込みます', 6000);
+    return false;
+  }
+  applyInherit_(tk.baseline);
+  const ppl = (tk.baseline.people || []).map(p => p.name).filter(Boolean);
+  if ((Number(tk.baseline.sold) || 0) > 0) {
+    alert(`🔁 ${ppl.length ? ppl.join('・') + 'さん' : '前の人'}が打った売上 ${tk.baseline.sold}個を引き継ぎました。\n\n`
+        + `このまま続きを売ってください。締めはあなたが1日ぶんを1回だけ出します。`);
+  }
+  return true;
+}
+// 締めの前：引き継ぎの読み込みが残っていれば必ず取りに行く（取れなければ止める。2回続けてダメなら選ばせる）
+let inhGateFails = 0;
+async function inheritGateBeforeClose_() {
+  const pend = state.inheritPending;
+  if (!pend) return true;
+  showToast('前の人の売上を読み込んでいます…', 4000);
+  const ok = await takeoverInherit_(pend.prevUserId, pend.prevUserName);
+  if (ok) { inhGateFails = 0; return true; }
+  inhGateFails++;
+  if (inhGateFails >= 2 && confirm('前の人の売上を読み込めません。\n\nこのまま締めると、前の人が売った分の数とお金が合わなくなります。\n\nOK : このまま締める\nキャンセル : 電波の良い所でもう一度')) {
+    state.inheritPending = null; saveState(); return true;
+  }
+  alert('前の人の売上を読み込めませんでした。電波の良い所で、もう一度「締める」を押してください。');
+  return false;
+}
+
+// ── 交代する（途中で帰る時）──────────────────
+let shiftBusy = false;
+function shiftExpectedCash_() {
+  const refund = Math.max(0, (state.paypayReceivedTotal || 0) - state.paypayAmount);
+  return (Number(state.registerStart) || 0) + (Number(state.cashSales) || 0) - refund;
+}
+function openShiftModal_() {
+  if (IS_2ND || isSwitched_()) return;
+  if ((state.cart || []).length) { showToast('カートを空にしてから押してください'); return; }
+  if (!state.startReported) { showToast('スタート報告が送れていません。少し待ってからお試しください'); return; }
+  const own = ownSales_();
+  const ownNon = own.soldCount - own.teaSoldCount;
+  document.getElementById('shift-summary').innerHTML =
+    `あなたが売った数：<b>${ownNon}個</b>${own.teaSoldCount > 0 ? `（お茶 ${own.teaSoldCount}本）` : ''}<br>`
+    + `レジにあるはずのお金：<b>¥${shiftExpectedCash_().toLocaleString()}</b>`
+    + (inh_() ? `<div style="opacity:.7;font-size:12px;">（前の人から引き継いだ分も入っています）</div>` : '');
+  document.getElementById('shift-cash').value = '';
+  document.getElementById('shift-modal').classList.add('show');
+}
+function closeShiftModal_() { document.getElementById('shift-modal').classList.remove('show'); }
+async function confirmShift_() {
+  if (shiftBusy) return;
+  const v = String(document.getElementById('shift-cash').value || '').trim();
+  if (v === '') { showToast('レジのお金を数えて入れてください'); return; }
+  if (!confirm(`交代します。\n\nレジは締めません。次の人が自分のスマホで「${state.location.name}」を選ぶと続きから売れます。\nギャラはレジから抜かないでください（担当ドライバーが回収の時に決めます）。\n\nOK : 交代する`)) return;
+  const own = ownSales_();
+  const expected = shiftExpectedCash_();
+  const payload = Object.assign({
+    action: 'submitShiftChange',
+    locationId: state.location.id, locationName: state.location.name,
+    userId: state.userId, userName: state.userName,
+    expectedCash: expected, countedCash: Number(v) || 0, registerStart: state.registerStart,
+  }, own);
+  shiftBusy = true;
+  const btn = document.getElementById('shift-ok');
+  btn.disabled = true; btn.textContent = '送っています…';
+  const r = await postJson(payload, 2);
+  shiftBusy = false;
+  btn.disabled = false; btn.textContent = '交代する';
+  if (!r.ok || !r.data || !r.data.ok) {
+    showToast((r.data && r.data.error) || '交代を送れませんでした。電波の良い所でもう一度押してください', 6000);
+    return;
+  }
+  const d = r.data.diff;
+  alert('🔁 交代を記録しました。'
+      + ((d !== null && d !== undefined && d !== 0) ? `\n（レジのお金の差：${d > 0 ? '+' : '−'}¥${Math.abs(d).toLocaleString()}）` : '')
+      + `\n\n次の人は自分のスマホでレジを開き、「${state.location.name}」を選んでください。\nお疲れさまでした。`);
+  clearSavedState();
+  location.reload();
+}
+
+// ── 2次：同じ場所の1次の残りを受け取る（二次販売レジだけ）──────────────────
+let hs2 = { busy: false, done: '', toldWait: '', cur: null };
+async function hs2Check_() {
+  if (!IS_2ND || !state.location || !state.location.id || !state.startReported) return;
+  const key = ppToday() + ':' + state.location.id;
+  if (hs2.busy || hs2.done === key) return;
+  if (document.getElementById('hs2-modal').classList.contains('show')) return;
+  hs2.busy = true;
+  try {
+    const url = `${state.GAS_URL}?action=get2ndHandover&loc=${encodeURIComponent(state.location.id)}&_cb=${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
+    const j = await Promise.race([
+      fetch(url, { redirect: 'follow' }).then(r => r.json()),
+      new Promise(res => setTimeout(() => res(null), 15000)),
+    ]);
+    if (!j || !j.ok) return;
+    if (j.available) { openHs2Modal_(j); return; }
+    if (j.reason === 'notClosed') {
+      if (hs2.toldWait !== key) { hs2.toldWait = key; showToast(`${j.from.name}（1次）はまだ締めていません。締めたら残りの受け取りが出ます`, 6000); }
+      return;   // 3分おきに見直す
+    }
+    hs2.done = key;   // 同じ場所の1次が無い・受け取り済み・回収済み・残り0
+  } catch (e) { console.warn('hs2Check_', e); }
+  finally { hs2.busy = false; }
+}
+function openHs2Modal_(j) {
+  hs2.cur = j;
+  const nm = pid => { const p = (state.allProducts || state.products || []).find(x => String(x.id) === String(pid)); return p ? (p.displayName || p.name) : pid; };
+  const priced = Object.keys(j.priced || {}).map(pid => `${nm(pid)}×${j.priced[pid]}`).join('・');
+  document.getElementById('hs2-body').innerHTML =
+    `<div style="margin-bottom:8px;"><b>${escHo_(j.from.name)}</b>（1次${j.fromUser ? '・' + escHo_(j.fromUser) + 'さん' : ''}）が締めた残りです。</div>`
+    + `<div style="font-size:13px;line-height:1.8;max-height:34vh;overflow-y:auto;">`
+    + (j.items || []).map(it => `${escHo_(it.name)}　<b>${it.qty}個</b>`).join('<br>') + `</div>`
+    + `<div style="margin-top:8px;font-weight:700;">合計 ${j.total}個${priced ? `（このレジでは ${escHo_(priced)}）` : ''}</div>`
+    + (j.alreadyMoved > 0 ? `<div style="opacity:.7;font-size:12px;margin-top:4px;">先にドライバーが運んだ ${j.alreadyMoved}個は引いてあります</div>` : '');
+  document.getElementById('hs2-modal').classList.add('show');
+}
+function closeHs2_() { document.getElementById('hs2-modal').classList.remove('show'); }
+async function hs2Answer_(take) {
+  if (hs2.busy) return;
+  hs2.busy = true;
+  const okBtn = document.getElementById('hs2-ok');
+  okBtn.disabled = true;
+  try {
+    const r = await postJson({ action: 'receive2ndHandover', locationId: state.location.id,
+                               userId: state.userId, userName: state.userName, none: !take }, 2);
+    if (!r.ok || !r.data || !r.data.ok) { showToast((r.data && r.data.error) || '送れませんでした。もう一度押してください', 6000); return; }
+    hs2.done = ppToday() + ':' + state.location.id;
+    closeHs2_();
+    if (take) {
+      showToast(`🔁 ${r.data.total || ''}個を受け取りました。納品に足しています…`, 4000);
+      try { await sd2ndTopUp_(); } catch (e) {}
+    } else {
+      showToast('受け取らない、で記録しました（残りはドライバーが回収します）', 5000);
+    }
+  } finally { hs2.busy = false; okBtn.disabled = false; }
+}
+setInterval(() => { try { if (IS_2ND && document.visibilityState === 'visible') hs2Check_(); } catch (e) {} }, 3 * 60 * 1000);
 
 // 残りの計算（納品＋移動−販売−賄い）。お茶も持っていくので含める
 function sw2ndStock_() {
@@ -5082,7 +5339,7 @@ async function confirmSw2nd_() {
   const refund  = Math.max(0, (state.paypayReceivedTotal || 0) - state.paypayAmount);
   const start2  = state.registerStart + state.cashSales - refund;
   const nonTea  = state.soldCount - (state.teaSoldCount || 0);
-  const firstF  = { baseGig: state.baseGigSalary, nonTeaSold: nonTea };
+  const firstF  = { baseGig: state.baseGigSalary, nonTeaSold: nonTea - inhNonTea_() };   // ★v3.79 インセンティブは自分が売った数
   const mkBonus = state['makanaiあり'] ? 0 : 300;
   const pay     = sw2ndPay1_(firstF, mkBonus, 0);
   const residualDetail = {};
@@ -5106,7 +5363,7 @@ async function confirmSw2nd_() {
       makanai: state['makanaiあり'] ? '有り' : '無し', lateMinutes: 0, latePenalty: 0,
       totalSalary: pay.total, incentive: pay.incentive, makanaiBonus: mkBonus,
       okibenGigPaid: [],
-      couponTotal: (state.history || []).filter(h => h.status === 'active').reduce((s, h) => s + (Number(h.couponAmount) || 0), 0),
+      couponTotal: couponAll_(),
       residual: {
         residualCount: Object.keys(residualDetail).reduce((s, k) => s + residualDetail[k], 0),
         residualDetail,
@@ -5180,8 +5437,11 @@ function sendIntermediateSale(method, amount, items, paypayReceived) {
     paypayAmount: state.paypayAmount,
     paypayReceivedTotal: state.paypayReceivedTotal || 0,
     productSales: state.productSales,
+    couponTotal:  couponOwn_(),   // ★v3.79 クーポン累計（販売中ログ14列目・自分の分）
     timestamp:    new Date().toISOString(),
   };
+  // ★v3.79 交代で引き継いだ分は前の人の行にある＝ここでは自分が打った分だけ送る（実況の販売員ごとの合計で二重にしない）
+  if (inh_()) { const o = ownSales_(); payload.soldCount = o.soldCount; payload.cashSales = o.cashSales; payload.paypayAmount = o.paypayAmount; payload.productSales = o.productSales; }
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload) })
     .catch(e => console.warn('intermediate sale sync error:', e));
   shadowSend_(payload);
@@ -5349,7 +5609,7 @@ function extGig2ndHtml_() {
 
 // ギャラ（calcFinal と同じ式）。置き弁の現金ギャラも含む
 function gigCalc_() {
-  const nonTeaSold   = state.soldCount - (state.teaSoldCount || 0);
+  const nonTeaSold   = ownNonTea_();   // ★v3.79 交代で引き継いだ分は前の人のもの＝インセンティブは自分が売った数だけ
   const makanaiBonus = IS_2ND ? 0 : (state['makanaiあり'] ? 0 : 300);
   const lateMinutes  = parseInt((document.getElementById('late-minutes') || {}).value) || 0;
   const latePenalty  = IS_2ND ? 0 : calcLatePenalty(lateMinutes);
@@ -5405,7 +5665,7 @@ async function calcExpected_(opts) {
   (state.products || []).filter(p => String(p.name || '').indexOf('お茶') >= 0).forEach(p => {
     sales += (Number((state.productSales || {})[p.id]) || 0) * (Number(p.price) || 0);
   });
-  const coupon = (state.history || []).filter(h => h.status === 'active').reduce((a, h) => a + (Number(h.couponAmount) || 0), 0);
+  const coupon = couponAll_();   // ★v3.79 交代で引き継いだ前の人のクーポンも入れる
   sales -= coupon;
   const pa = state.ppActual || {};
   const useActual = (pa.status === 'ok' || pa.status === 'waitNewer') && pa.found;   // ★v3.74 待っている間も今わかっている入金で出す
@@ -5558,7 +5818,8 @@ async function calcFinal() {
     // ★v3.66 固定ギャラの人にもインセンティブを足す（社長決定B）。基本だけ固定ギャラに置き換える。
     //   それまでは固定ギャラの人はインセンティブ0。v3.62 で締めのたびにスタッフ設定を読み直すようになり、
     //   12/4 神谷町 urara さん（I列 5,000円）が103個売ってインセンティブ0円になった（昨日までは付いていた）。
-    incentive   = nonTeaSold >= 20 ? Math.floor(nonTeaSold / state.incentiveUnit) * state.incentiveRate : 0;
+    const _own  = ownNonTea_();   // ★v3.79 交代で引き継いだ分は前の人のもの（そのギャラは回収でドライバーが決める）
+    incentive   = _own >= 20 ? Math.floor(_own / state.incentiveUnit) * state.incentiveRate : 0;
     totalSalary = (state.fixedSalary > 0 ? state.fixedSalary : state.baseGigSalary) + incentive + makanaiBonus - latePenalty;
   }
 
@@ -5588,7 +5849,7 @@ async function calcFinal() {
   document.getElementById('res-rate').textContent     = `${sellRate}%`;
   document.getElementById('res-incentive').textContent = IS_2ND
     ? '¥0（二次販売はギャラのみ）'
-    : `¥${incentive.toLocaleString()}（${nonTeaSold}個）`;
+    : (inh_() ? `¥${incentive.toLocaleString()}（あなた ${ownNonTea_()}個・引き継ぎ ${inhNonTea_()}個は含まない）` : `¥${incentive.toLocaleString()}（${nonTeaSold}個）`);   // ★v3.79
   document.getElementById('res-base').textContent     = `¥${(isSwitched_() ? state.sw2nd.first.baseGig : state.baseGigSalary).toLocaleString()}`;
   if (isSwitched_()) document.getElementById('res-incentive').textContent = `¥${incentive.toLocaleString()}（1次 ${state.sw2nd.first.nonTeaSold}個）`;
   document.getElementById('res-total').textContent    = `¥${totalSalary.toLocaleString()}`
@@ -6153,8 +6414,10 @@ async function rpSendReport_(payload, closingId, t0) {
   rpRenderFailed_(false); rpRenderSending_(true);
   let ok = false;
   try {
-    await rpPostWithRetry_(payload, 600000);
+    const jr = await rpPostWithRetry_(payload, 600000);
     ok = true;
+    // ★v3.79 交代した後の古い端末からの締め＝本部は書かない
+    if (jr && jr.handedOver) setTimeout(() => alert(`この拠点は ${jr.nextName || '次の人'} さんに交代済みです。\n締めは ${jr.nextName || '次の人'} さんが1日ぶんを出すので、この締めは記録していません。`), 300);
     rpQueueClear_(closingId);
     try { closingAck_('report', payload, closingId, true, 200, t0); } catch (e) {}
   } catch (e) {
@@ -6389,7 +6652,7 @@ async function submitFinalInner_() {
     //     締め画面に出て**二重に渡る**。同じ送信に載せて一蓮托生にする。
     //   ★金額は totalSalary に既に含まれている（レジから一緒に抜くため）。
     okibenGigPaid: (state.okibenGig && state.okibenGig.amount) ? state.okibenGig.dates : [],
-    couponTotal: (state.history || []).filter(h => h.status === 'active').reduce((s, h) => s + (Number(h.couponAmount) || 0), 0),  // 2026-07-08 Phase3 D1: クーポン値引累計→GAS col34（取消分は除外）
+    couponTotal: couponAll_(),  // 2026-07-08 Phase3 D1: クーポン値引累計→GAS col34（取消分は除外）
     /* 🔴 ★2026-09-16 v3.30【残数を報告と同じ1本の送信に載せる】社長報告 2026-09-16
          「青山で回収時に残数が表示されていない。販売スタッフは入力したと言う。直せなかった」。
        【何が起きていたか】残数は報告ログとは**別の2本目のPOST**（submitClosingResidual）で
@@ -6822,6 +7085,7 @@ setInterval(() => { try { if (sd2ndActive_() && document.visibilityState === 'vi
 
 async function enterFinalScreen() {
   if (!(await hoGateBeforeClose_())) return;   // ★v3.39 必ず取り直してから下の判定をする
+  if (!(await inheritGateBeforeClose_())) return;   // ★v3.79 交代の引き継ぎが読み込めていなければ先に取る
   if (!(await sd2ndGateBeforeClose_())) return;   // ★v3.58 二次販売・切り替えた2次：置いた分を必ず取り直す（取れなければ止める）
   /* ★2026-08-20 v3.27【拠点振替】受け取っていない振替があれば締めさせない。
      社長選択の逃げ道＝「すぐ確認できない時があるから後からでもできるように」。
