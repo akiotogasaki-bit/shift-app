@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- delivery v1.7 (2026-12-11) 【🏢 会社名】社長「配達先情報のカードに会社名も出してほしい」→ A案（見出しの一番上に大きく）。★配達カードと回収だけのカードの見出しの一番上に 🏢 会社名。名前はラベルと同じ＝オーダーSSの請求(領収)書宛名（納品書宛名の書き分けがあればそれ／無ければ1行目）、空なら会社名列。どちらも空なら出さない。要: メインGAS 2026-12-11（配達データT列「会社名」・getDeliveryOrders の company）。 -->
 <!-- delivery v1.6 (2026-12-07) 【翌日回収は翌日の日付に】社長「翌日回収の場合は翌日の日付のところに出るように」→ A。★回収欄に「翌日」がある注文は、配達日の翌日の画面で「♻️ この日の回収」の一覧に入り、回収だけの橙のカード（回収時間・住所・担当者・連絡先・「◯/◯ 配達分」）も時間順に並ぶ。配達が無い日でも日付の選択肢に出る。★配達日の画面では帯を「♻️ 回収は明日 ◯/◯（◯）」にし、その日の回収一覧には入れない。要: メインGAS v2026-12-07c（getDeliveryOrders の nextDayCollects）。 -->
 <!-- delivery v1.5 (2026-12-07) 【時間順・♻️ 回収あります】社長「時間が早い順に上から出るように」「回収がある場合は『回収あります』を大きく。そこに元データの住所、担当者の連絡先も」→ 一番上＋回収だけの一覧。★並び＝お届け時間の最初の時刻を時間として読む（今までは文字で比べていて「9:30～」が「16:00～」より後ろに来ていた）。「12時ごろ」「午後1時」も読む。読めない（確認中・時間未定）は一番下。★回収あり（回収欄が「有…」か回収時間あり）のカードは見出しのすぐ下に大きな「♻️ 回収あります」＝回収の時間・住所（🗺）・受取担当者・当日連絡先（タップで発信）。★日付の下に「♻️ この日の回収 ◯件」を回収の時間順で一覧（タップでそのカードへ）。GAS変更なし。 -->
 <!-- delivery v1.4 (2026-12-01) 【🚚 担当ドライバー】社長決定「配達の案件ごとにドライバーの名前を入れられるように」「アプリと予定表に出す」。★各配達先カードの見出しの右に担当名（未定なら「担当未定」）。入力はドライバーアプリ「担当」タブと Cockpit「今日の配達」だけ（ここは見るだけ＝入口を増やさない）。名前は getDeliveryOrders が一緒に返す（GAS @1025・/exec の回数は増えない）。 -->
@@ -505,6 +506,7 @@ function dvNextCardHtml_(n, j) {
   var encAddr = hasAddr ? encodeURIComponent(n.address) : '';
   return '<div id="dv-ncard-' + j + '" style="background:white;border:2px solid #E67E22;border-radius:12px;overflow:hidden;margin-bottom:12px;">'
     + '<div style="background:#E67E22;color:#fff;padding:12px 14px;">'
+    + (n.company ? '<div style="font-size:17px;font-weight:900;margin-bottom:4px;">🏢 ' + escDv_(n.company) + '</div>' : '')   // ★v1.7
     + '<div style="font-size:20px;font-weight:900;letter-spacing:1px;">♻️ 回収だけ</div>'
     + '<div style="font-size:16px;font-weight:800;margin-top:2px;">🕒 ' + escDv_(dvNextWhen_(n)) + '</div>'
     + '<div style="font-size:12px;opacity:0.9;margin-top:2px;">' + escDv_(dvMd_(n.deliveredDate)) + ' 配達分（' + escDv_(n.time || '時間未定') + '）　' + escDv_(n.orderNo || '') + '</div>'
@@ -584,7 +586,9 @@ function renderDeliveryOrders(orders, date) {
     // ★v1.4 担当ドライバー（ドライバーアプリ「担当」タブか Cockpit「今日の配達」で入れた名前。ここでは見るだけ）
     var drvName = (o.driver && o.driver.name) ? String(o.driver.name) : '';
     var drvTag = '<span style="background:' + (drvName ? '#FFFFFF' : 'rgba(255,255,255,0.18)') + ';color:' + (drvName ? '#1A3C5E' : '#fff') + ';padding:1px 8px;border-radius:8px;font-size:11px;font-weight:bold;white-space:nowrap;">🚚 ' + escDv_(drvName || '担当未定') + '</span>';
-    hdr.innerHTML = '<div style="font-size:13px;font-weight:bold;margin-bottom:2px;display:flex;align-items:center;gap:8px;"><span style="flex:1;">' + (o.time || '時間未定') + '</span>' + drvTag + '</div>'
+    // ★v1.7 🏢 会社名（見出しの一番上・大きく）
+    hdr.innerHTML = (o.company ? '<div style="font-size:17px;font-weight:900;margin-bottom:4px;line-height:1.3;">🏢 ' + escDv_(o.company) + '</div>' : '')
+      + '<div style="font-size:13px;font-weight:bold;margin-bottom:2px;display:flex;align-items:center;gap:8px;"><span style="flex:1;">' + (o.time || '時間未定') + '</span>' + drvTag + '</div>'
       + '<div style="font-size:12px;opacity:0.85;display:flex;align-items:center;gap:8px;"><span style="flex:1;min-width:0;">' + (o.address || '住所未定') + '</span>' + mapBtn + '</div>'
       + '<div style="font-size:10px;opacity:0.6;margin-top:2px;">' + (o.orderNo || '') + '</div>';
     card.appendChild(hdr);
