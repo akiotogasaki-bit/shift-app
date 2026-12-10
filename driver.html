@@ -1,4 +1,6 @@
 <!DOCTYPE html>
+<!-- driver v8.52 (2026-12-10) 【エリアの数字は納品ベース／置き先に他のエリア】社長決定A＋「他エリアは畳んで出す」。★実況のエリア別売れ行き：販売数／納品数は「納品があった拠点」で数える（予定・販売曜日・休止の印に関係なく）。％と棒は3区間予定がある拠点だけで、予定の無い拠点は「予定なし（数には入れ％から外した）」で名前を出す。12/10 赤坂＝平河町（月水金）が木曜に営業し、古い3区間予定に無かったため 43/47 から販売41・納品48 が抜けた。★巡回・車載を減らす・2次に置くの置き先：自分のエリアはそのまま上、その下に「▼ 他のエリア（n）」を畳んで出す（12/10 銀座→虎ノ門②を巡回から置けず手入力に逃げた）。車載を減らすは選び直しても数を消さない。要: メインGAS 2026-12-10c（朝の3区間予定を必ず1回）。 -->
+<!-- driver v8.51 (2026-12-10) 【途中で交代した販売員のギャラ】社長決定（設計_同じ場所の引き継ぎ_2026-12-10）「前の人の分は担当ドライバーが決める」。★回収で、その日その拠点に交代（register v3.79「🔁 交代する」／押さずに帰った人の引き継ぎ）があれば「🔁 途中で交代」の案内と「交代した人のギャラ」欄を出す（2次の追加ギャラと同じ欄・同じ送り方＝報告ログの合計ギャラに足して金庫の想定額から引く）。入れた額はメインGASが交代ログにも写す。★2次の受け取り（1次の残りを2次のレジが受け取った）は拠点振替と同じ「残数◯個は△△へ追加されました」で出る＝変更なし。要: メインGAS 2026-12-10b。 -->
 <!-- driver v8.50 (2026-12-10) 【M2 読みの切り替え：回収済み・休止の印を Firebase から】社長決定 A＝印は自動の読みも🔄も Firebase（🔄で取るレジの報告は /exec のまま）。スイッチは Firestore config/flags の drvStateFb（オフの間は従来どおり公開スナップショット→/exec）＝配り直さずに戻せる。読めない端末（PWA・ログイン前）は従来どおり。★回収・休止を押した時の Firebase への送りを、投げっぱなしから「返事を確かめ、届くまで3分粘る＋控えを置いて開き直した時に送り直す」へ（drvStateSend_）。古い印の送り直しは新しい押下で止める。★見た目・操作は変えない（版の告知なし）。自動休止（auto=1）は /exec のまま。→ 40_ドキュメント/計画_Firebase移行の段取り_2026-12-01.md -->
 <!-- driver v8.49 (2026-12-09) 【12:20以降の売り切れ補充】社長決定 2026-12-08＝0個になった商品は車にあれば置く（海苔弁3種2個・ほか1個）・営業終了30分前まで・メインが予定分を持つ日だけ。判定はメインGAS（byLoc.zeroFill）。画面は再分配の説明に「🍱 売り切れ補充」を1行足すだけ（青い数字は今のまま）。 -->
 <!-- driver v8.48 (2026-12-08) 【買い物に仕込みの分】社長「揚げなすはパック数切り上げで買い物のハナマサ」「カキフライは毎日20パック取り置き＝必要量−20P」「ハンバーグは毎日4パック取り置き・足りない分をハナマサで」→A（次の営業日の仕込みの分）。メインGAS が買い物リストに kind='仕込み' を毎日足す（業者が買い物先の食材・必要パック−食材マスタM列の取り置き）。行の下に「12/9（水）の仕込み 必要◯P−取り置き◯P」。 -->
@@ -2701,7 +2703,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.50';
+var DRIVER_VER_ = '8.52';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -5010,6 +5012,8 @@ const SECOND_SALE_AREA = '二次販売';
 let ccTransport = '';     // 円（文字列）
 let ccExtraGig  = '';     // ★v8.19 2次の追加ギャラ（円・文字列）
 let ccIs2nd     = false;  // 二次販売拠点か
+let ccShift     = null;   // ★v8.51 途中で交代した販売員（getDeclaredResidual.shift）
+function ccGigOn_() { return ccIs2nd || !!ccShift; }   // ★v8.51 追加ギャラ欄を出すか
 function is2ndLoc_(locId) {
   const l = (state.locations || []).find(x => String(x.id) === String(locId));
   return String((l && l.area) || '').trim() === SECOND_SALE_AREA;
@@ -5064,6 +5068,7 @@ async function openCashModal(id) {
       }).catch(() => {});
   }
   ccHandover  = null;      // ★2026-08-20 拠点振替（サーバーの応答で入る）
+  ccShift     = null;      // ★v8.51
   ccAfterClose = null;     // ★v8.42 締めた後に売れた分（サーバーの応答で入る）
 
   document.getElementById('cash-modal-title').textContent = loc.name;
@@ -5092,6 +5097,12 @@ async function openCashModal(id) {
          その数はこの拠点の残数ではなく**向こうの納品数**になっている。
          申告残数から引かないと、同じ弁当を2拠点で二重に数えることになる。 */
       ccHandover = (j.handover && Number(j.handover.total) > 0) ? j.handover : null;
+      // ★v8.51 途中で交代した人。記録済みのギャラがあれば既定値に入れる（サーバーは差分で足すので同じ額なら二重にならない）
+      ccShift = (j.shift && Array.isArray(j.shift.people) && j.shift.people.length) ? j.shift : null;
+      if (ccShift && !ccIs2nd && ccExtraGig === '') {
+        const g = ccShift.people.reduce((a, p) => a + (p.gig === null || p.gig === undefined ? 0 : Number(p.gig) || 0), 0);
+        if (g > 0) ccExtraGig = String(g);
+      }
       /* ★v8.42 締めた後に売れた分。サーバーが申告残数と報告のレジ金額に足し引き済みなので、ここは案内だけ。
          端末が持っている報告が古い（売れる前に読んだ）と金庫の差がずれるので、いまのレジ金額で上書きする。 */
       ccAfterClose = (j.afterClose && Number(j.afterClose.sales) > 0) ? j.afterClose : null;
@@ -5308,7 +5319,7 @@ function closeCashModal() {
   ccIsSpot = false; ccCoupon = '0'; ccSpot = null; ccSpotBusy = false;   // ★2026-08-06
   ccRoBusy = false;   // ★2026-09-09 v7.0
   ccStep = 1;         // ★2026-08-13 次に開く拠点も①残数から
-  ccTransport = ''; ccIs2nd = false;   // ★2026-08-13 交通費を次の拠点へ持ち越さない
+  ccTransport = ''; ccIs2nd = false; ccShift = null;   // ★v8.51   // ★2026-08-13 交通費を次の拠点へ持ち越さない
   ccExtraGig  = '';
   ccHandover = null;  // ★2026-08-20 振替の案内を次の拠点へ持ち越さない
   ccAfterClose = null;  // ★v8.42
@@ -5410,6 +5421,16 @@ function renderCashModal_(net) {
       acNote.innerHTML = `🍱 締めた後の販売 ${Number(ccAfterClose.count) || 0}個（現金 ¥${(Number(ccAfterClose.cash) || 0).toLocaleString()}／PayPay ¥${(Number(ccAfterClose.paypay) || 0).toLocaleString()}）を反映済み`
         + `<span class="cc-ho-sub">残数と金庫の基準には、もう入っています。</span>`;
     } else { acNote.style.display = 'none'; acNote.innerHTML = ''; }
+  }
+  // ★v8.51 途中で交代した販売員の案内
+  const shNote = document.getElementById('cc-shift-note');
+  if (shNote) {
+    if (ccShift && !ccIs2nd) {
+      shNote.style.display = '';
+      shNote.innerHTML = '🔁 途中で交代：' + ccShift.people.map(p =>
+          `${esc_(p.name || '前の人')}さん（${esc_(p.at || '')}まで・${Number(p.sold) || 0}個${p.how === '押さずに交代' ? '・交代を押さずに終了' : ''}${(p.diff !== null && p.diff !== undefined && p.diff !== 0) ? `・交代時の現金の差 ${p.diff > 0 ? '+' : '−'}¥${Math.abs(p.diff).toLocaleString()}` : ''}）→ ${esc_(p.next || '')}さん`).join('／')
+        + `<span class="cc-ho-sub">交代した人のギャラは②の「交代した人のギャラ」に入れてください（レジから抜いていません。入れた額は金庫の想定額から引きます）。</span>`;
+    } else { shNote.style.display = 'none'; shNote.innerHTML = ''; }
   }
   const hoNote = document.getElementById('cc-handover-note');
   const hoLeft = ccResidualTotal_();
@@ -5539,7 +5560,9 @@ function renderCashModal_(net) {
     if (tv2) tv2.textContent = ccTransport === '' ? '0' : (parseInt(ccTransport, 10) || 0).toLocaleString();
     const eg = document.getElementById('cc-field-extragig');   // ★v8.19
     if (eg) {
-      eg.style.display = showTransport ? '' : 'none';
+      eg.style.display = (showTransport || (ccShift && !ccNoCash && !onStep1)) ? '' : 'none';   // ★v8.51 交代した人のギャラ
+      const egl = eg.querySelector('.cc-label');
+      if (egl) egl.textContent = (ccShift && !ccIs2nd) ? '交代した人のギャラ' : '追加ギャラ';
       eg.classList.toggle('active', ccField === 'extraGig');
       document.getElementById('cc-val-extragig').textContent = ccExtraGig === '' ? '0' : (parseInt(ccExtraGig, 10) || 0).toLocaleString();
     }
@@ -5552,7 +5575,7 @@ function renderCashModal_(net) {
   document.getElementById('cash-modal-display').textContent =
     (ccField === 'cash')      ? '¥' + val.toLocaleString()
   : (ccField === 'transport') ? '¥' + val.toLocaleString() + '（交通費）'   // ★2026-08-13
-  : (ccField === 'extraGig')  ? '¥' + val.toLocaleString() + '（追加ギャラ）' // ★v8.19
+  : (ccField === 'extraGig')  ? '¥' + val.toLocaleString() + ((ccShift && !ccIs2nd) ? '（交代した人のギャラ）' : '（追加ギャラ）') // ★v8.19・v8.51
   : (ccField === 'coupon')    ? val.toLocaleString() + '枚（−¥' + (val * ccCouponYen).toLocaleString() + '）'
   :                             val.toLocaleString() + '個';
 
@@ -5574,7 +5597,7 @@ function renderCashModal_(net) {
     // ★2026-08-13 二次販売は交通費もレジから抜かれているので、想定額から引いて突き合わせる
     //   （引かないと必ず「交通費のぶん足りない」と出る）。
     const fee  = (ccIs2nd && ccTransport !== '' ? (parseInt(ccTransport, 10) || 0) : 0)
-               + (ccIs2nd && ccExtraGig  !== '' ? (parseInt(ccExtraGig,  10) || 0) : 0);   // ★v8.19 追加ギャラも抜かれている
+               + (ccGigOn_() && ccExtraGig  !== '' ? (parseInt(ccExtraGig,  10) || 0) : 0);   // ★v8.19 追加ギャラも抜かれている／★v8.51 交代した人のギャラも
     const diff = (ccIsSpot && ccSpot)
       ? ((val - (Number(ccSpot.startCash) || 0)) - (Number(ccSpot.expectCash) || 0))
       : (val - (net - fee));
@@ -5731,7 +5754,7 @@ async function confirmCash(kind) {
           //   サーバー側は「想定額 = レジ最終金額 − ギャラ − 交通費」で突き合わせ、
           //   現金売上（実現金＋ギャラ＋交通費−開始金）にも足す。
           ...(ccIs2nd ? { transportFee: (ccTransport === '' ? 0 : (parseInt(ccTransport, 10) || 0)) } : {}),
-          ...((ccIs2nd && ccExtraGig !== '') ? { extraGig: parseInt(ccExtraGig, 10) || 0 } : {}),   // ★v8.19
+          ...((ccGigOn_() && ccExtraGig !== '') ? { extraGig: parseInt(ccExtraGig, 10) || 0 } : {}),   // ★v8.19／★v8.51 交代した人のギャラ
         };
       const h1 = m2wSend_('cash', p1);   // ★v8.40 M2 書きの並走
       let j1;
@@ -8408,6 +8431,38 @@ function _svTargets_() {
   return mine.length ? mine : all;
 }
 
+/* ★2026-12-10 v8.52【置き先に他のエリアも出す】社長決定「他エリアは畳んで出す」。
+   12/10 銀座の智信さん「京橋で回収した車載を虎ノ門（神谷エリア）に全部おろしたいのができない。二次のみ」。
+   巡回・車載を減らすの置き先は _svTargets_（自分の主担当の拠点だけ）なので、他エリアの1次が出ず、
+   畳んである通常の移動フォーム（手入力）に逃げるしかなかった（12/10 は 13:08 に手入力で14個）。
+   → 自分のエリアは今までどおり上に。その下に「▼ 他のエリア（n）」を畳んで出し、押すとエリアごとに並ぶ。
+   ⚠ ピーク中の押し間違いを増やさないよう既定は畳んだまま。サーバー（supplyFromVehicle/reduceVehicleStock）は担当で断らない。 */
+let svOthersOpen = false;
+function _svOtherLocs_(mineList) {
+  const veh = _svVehicle_();
+  const seen = {};
+  (mineList || []).forEach(l => { seen[l.id] = 1; });
+  return (state.locations || []).filter(l =>
+      l && l.id && l.name && String(l.area || '').trim() && !rtHiddenLoc_(l) && (!veh || l.id !== veh.id) && !seen[l.id]
+      && !(typeof okibenOf_ === 'function' && okibenOf_(l.id)))   // エリアの無い拠点・置き弁は出さない
+    .sort((a, b) => String(a.area || '').localeCompare(String(b.area || ''), 'ja')
+                 || String(a.id).localeCompare(String(b.id)));
+}
+/* others を「▼ 他のエリア」の下にエリア見出しつきで描く。btn(l) が1拠点ぶんのボタンを返す。rerender は開閉の後に呼ぶ関数名 */
+function _svOthersHtml_(others, btn, rerender) {
+  if (!others.length) return '';
+  let h = `<button type="button" class="pt-others-tg" style="grid-column:1/-1;margin-top:10px;padding:10px;border:1.5px dashed #9aa3ad;border-radius:10px;background:#f6f7f9;color:#445;font-size:14px;font-weight:700;"`
+        + ` onclick="svOthersOpen=!svOthersOpen;${rerender}()">${svOthersOpen ? '▲ 他のエリアを閉じる' : '▼ 他のエリア（' + others.length + '）'}</button>`;
+  if (!svOthersOpen) return h;
+  let cur = null;
+  others.forEach(l => {
+    const a = String(l.area || '').trim() || 'エリア未設定';
+    if (a !== cur) { cur = a; h += `<div style="grid-column:1/-1;font-size:12px;font-weight:800;color:#667;margin:8px 0 2px;">${_esc(a)}エリア</div>`; }
+    h += btn(l);
+  });
+  return h;
+}
+
 /* ══════════════════════════════════════════════════════════════
    巡回（置く・下げる）  2026-08-15
    ══════════════════════════════════════════════════════════════
@@ -8774,14 +8829,16 @@ function ptRenderLocs_() {
   if (!box) return;
   // ★並びは拠点IDの昇順で固定（社長指示 2026-08-15）
   const list = _svTargets_().slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
-  box.innerHTML = list.map(l => {
+  const ptBtn = l => {
     const left = _locResidualTotal_(l.id);
     const few  = (left !== null && left <= 5);
     return `<button class="pt-loc" onclick="ptPickLoc('${_esc(l.id)}')">
       <span class="n">${_esc(l.name)}${few ? '<span class="pt-badge">少ない</span>' : ''}</span>
       <span class="m${few ? ' few' : ''}">${left === null ? '残りはレジの開始報告が入ると出ます' : '残り ' + left + '個'}</span>
     </button>`;
-  }).join('');
+  };
+  // ★v8.52 自分のエリアの下に「▼ 他のエリア」（畳んだまま）
+  box.innerHTML = list.map(ptBtn).join('') + _svOthersHtml_(_svOtherLocs_(list), ptBtn, 'ptRenderLocs_');
 }
 
 /* ★2026-12-01 v8.32【巡回の到着を残す】社長「到着の記録と照らし合わせて」→ 拠点をタップしても端末の中だけで、
@@ -8827,9 +8884,12 @@ function rvRender_() {
   const box = document.getElementById('rv-loc-list');
   if (box) {
     const list = _svTargets_().slice().sort((a, b) => String(a.id).localeCompare(String(b.id)));
-    box.innerHTML = list.map(l =>
-      `<button type="button" class="sv-loc${rvLoc === l.id ? ' on' : ''}" onclick="rvPick_('${_esc(l.id)}')">${_esc(l.name)}</button>`
-    ).join('');
+    const rvBtn = l =>
+      `<button type="button" class="sv-loc${rvLoc === l.id ? ' on' : ''}" onclick="rvPick_('${_esc(l.id)}')">${_esc(l.name)}</button>`;
+    // ★v8.52 自分のエリアの下に「▼ 他のエリア」（畳んだまま。選んである拠点が他エリアなら開けておく）
+    const rvOthers = _svOtherLocs_(list);
+    if (rvLoc && rvOthers.some(l => l.id === rvLoc)) svOthersOpen = true;
+    box.innerHTML = list.map(rvBtn).join('') + _svOthersHtml_(rvOthers, rvBtn, 'rvRender_');
   }
   // 商品＝いま車載にあるものだけ（無いものを下ろせるはずがない）
   const rows = document.getElementById('rv-rows');
@@ -8840,12 +8900,15 @@ function rvRender_() {
     rows.innerHTML = '<div class="rv-note">車載の残りが取れませんでした。先に画面を開き直してください。</div>';
     return;
   }
+  // ★v8.52 拠点を選び直す・他のエリアを開閉しても、入れた数を消さない
+  const rvKeep = {};
+  rows.querySelectorAll('input[data-pid]').forEach(i => { if (i.value !== '') rvKeep[i.getAttribute('data-pid')] = i.value; });
   rows.innerHTML = Object.keys(items)
     .filter(pid => (Number(items[pid]) || 0) > 0)
     .map(pid => `<div class="rv-row">
         <span class="rv-nm">${_esc(_moveProdName_(pid))}</span>
         <span class="rv-have">車載 ${items[pid]}個</span>
-        <input type="number" inputmode="numeric" min="0" max="${items[pid]}" data-pid="${_esc(pid)}" placeholder="0">
+        <input type="number" inputmode="numeric" min="0" max="${items[pid]}" data-pid="${_esc(pid)}" placeholder="0" value="${rvKeep[pid] !== undefined ? _esc(rvKeep[pid]) : ''}">
       </div>`).join('');
   rvSync_();
 }
@@ -8933,8 +8996,18 @@ function s2Render_() {
   const box = document.getElementById('s2-loc-list');
   if (box) {
     const pickedNm = (s2Open.find(l => l.id === s2Loc) || {}).name || '';
+    const s2Btn = l => `<button type="button" class="sv-loc${s2Loc === l.id ? ' on' : ''}" onclick="s2Pick_('${_esc(l.id)}')">${s2Loc === l.id ? '✓ ' : ''}${_esc(l.name)}${l.open ? ' <span style="font-size:11px;color:#1E8449;font-weight:700;">営業中</span>' : ''}</button>`;
+    /* ★v8.52 自分のエリアの2次を上に、他のエリアの2次は「▼ 他のエリア」の下に畳む。
+       エリアは2次の元になる1次（key）の主担当で見る。主担当が分からない2次（セカンド◯◯など）は上に残す＝隠さない。 */
+    const s2LocById = {};
+    (state.locations || []).forEach(x => { if (x && x.id) s2LocById[x.id] = x; });
+    const s2Other = l => { const k = s2LocById[l.key || ''] || null; return !!(k && k.defaultDriverId && k.defaultDriverId !== state.userId); };
+    const s2Mine = s2Open.filter(l => !s2Other(l));
+    const s2Oth  = s2Open.filter(s2Other).map(l => Object.assign({}, l, { area: (s2LocById[l.key] || {}).area || '' }))
+                         .sort((a, b) => String(a.area).localeCompare(String(b.area), 'ja'));
+    if (s2Loc && s2Oth.some(l => l.id === s2Loc)) svOthersOpen = true;
     box.innerHTML = s2Open.length
-      ? s2Open.map(l => `<button type="button" class="sv-loc${s2Loc === l.id ? ' on' : ''}" onclick="s2Pick_('${_esc(l.id)}')">${s2Loc === l.id ? '✓ ' : ''}${_esc(l.name)}${l.open ? ' <span style="font-size:11px;color:#1E8449;font-weight:700;">営業中</span>' : ''}</button>`).join('')
+      ? s2Mine.map(s2Btn).join('') + _svOthersHtml_(s2Oth, s2Btn, 's2Render_')
         + `<div class="s2-picked" style="grid-column:1/-1;">${pickedNm ? '置く先：' + _esc(pickedNm) : '↑ 置く先をえらんでください'}</div>`
       : '<div class="rv-note">2次の場所が読めませんでした。閉じて開き直してください。</div>';
   }
@@ -10950,9 +11023,9 @@ function _rtPaceCountsPid_(pid) {
 /* エリアの売れ行き。perLoc は renderAreaMatrix が作る [{loc, sales}, …]
    @return {{na:boolean, plan:number, sold:number, rate:number, skip:string[]}} */
 function _rtAreaPace_(perLoc, area) {
-  const out = { na: true, plan: 0, sold: 0, deliv: 0, rate: 0, skip: [], day: 0, b1: 0, b2: 0, veh: 0, vehKnown: false };
-  const bp = (rtBandPlan && rtBandPlan.loc) ? rtBandPlan.loc : null;
-  if (!bp) return out;
+  const out = { na: true, plan: 0, sold: 0, soldPlan: 0, deliv: 0, rate: 0, skip: [], noPlan: [], day: 0, b1: 0, b2: 0, veh: 0, vehKnown: false };
+  /* ★v8.52 3区間予定が取れない日も、販売数／納品数は出す（％と棒だけ出さない） */
+  const bp = (rtBandPlan && rtBandPlan.loc) ? rtBandPlan.loc : {};
   const upTo = _rtBandsUpTo_();
   /* ★2026-09-30 v7.7【分母から「売らない拠点」を外す】社長「棒グラフの数字がおかしい」（9/29 ドライバー報告）。
      9/29 実測：赤坂52%（休止のパソナ②の予定21個が分母に残った）／銀座69%（置き弁アスエネ34個。
@@ -10962,27 +11035,49 @@ function _rtAreaPace_(perLoc, area) {
   const now = new Date();
   const pastNoon = now.getHours() >= 12;
   let n = 0;
+  out.noPlan = [];   // ★v8.52 納品はあるのに3区間予定が無い拠点（数には入れる・％からだけ外す）
   perLoc.forEach(pl => {
     const id = String(pl.loc.id).trim();
     const nm = pl.loc.displayName || pl.loc.name;
-    if (pl.status === 'inactive')           { out.skip.push(nm + '（休止）');   return; }
     if (okibenOf_(id))                      { out.skip.push(nm + '（置き弁）'); return; }
-    if (pastNoon && pl.status === 'none')   { out.skip.push(nm + '（未開始）'); return; }
+    /* 🔴 ★2026-12-10 v8.52【社長決定A】**エリアの販売数／納品数は「納品があった拠点」で数える。**
+       社長「マトリクスに関しても納品があった所をベースに考えないとおかしいよね？」
+       12/10 赤坂：平河町（販売曜日は月水金）が木曜に営業したのに、3区間予定に無いので
+       「数えていない拠点」に入り、エリアの 43/47 から販売41・納品48 が丸ごと抜けた。
+       → 納品がある拠点は、予定・販売曜日・休止の印に関係なく 販売数と納品数 に入れる。
+         ％（予定比）と棒は予定がある拠点だけ（予定の無い拠点は名前を出す）。
+       ⚠ 納品が無い拠点は従来どおり（休止・未開始・予定なし は数えない）。置き弁は日中の販売が上がらないので外す。 */
+    let dlv = 0;
+    Object.keys(pl.delivery || {}).forEach(pid => { if (_rtPaceCountsPid_(pid)) dlv += Number(pl.delivery[pid]) || 0; });
+    if (dlv <= 0) {
+      if (pl.status === 'inactive')         { out.skip.push(nm + '（休止）');   return; }
+      if (pastNoon && pl.status === 'none') { out.skip.push(nm + '（未開始）'); return; }
+    }
+    if (dlv > 0) {
+      out.deliv += dlv;
+      Object.keys(pl.sales || {}).forEach(pid => {
+        if (_rtPaceCountsPid_(pid)) out.sold += Number(pl.sales[pid]) || 0;
+      });
+    }
     const b = bp[id];
-    if (!b) { out.skip.push(nm); return; }
+    const planOk = !!b && !(pastNoon && pl.status === 'none') && pl.status !== 'inactive';
+    if (!planOk) {
+      if (dlv > 0) { out.noPlan.push(nm); return; }
+      out.skip.push(nm); return;
+    }
+    /* ％の分子（予定比）は予定がある拠点の販売だけ。sold は上で全拠点ぶん足しているので別に持つ */
+    Object.keys(pl.sales || {}).forEach(pid => {
+      if (!_rtPaceCountsPid_(pid)) return;
+      out.soldPlan += Number(pl.sales[pid]) || 0;
+      if (dlv <= 0) out.sold += Number(pl.sales[pid]) || 0;   // 納品が読めない拠点も予定があれば販売は数える（従来どおり）
+    });
     for (let i = 0; i < upTo; i++) out.plan += Number(b[i]) || 0;
     /* 棒の目盛り＝1日ぶん。線の位置に 区間1／区間1+2 も要る */
     out.b1  += Number(b[0]) || 0;
     out.b2  += Number(b[1]) || 0;
     out.day += (Number(b[0]) || 0) + (Number(b[1]) || 0) + (Number(b[2]) || 0);
-    Object.keys(pl.sales || {}).forEach(pid => {
-      if (_rtPaceCountsPid_(pid)) out.sold += Number(pl.sales[pid]) || 0;
-    });
     /* ★v7.9 大きい数字を「販売数／納品数」にする。納品は実況マトリクスと同じ実効納品（生納品＋移動±）。
-       ⚠ 数えるのは**棒に入れた拠点だけ**（休止・置き弁・未開始は外す）＝分子と分母の顔ぶれを揃える。 */
-    Object.keys(pl.delivery || {}).forEach(pid => {
-      if (_rtPaceCountsPid_(pid)) out.deliv += Number(pl.delivery[pid]) || 0;
-    });
+       ★v8.52 販売数・納品数は上（納品がある拠点すべて）で足し済み。ここでは足さない。 */
     n++;
   });
   /* ★2026-10-01 v8.0【社長「知りたいのは、他社製品も含むエリア毎の売れ行き、残り具合」】
@@ -10996,7 +11091,7 @@ function _rtAreaPace_(perLoc, area) {
   /* 予定がまだ小さいうちは判定しない。1〜2個の差で数百%に振れて意味を成さないため。 */
   if (!n || out.plan < 8) return out;
   out.na = false;
-  out.rate = out.sold / out.plan * 100;
+  out.rate = out.soldPlan / out.plan * 100;   // ★v8.52 予定比は予定がある拠点の販売だけで割る
   return out;
 }
 
@@ -11018,7 +11113,7 @@ function _rtAreaPace_(perLoc, area) {
 function _rtPaceBar_(p) {
   if (p.na || !(p.day > 0)) return '<span class="rt-bar"></span>';
   const pc = (v) => Math.max(0, Math.min(100, v / p.day * 100));
-  const t1 = pc(p.b1), t2 = pc(p.b1 + p.b2), w = pc(p.sold);
+  const t1 = pc(p.b1), t2 = pc(p.b1 + p.b2), w = pc(p.soldPlan !== undefined ? p.soldPlan : p.sold);   // ★v8.52 棒は予定がある拠点の販売
   const upTo = _rtBandsUpTo_();
   const goal = (upTo === 1) ? t1 : (upTo === 2) ? t2 : 100;
   const base = Math.min(w, goal);
@@ -11033,19 +11128,30 @@ function _rtPaceBar_(p) {
        + '</span>';
 }
 function _rtPaceMeta_(p) {
+  /* ★v8.52 予定の無い拠点は「販売数／納品数には入れた・％からだけ外した」と分かるように別に出す */
+  const np = (p.noPlan && p.noPlan.length) ? ` ・予定なし（数には入れ％から外した）: ${p.noPlan.map(rtEscapeHtml).join('、')}` : '';
   if (p.na) {
-    return rtBandPlan ? 'このエリアは3区間予定がありません' : '3区間予定を読み込めませんでした';
+    return (rtBandPlan ? 'このエリアは3区間予定がありません' : '3区間予定を読み込めませんでした') + np;
   }
-  const d = Math.round(p.sold - p.plan);
-  return `販売 ${Math.round(p.sold)} / 本日予定 ${Math.round(p.day)}`
+  const sp = (p.soldPlan !== undefined) ? p.soldPlan : p.sold;
+  const d = Math.round(sp - p.plan);
+  return `販売 ${Math.round(sp)} / 本日予定 ${Math.round(p.day)}`
        + ` ・いまは ${Math.round(p.plan)}（${d >= 0 ? '+' : ''}${d}個）`
-       + (p.skip.length ? ` ・数えていない拠点: ${p.skip.map(rtEscapeHtml).join('、')}` : '');
+       + (p.skip.length ? ` ・数えていない拠点: ${p.skip.map(rtEscapeHtml).join('、')}` : '')
+       + np;
 }
 /* ★2026-09-30 v7.9【社長指示】大きい数字＝**販売数／納品数**（実況マトリクスの合計行と同じ形）。
    その下に**いまの時間帯までの販売予定に対する％**（〜12:00は12:00まで／〜12:20は12:20まで／以降は本日）。
    ※以前は「いまの線に対する過不足の個数（例 -33）」を出していた。 */
 function _rtPacePct_(p) {
-  if (p.na) return '—';
+  /* ★v8.52 予定が無くても納品があれば 販売数／総量 と残りは出す（％だけ出さない） */
+  if (p.na) {
+    if (!(p.deliv > 0)) return '—';
+    const t0 = Math.round(p.deliv + p.veh);
+    const v0 = p.vehKnown ? `（車${Math.round(p.veh)}）` : '（車は未取得）';
+    return `<span class="rt-sd"><b>${Math.round(p.sold)}</b>/${t0}</span>`
+         + `<span class="rt-rate">残り${Math.max(0, t0 - Math.round(p.sold))}${v0}・予定比は出せません</span>`;
+  }
   const upTo = _rtBandsUpTo_();
   const lbl  = (upTo === 1 ? '12:00' : upTo === 2 ? '12:20' : '本日') + 'の予定比';
   /* ★v8.0 分母＝エリアの総量（棚＋車の残り・他社込み）。その下に「残り◯（車◯）」。
@@ -11793,6 +11899,7 @@ function rtEscapeHtml(s) {
          社長指示「回収でドライバーが拠点をタップした時は『残数は〜に追加されました』と表示。
          金庫の金額だけドライバーが確認して入力」。 -->
     <div class="cc-handover" id="cc-handover-note" style="display:none;"></div>
+    <div class="cc-handover" id="cc-shift-note" style="display:none;"></div>
     <div class="cc-handover" id="cc-afterclose-note" style="display:none;background:#FFF8E1;border-color:#FFD54F;"></div>
     <!-- ★2026-08-03 残った弁当は商品ごとに入力する（行をタップして数字を打つ） -->
     <div class="cc-list" id="cc-residual-list"></div>
