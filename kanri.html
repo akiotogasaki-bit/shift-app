@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.52 (2026-12-11) 【仕込み：米の表記】社長「白米は小数点切り上げて総kg・8キロ・7キロ・6キロを組み合わせて（51キロだと 8x4 7x1 6x2）」「パックじゃなくてケース（1ケース24キロ）」「玄米も翌日以降はカウントと1ケース24キロのケース表示も」。★当日の紙（s4IsTodayFmt）の白米＝人前・総kg（切り上げ）・8/7/6kgの組み合わせ（炊く回数がいちばん少ない組み方・ちょうど組めない量（土日の配達だけ）は総kgだけ）・ケース。★翌日・土日月の紙＝白米の袋(P)をケース（24kg・小数1けた）に、玄米はカウントの横にケースも。当日の玄米は今まで通り。★当日の紙のひじき（SHK011）は人前だけ→材料のg数も出す（社長「ひじきはg数も書いて」）。GAS変更なし。 -->
 <!-- kanri.html v4.51 (2026-12-11) 【盛り出し時刻：前半に毎日の遅れ15分を上乗せ】社長「前半部分で１５分の遅れが毎日出ている。これはかかるものとして、１５分を食数で割って1個あたりの時間を増やして」。★前半の全行（配達含む）の1個あたりの秒数に、900秒÷その日の前半の食数を足す＝前半はちょうど15分長くなる。後半は変えない。GAS変更なし。 -->
 <!-- kanri.html v4.50 (2026-12-10) 【盛り出し時刻：後半の順番】社長「満腹 メンチを後半の頭に」「その次は 鯖から カキフライ カキハン エビハン 豚生姜焼き 茄子炒め 全六しゃけ」。後半＝満腹→メンチ→鯖から→カキフライ→カキハン→エビハン→生姜焼き→茄子味噌→全六鮭→（順番に無い品）→他社玄米。GAS変更なし。 -->
 <!-- kanri.html v4.49 (2026-12-10) 【仕込み：豚2品の合計は0.63前】社長「豚こまの合計は0.63をかける前の数字だよ」。★「豚2品の合計」の豚こまを、各品の0.63倍後の足し算から、掛ける前の必要量の足し算に（12/11＝2,397g→3,805g）。各品の行は0.63倍のまま。GAS変更なし。 -->
@@ -758,6 +759,9 @@ body {
   margin-top: 2px;
 }
 .rice-pack-sub { font-size: 11px; color: #888; font-weight: normal; }
+.rice-kg { font-size: 22px; font-weight: 900; color: #4e342e; margin-top: 2px; }
+.rice-combo { font-size: 17px; font-weight: bold; color: #1a3c5e; margin-top: 2px; }
+.rice-combo span { display: inline-block; border: 1.5px solid #1a3c5e; border-radius: 4px; padding: 0 4px; margin: 1px 2px; }
 .kaito-title {
   font-size: 12px;
   font-weight: bold;
@@ -1628,6 +1632,20 @@ body {
   #tab-sheet4 .rice-amount    { font-size: 19px; margin: 0; }
   #tab-sheet4 .rice-pack      { font-size: 26px; margin: 0; }
   #tab-sheet4 .rice-pack-sub  { display: none; }
+  #tab-sheet4 .rice-item-t    { flex-wrap: wrap; flex: 2; }
+  #tab-sheet4 .rice-name, #tab-sheet4 .rice-order, #tab-sheet4 .rice-amount, #tab-sheet4 .rice-pack, #tab-sheet4 .rice-kg { white-space: nowrap; }
+  #tab-sheet4 .rice-title     { font-size: 18px; }
+  #tab-sheet4 .rice-item .rice-pack { font-size: 22px; }
+  #tab-sheet4 .rice-box  { padding: 2px 4px; }
+  #tab-sheet4 .rice-items, #tab-sheet4 .rice-box { gap: 4px; }
+  #tab-sheet4 .rice-items.rice-nt .rice-order  { font-size: 25px !important; }
+  #tab-sheet4 .rice-items.rice-nt .rice-amount { font-size: 16px !important; }
+  #tab-sheet4 .rice-items.rice-nt .rice-pack   { font-size: 20px !important; }
+  #tab-sheet4 .rice-items.rice-nt .rice-name   { font-size: 19px !important; }
+  #tab-sheet4 .rice-kg        { font-size: 26px; margin: 0; }
+  #tab-sheet4 .rice-combo     { font-size: 22px; margin: 0; white-space: nowrap; }
+  #tab-sheet4 .rice-combo span { border: 1.5px solid #222; padding: 0 3px; margin: 0 1px; }
+  #tab-sheet4 .rice-case      { margin-left: 6px !important; }
   #tab-sheet4 .kaito-item  { flex-direction: row; align-items: baseline; gap: 4px; }
   #tab-sheet4 .kaito-main  { font-size: 30px; }
   #tab-sheet4 .kaito-actual{ font-size: 16px; }
@@ -2518,7 +2536,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.51'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.52'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -3460,7 +3478,7 @@ let s4PrintDay = '';
 const S4_NEXT_PACK_CEIL = ['ING:9'];
 // ★v4.48 当日の紙の表記（社長 2026-12-10「当日分だけ。翌日は今まで通り」）
 const S4_T_HIDE     = ['ING:16', 'ING:17'];          // 穴子・明太子＝当日の紙には出さない（全体の紙も）
-const S4_T_PORTION  = ['SHK011', 'SHK009'];          // ひじき・あいもり玉子＝人前だけ
+const S4_T_PORTION  = ['SHK009'];          // あいもり玉子＝人前だけ（★v4.52 ひじき SHK011 は社長「g数も書いて」で材料の行を出す）
 const S4_T_TSUKUNE  = 'ING:14';                      // つくね＝5本で1P。246本なら「49P +1本」
 const S4_T_PORK     = ['SHK026', 'SHK027'];          // 豚の生姜焼き・豚肉と茄子の味噌炒め
 const S4_T_PORK_ING = '豚こま', S4_T_PORK_RATE = 0.63, S4_T_ONION = 'むき玉ねぎ';
@@ -3550,6 +3568,24 @@ function s4GenmaiCount(amt, unit) {
   const u = String(unit || '').trim().toLowerCase();
   const kg = (u === 'g') ? (amt || 0) / 1000 : (amt || 0);
   return Math.round(kg / 9 * 10) / 10;
+}
+/** ★v4.52 米のkg（単位g/kgどちらでも）。1ケース＝24kg（社長 2026-12-11・白米も玄米も） */
+function s4RiceKg(amt, unit) {
+  const u = String(unit || '').trim().toLowerCase();
+  return (u === 'g') ? (amt || 0) / 1000 : (amt || 0);
+}
+const S4_RICE_CASE_KG = 24;
+function s4RiceCase(amt, unit) { return Math.round(s4RiceKg(amt, unit) / S4_RICE_CASE_KG * 10) / 10; }
+/** ★v4.52 当日の白米：総kg（切り上げ）を 8kg・7kg・6kg の釜で炊く組み合わせ。社長「51キロだと 8x4 7x1 6x2」。
+   炊く回数がいちばん少ない組み方＝回数n＝ceil(kg/8)、6n を超えた分を 8kg（+2）と 7kg（+1）に振る。
+   ちょうど組めない量（1〜5・9〜11・17kg＝土日の配達だけ）は組み合わせを出さず総kgだけ（社長 12-11）。 */
+function s4RiceCombo(kgTotal) {
+  const T = Math.ceil(kgTotal - 1e-9);
+  if (T <= 0) return { kg: 0, parts: [], over: 0 };
+  let n = Math.ceil(T / 8);
+  if (6 * n > T) return { kg: T, parts: [], over: 0 };   // ちょうど組めない＝kgだけ
+  const extra = T - 6 * n, a = Math.floor(extra / 2), b = extra % 2, c = n - a - b;
+  return { kg: T, parts: [[8, a], [7, b], [6, c]].filter(x => x[1] > 0), over: 0 };
 }
 
 // 印刷見出しの区分ラベル（合計＝1日分／午前＝1便／午後＝2便）
@@ -3696,21 +3732,33 @@ function s4BuildSectionHTML(sec) {
     return (r === Math.floor(r) ? String(Math.floor(r)) : r.toFixed(1)) + u;
   }
 
+  // ★v4.52 当日の紙は白米を「総kg＋8/7/6kgの組み合わせ＋ケース」。翌日以降は白米・玄米ともケース（24kg）も出す
+  const riceTodayFmt = s4IsTodayFmt();
+  const riceCombo = s4RiceCombo(s4RiceKg(rice.hakumai.amount, rice.hakumai.unit));
   const riceHTML = `
     <div class="rice-box">
       <span class="rice-title">🍚 米</span>
-      <div class="rice-items">
+      <div class="rice-items${riceTodayFmt ? '' : ' rice-nt'}">
+        ${riceTodayFmt ? `
+        <div class="rice-item rice-item-t">
+          <div class="rice-name">白米</div>
+          <div class="rice-order">${rice.hakumai.orderCount || 0}<span class="rice-order-sub">人前</span></div>
+          <div class="rice-kg">${riceCombo.kg}kg</div>
+          <div class="rice-combo">${riceCombo.parts.map(x => `<span>${x[0]}kg×${x[1]}</span>`).join('')}</div>
+          <div class="rice-pack">${s4RiceCase(rice.hakumai.amount, rice.hakumai.unit).toFixed(1)}ケース</div>
+        </div>` : `
         <div class="rice-item">
           <div class="rice-name">白米</div>
           <div class="rice-order">${rice.hakumai.orderCount || 0}<span class="rice-order-sub">人前</span></div>
           <div class="rice-amount">${fmtRiceAmount(rice.hakumai.amount, rice.hakumai.unit)}</div>
-          <div class="rice-pack">${rice.hakumai.packCeil || 0}P<span class="rice-pack-sub">（袋）</span></div>
-        </div>
+          <div class="rice-pack">${s4RiceCase(rice.hakumai.amount, rice.hakumai.unit).toFixed(1)}ケース<span class="rice-pack-sub">（24kg）</span></div>
+        </div>`}
         <div class="rice-item">
           <div class="rice-name">玄米</div>
           <div class="rice-order">${rice.genmai.orderCount || 0}<span class="rice-order-sub">人前</span></div>
           <div class="rice-amount">${fmtRiceAmount(rice.genmai.amount, rice.genmai.unit)}</div>
           <div class="rice-pack">${s4GenmaiCount(rice.genmai.amount, rice.genmai.unit).toFixed(1)}<span class="rice-pack-sub">カウント（9kg）</span></div>
+          ${riceTodayFmt ? '' : `<div class="rice-pack rice-case">${s4RiceCase(rice.genmai.amount, rice.genmai.unit).toFixed(1)}ケース<span class="rice-pack-sub">（24kg）</span></div>`}
         </div>
       </div>
     </div>`;
