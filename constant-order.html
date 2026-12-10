@@ -169,6 +169,8 @@
 <script>
 // ════════════════════════════════════════════
 //  ★v5.9 (2026-11-25) 注文単位（例 数える＝箱・頼む＝ケース）。発注点の表示と発注の数の単位に使う。
+//  ★v6.1 (2026-12-11) 社長「定期以外の買い物は毎日チェックできるように」→ 買い物タブ①は毎日全品（GAS側で曜日を外した）。
+//       読み込めなかった時、①が空欄のまま黙っていた（12/10「リストが出なかった」）→「読み込み中…」と「読み込めませんでした［もう一度読む］」を出す。
 //  ★v6.0 (2026-12-07) 「まとめて保存」を1回の通信に（GAS saveConstantOrderInputBatch）＋買い物タブは送る前に買い物リストの確認画面
 //       （買う物を買い物先ごと・在庫ありで買わない物・まだ数えていない品目を赤で）。12/6 枝豆までで止まりハナマサがドライバーに出なかった件。
 //  ★v5.9b (2026-12-07) 社長「買い物のチェックを毎日出せるように（ベースは水曜と日曜）」→ A。臨時で頼んだ物は**今日の**ドライバーの買い物リストへ（GAS addExtraShopping）。文言だけ直した。
@@ -264,10 +266,10 @@ function panelInner(t) {
   }
   if (t.type === 'shop') {   // ★v5.2 臨時の買い物 → ドライバーの買い物リストへ
     return `
-      <div class="hint">ドライバーの買い物は<b>水曜と日曜</b>がベース。朝に ①の在庫を数えると、足りない分が<b class="c-shop">自動で</b>ドライバーに届きます。<br>
+      <div class="hint">①の在庫は<b>毎日</b>数えられます。数えて保存すると、足りない分が<b class="c-shop">自動で</b>今日のドライバーの買い物リストに届きます（毎回買う品目は水曜・日曜）。<br>
         ②③は追加で頼みたい物。「ドライバーに頼む」を押すと、<b>今日の</b>買い物リストに入ります（毎日頼めます）。</div>
       <div class="status" id="${sId}"></div>
-      <div class="listwrap" id="shopchk-${t.key}"></div>
+      <div class="listwrap" id="shopchk-${t.key}"><div class="empty">① 在庫チェック：読み込み中…</div></div>
       <div class="plabel c-shop" style="margin:14px 12px 0">② ③ 追加で頼む</div>
       <div class="listwrap" id="picks-${t.key}"></div>
       <div class="listwrap" id="${iId}"></div>
@@ -381,12 +383,25 @@ async function loadStock(date, oStatus) {
       renderShopCheck_(data.shopCheck || null);   // ★v5.4
       return;
     } catch (e) {
-      if (k === 2) { if (oStatus) { oStatus.textContent = '取得エラー: ' + e.message + '（🔄で再読込）'; oStatus.className = 'status err'; } return; }
+      if (k === 2) {
+        if (oStatus) { oStatus.textContent = '取得エラー: ' + e.message + '（🔄で再読込）'; oStatus.className = 'status err'; }
+        // ★v6.1 買い物タブ①も黙らせない（入力欄が出ている時は消さない）
+        const sc = document.getElementById('shopchk-shopping');
+        if (sc && !sc.querySelector('input.stock')) sc.innerHTML = '<div class="empty" style="color:#C0392B;font-weight:700">① 在庫チェックを読み込めませんでした（混み合っています）<br>'
+          + '<button class="act-btn shop" style="margin-top:10px" onclick="shopChkRetry_(this)">🔄 もう一度読む</button></div>';
+        return;
+      }
       await new Promise(r => setTimeout(r, 1200 * (k + 1)));
     }
   }
 }
 
+// ★v6.1 買い物タブ①の読み直し
+function shopChkRetry_(btn) {
+  btn.disabled = true; btn.textContent = '読み込み中…';
+  const sel = document.getElementById('dateSel');
+  loadStock(sel ? sel.value : '', null);
+}
 function renderStock(t, data) {
   const el = document.getElementById('items-' + t.key);
   const info = document.getElementById('dowInfo');
@@ -605,7 +620,7 @@ function renderShopCheck_(sc) {
   const items = sc.items || [];
   if (!items.length) {
     el.innerHTML = '<div class="plabel c-shop" style="margin:10px 12px 0">① 在庫チェック（' + escHtml(sc.dateLabel) + '分）</div>'
-      + '<div class="empty">' + (sc.isShopDay ? '今日チェックする買い物の品目はありません。' : '買い物の在庫チェックは水曜と日曜です。') + '</div>';
+      + '<div class="empty">' + '今日チェックする買い物の品目はありません。' + '</div>';
     return;
   }
   const stores = [];
