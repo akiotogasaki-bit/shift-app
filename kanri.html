@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.53 (2026-12-11) 【仕込み：ポジションの紙】社長「揚げ場：カキフライは最後・かつ重表記ではなくとんかつの枚数だけ」「調理場：照り焼きの肉1枚につき照りタレ10g（表示順は変更なし）」「スチコン前の順番」「日替わり鮭にする」。★揚げ場の紙のカツ重（SHK028）は見出しを出さず「とんかつ ◯枚」の1行（S4_POS_ONLY_ING）。★調理場のソース・タレの最後に照りタレ＝照り焼き（SHK004・全六なし_照り焼き SHK014）の鶏もも正肉の枚数×レシピ「照りタレ」（1枚10g・レシピアプリに登録）。★順番の見出しは揚げ場だけ「揚げる順番」、ほかは「作る順番」。★当日の紙で全六なし_鮭（SHK022）・全六あり_鮭（SHK020）を「日替わり鮭」と表記。★並び順そのもの（揚げ場にカキフライ・スチコン前の13段）は Firebase 店の設定の order。GAS変更なし。 -->
 <!-- kanri.html v4.52 (2026-12-11) 【仕込み：米の表記】社長「白米は小数点切り上げて総kg・8キロ・7キロ・6キロを組み合わせて（51キロだと 8x4 7x1 6x2）」「パックじゃなくてケース（1ケース24キロ）」「玄米も翌日以降はカウントと1ケース24キロのケース表示も」。★当日の紙（s4IsTodayFmt）の白米＝人前・総kg（切り上げ）・8/7/6kgの組み合わせ（炊く回数がいちばん少ない組み方・ちょうど組めない量（土日の配達だけ）は総kgだけ）・ケース。★翌日・土日月の紙＝白米の袋(P)をケース（24kg・小数1けた）に、玄米はカウントの横にケースも。当日の玄米は今まで通り。★当日の紙のひじき（SHK011）は人前だけ→材料のg数も出す（社長「ひじきはg数も書いて」）。GAS変更なし。 -->
 <!-- kanri.html v4.51 (2026-12-11) 【盛り出し時刻：前半に毎日の遅れ15分を上乗せ】社長「前半部分で１５分の遅れが毎日出ている。これはかかるものとして、１５分を食数で割って1個あたりの時間を増やして」。★前半の全行（配達含む）の1個あたりの秒数に、900秒÷その日の前半の食数を足す＝前半はちょうど15分長くなる。後半は変えない。GAS変更なし。 -->
 <!-- kanri.html v4.50 (2026-12-10) 【盛り出し時刻：後半の順番】社長「満腹 メンチを後半の頭に」「その次は 鯖から カキフライ カキハン エビハン 豚生姜焼き 茄子炒め 全六しゃけ」。後半＝満腹→メンチ→鯖から→カキフライ→カキハン→エビハン→生姜焼き→茄子味噌→全六鮭→（順番に無い品）→他社玄米。GAS変更なし。 -->
@@ -1705,6 +1706,9 @@ body {
   #tab-sheet4 .prep-one-ing { margin-left: auto; font-size: 14px; font-weight: normal; white-space: nowrap; }
   #tab-sheet4 .prep-one-ing b { font-size: 22px; }
   #tab-sheet4 .prep-one-pack { display: none; }   /* 1行に収めるため袋数は出さない */
+  #tab-sheet4 .prep-one-nm.long { font-size: 16px; }   /* ★v4.53 名前の長い品（全六なし_塩麹など）が右にはみ出さない */
+  #tab-sheet4 .prep-direct-pack { width: auto; min-width: 44px; }
+  #tab-sheet4 .prep-direct { gap: 4px; }
   #tab-sheet4 .prep-sum { border: 2px solid #333; padding: 2px 0; }
   #tab-sheet4 .prep-sum-t { font-size: 20px; font-weight: bold; padding: 0 7px; }
   #tab-sheet4 .tare-box { break-inside: avoid; border: 2.5px solid #333; padding: 4px 8px; margin-top: 8px; }
@@ -2536,7 +2540,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.52'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.53'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -3487,7 +3491,14 @@ const S4_T_TARE = [
   { recipe: 'デミグラスソース', key: 'ING:23', dish: 'ハンバーグ' },
   { recipe: '味噌だれ',         key: 'SHK027', dish: '豚肉と茄子の味噌炒め' },
   { recipe: '生姜だれ',         key: 'SHK026', dish: '豚の生姜焼き' },
+  // ★v4.53 照りタレ＝照り焼きの肉1枚につき10g（社長 12-11）。人前ではなく肉の枚数（材料の量）で掛ける
+  { recipe: '照りタレ',         keys: ['SHK004', 'SHK014'], dish: '照り焼き', by: 'ing' },
 ];
+// ★v4.53 当日の紙の呼び名（社長「全六なし_鮭は日替わり鮭」）
+const S4_T_RENAME = { SHK022: '日替わり鮭', SHK020: '日替わり鮭' };
+const s4TName = (r) => S4_T_RENAME[r.shikomiId] || r.shikomiName;
+// ★v4.53 揚げ場の紙のカツ重は見出しを出さず「とんかつ ◯枚」の1行だけ（社長「かつ重表記ではなくとんかつの枚数だけ」）
+const S4_POS_ONLY_ING = { p1: { SHK028: 'とんかつ' } };
 const S4_T_TARE_POS = '調理場';
 const S4_RECIPE_URL = 'https://script.google.com/macros/s/AKfycbwlHS1jmbTrlndHgdNlL3o5Rjq2HF8MoOI_xQrRxpJzM6kBR5bLRljJsgAtTnF-v1C_/exec?action=getRecipes';
 let s4Recipes = null;   // null＝まだ／取れなかった
@@ -3813,7 +3824,7 @@ function s4BuildSectionHTML(sec) {
       let n = 0;
       units.forEach(u => { if (idx(u.key) < 9999) { numOf[u.key] = circ[n] || String(n + 1); n++; } });
       orderedRows = [].concat(...units.map(u => u.rows));
-      listHtml = '<div class="prep-order-note">揚げる順番' + (ord.label ? '（' + escHtml(ord.label) + '）' : '') + '</div>' + listHtml;
+      listHtml = '<div class="prep-order-note">' + (s4Pos && s4Pos.name === '揚げ場' ? '揚げる順番' : '作る順番') + (ord.label ? '（' + escHtml(ord.label) + '）' : '') + '</div>' + listHtml;
     }
     const numHtml = k => numOf[k] ? '<span class="prep-num">' + numOf[k] + '</span>' : '';
     let blk = [];                                   // 組み立て中の1ブロック
@@ -3845,12 +3856,20 @@ function s4BuildSectionHTML(sec) {
         <div class="prep-ing"><span class="prep-ing-name">${escHtml(S4_T_ONION)}</span><span class="prep-ing-amt">${numFmt(porkSum.onion)}${escHtml(porkSum.onionU)}</span><span class="prep-ing-pack"></span></div>
       </div></div>`;
     let pendingHeader = null;   // 1行にまとめる見出し（次の材料行を待つ）
+    const onlyIng = (posMode && s4Pos && S4_POS_ONLY_ING[s4Pos.id]) || {};
     orderedRows.forEach((r, i) => {
+      if (onlyIng[r.shikomiId]) {   // ★v4.53 見出しは出さず、決めた材料の行だけを1品として出す
+        if (r.type !== 'shikomi_ing' || r.ingName !== onlyIng[r.shikomiId]) return;
+        flushBlk();
+        const a = (r.amount != null) ? (Math.ceil(r.amount - 1e-9) + (r.unit || '')) : '–';
+        listHtml += `<div class="prep-blk"><div class="prep-header prep-one">${numHtml(r.shikomiId)}<span class="prep-one-nm">${escHtml(r.ingName)}</span><span class="prep-one-ing"><b>${escHtml(a)}</b></span></div></div>`;
+        return;
+      }
       if (tFmt && r.type === 'shikomi_header') {
         flushBlk();
         const one = ingCount[r.shikomiId] === 1 && fmtOf(r.shikomiId) !== 'portion' && S4_T_PORTION.indexOf(r.shikomiId) < 0;
         if (one) { pendingHeader = r; return; }
-        blk.push(`<div class="prep-header prep-t">${numHtml(r.shikomiId)}${escHtml(r.shikomiName)}<span class="prep-portion">(${r.portion}人前)</span></div>`);
+        blk.push(`<div class="prep-header prep-t">${numHtml(r.shikomiId)}${escHtml(s4TName(r))}<span class="prep-portion">(${r.portion}人前)</span></div>`);
         if (S4_T_PORTION.indexOf(r.shikomiId) >= 0 || fmtOf(r.shikomiId) === 'portion') { flushBlk(); if (porkSum && porkLast === r.shikomiId) listHtml += porkSumHtml(); }
         return;
       }
@@ -3862,7 +3881,7 @@ function s4BuildSectionHTML(sec) {
         const pack = (!isPork && r.packCount != null) ? (r.packCount.toFixed(1) + 'P') : '';
         if (pendingHeader && pendingHeader.shikomiId === r.shikomiId) {
           const h = pendingHeader; pendingHeader = null;
-          listHtml += `<div class="prep-blk"><div class="prep-header prep-one">${numHtml(h.shikomiId)}<span class="prep-one-nm">${escHtml(h.shikomiName)}</span><span class="prep-portion">${h.portion}人前</span>
+          listHtml += `<div class="prep-blk"><div class="prep-header prep-one">${numHtml(h.shikomiId)}<span class="prep-one-nm${s4TName(h).length >= 6 ? ' long' : ''}">${escHtml(s4TName(h))}</span><span class="prep-portion">${h.portion}人前</span>
             <span class="prep-one-ing">${escHtml(r.ingName)} <b>${escHtml(amt)}</b>${pack ? '<span class="prep-one-pack">' + escHtml(pack) + '</span>' : ''}</span></div></div>`;
         } else {
           blk.push(`<div class="prep-ing">
@@ -3941,18 +3960,25 @@ function s4BuildSectionHTML(sec) {
       return n;
     };
     const grps = [];
+    const ingOf = (keys) => {   // ★v4.53 材料の量（照り焼きの肉の枚数）
+      let n = 0;
+      (sec.rows || []).forEach(r => { if (r.type === 'shikomi_ing' && keys.indexOf(r.shikomiId) >= 0) n += Number(r.amount) || 0; });
+      return Math.ceil(n - 1e-9);
+    };
     S4_T_TARE.forEach(t => {
-      const n = portionOf(t.key);
+      const keys = t.keys || [t.key];
+      const n = t.by === 'ing' ? ingOf(keys) : keys.reduce((a, k) => a + portionOf(k), 0);
       if (!n) return;
+      const unitW = t.by === 'ing' ? '枚' : '人前';
       const rec = (s4Recipes || []).find(x => String(x.name || '').trim() === t.recipe);
-      if (!rec) { grps.push(`<div class="tare-grp"><div class="tare-gt">${escHtml(t.recipe)} <span>${escHtml(t.dish)} ${n}人前</span></div><div class="tare-ln">⚠ レシピ「${escHtml(t.recipe)}」が取れませんでした</div></div>`); return; }
+      if (!rec) { grps.push(`<div class="tare-grp"><div class="tare-gt">${escHtml(t.recipe)} <span>${escHtml(t.dish)} ${n}${unitW}</span></div><div class="tare-ln">⚠ レシピ「${escHtml(t.recipe)}」が取れませんでした</div></div>`); return; }
       const sv = Number(rec.servings) || 1;
       const lines = (rec.ingredients || []).map(g => {
         const v = Math.round((Number(g.amount) || 0) / sv * n);
         return `<div class="tare-ln"><span>${escHtml(g.name)}</span><span>${v.toLocaleString()}${escHtml(g.unit || 'g')}</span></div>`;
       }).join('');
       const per = (rec.ingredients || []).map(g => escHtml(g.name) + ' ' + ((Number(g.amount) || 0) / sv) + escHtml(g.unit || 'g')).join('・');
-      grps.push(`<div class="tare-grp"><div class="tare-gt">${escHtml(t.recipe)} <span>${escHtml(t.dish)} ${n}人前</span></div>${lines}<div class="tare-per">1人前：${per}</div></div>`);
+      grps.push(`<div class="tare-grp"><div class="tare-gt">${escHtml(t.recipe)} <span>${escHtml(t.dish)} ${n}${unitW}</span></div>${lines}<div class="tare-per">${t.by === 'ing' ? '1枚' : '1人前'}：${per}</div></div>`);
     });
     if (grps.length) tareHTML = `<div class="tare-box"><div class="tare-h">ソース・タレ</div><div class="tare-cols">${grps.join('')}</div></div>`;
   }
