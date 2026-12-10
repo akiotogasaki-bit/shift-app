@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.51 (2026-12-11) 【盛り出し時刻：前半に毎日の遅れ15分を上乗せ】社長「前半部分で１５分の遅れが毎日出ている。これはかかるものとして、１５分を食数で割って1個あたりの時間を増やして」。★前半の全行（配達含む）の1個あたりの秒数に、900秒÷その日の前半の食数を足す＝前半はちょうど15分長くなる。後半は変えない。GAS変更なし。 -->
 <!-- kanri.html v4.50 (2026-12-10) 【盛り出し時刻：後半の順番】社長「満腹 メンチを後半の頭に」「その次は 鯖から カキフライ カキハン エビハン 豚生姜焼き 茄子炒め 全六しゃけ」。後半＝満腹→メンチ→鯖から→カキフライ→カキハン→エビハン→生姜焼き→茄子味噌→全六鮭→（順番に無い品）→他社玄米。GAS変更なし。 -->
 <!-- kanri.html v4.49 (2026-12-10) 【仕込み：豚2品の合計は0.63前】社長「豚こまの合計は0.63をかける前の数字だよ」。★「豚2品の合計」の豚こまを、各品の0.63倍後の足し算から、掛ける前の必要量の足し算に（12/11＝2,397g→3,805g）。各品の行は0.63倍のまま。GAS変更なし。 -->
 <!-- kanri.html v4.48 (2026-12-10) 【仕込み：当日の紙の表記】社長「塩チキン152人前／鶏もも正肉76枚の2行を1行に」「つくねは0.2単位・1で5本」「ひじきは人前だけ」「豚の生姜焼きと味噌炒めの豚こまは0.63掛け・玉ねぎはそのまま・豚こまと玉ねぎの合計も」「調理場にソース・タレの分量」「明太子・穴子は出さない」「当日分だけ。翌日は今まで通り」。★当日の紙（一括印刷の day='当日'・画面は1日だけ選んだ時＝s4IsTodayFmt）だけ：材料が1つの仕込みは見出しと1行（prep-one）／ひじき SHK011・あいもり玉子 SHK009 は人前だけ／つくね ING:14 は5本で1P＝「49P +1本」（社長「246人前なら49P +1本」）／人前は小さく／豚2品 SHK026・SHK027 の豚こまを×0.63（1g丸め）＋2品目の後ろに「豚2品の合計」（豚こま0.63倍後・むき玉ねぎ。カツ重の玉ねぎは入れない＝社長選択）／穴子 ING:16・明太子 ING:17 は全体の紙からも外す。★調理場の紙の最後に「ソース・タレ」＝レシピ（recipe-app の recipes。デミグラスソース・味噌だれ・生姜だれを1人前で登録済み 2026-12-10）×その日の人前（ハンバーグ ING:23・味噌炒め・生姜焼き）を1g単位。分量を変える時はレシピアプリで直す。レシピが取れない時はその欄に ⚠。翌日・土日月の紙は一切変えていない。GAS変更なし。 -->
@@ -2517,7 +2518,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.50'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.51'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="area">🗺 エリア配分</button>
@@ -5463,6 +5464,7 @@ function moriSepRowHTML(rows, isBrown, midCols) {
    ・日替わり＝海苔弁系のうち銀しゃけ・あいもり以外。配達の鮭＝名前に「鮭/しゃけ」（全六は除く）、あいもり＝名前に「あい」。
    ・順番に無い拠点の商品は黙って落とさず、後半の最後（他社玄米の前）に赤字で出す。
    ══════════════════════════════════════════════════════════════ */
+const SC_PRE_DELAY_SEC = 900;   // ★v4.51 前半は毎日15分遅れる→15分を前半の食数で割って1個ずつに足す（社長 12-11）
 const SC_DELIV_ADD = 2, SC_AI_GAP_SEC = 300;   // ★v4.47 配達は1個あたり+2秒／あいもりの前に5分の余白（社長 12-10）
 const SC_SEC_W = 5, SC_SEC_B = 7.5, SC_GAP_SEC = 30,   // ★白米1分12個・玄米1分8個（社長 12-09）
       SC_BREAK_SEC = 600;
@@ -5563,7 +5565,11 @@ function scCompute(data) {
   const aiIdx = pre.findIndex(x => /あいもり/.test(x.label));
   pre.forEach((x, i) => { x.aiGap = (i === aiIdx && i > 0); });
   // ★v4.47 配達は1個あたり2秒足す（白米7秒・玄米9.5秒）
-  const secOf = x => x.w * (SC_SEC_W + (x.deliv ? SC_DELIV_ADD : 0)) + x.b * (SC_SEC_B + (x.deliv ? SC_DELIV_ADD : 0));
+  const prePieces = pre.reduce((a, x) => a + x.w + x.b, 0);
+  const preAdd = prePieces ? SC_PRE_DELAY_SEC / prePieces : 0;   // ★v4.51 前半の1個あたりの上乗せ（秒）
+  pre.forEach(x => { x.pre = true; });
+  const secOf = x => { const add = (x.deliv ? SC_DELIV_ADD : 0) + (x.pre ? preAdd : 0);
+    return x.w * (SC_SEC_W + add) + x.b * (SC_SEC_B + add); };
   let gaps = 0;
   const place = (arr, t0) => {
     let t = t0;
@@ -5587,7 +5593,7 @@ function scCompute(data) {
   let brk = null;
   if (hasBreak) { brk = { s: t, e: t + SC_BREAK_SEC }; t += SC_BREAK_SEC; }
   t = place(post, t);
-  return { pre, post, brk, pieces, gaps, dur, latest, late, start, end: t };
+  return { pre, post, brk, pieces, gaps, preAdd, prePieces, dur, latest, late, start, end: t };
 }
 
 function renderSched(data) {
@@ -5629,7 +5635,7 @@ function renderSched(data) {
     : `<div><div class="k">開始</div><div class="v">${scFmt(c.start)}</div></div>`;
   body.innerHTML = `<div class="sc-wrap">
     <div class="sc-title">🍱 盛り出しスケジュール　${esc(data.dateLabel || '')}</div>
-    <div class="sc-sub">目安の時刻表／白米1分12個・玄米1分8個（配達は1個+2秒）・商品の切り替え30秒・あいもりの前に5分で計算／仕上がり目標 9:00／配達は午前便のみ</div>
+    <div class="sc-sub">目安の時刻表／白米1分12個・玄米1分8個（配達は1個+2秒）・商品の切り替え30秒・あいもりの前に5分・前半は遅れ15分を1個ずつに上乗せで計算／仕上がり目標 9:00／配達は午前便のみ</div>
     <div class="sc-sum">
       ${startBox}
       <div class="${c.end <= SC_TARGET_SEC ? 'ok' : 'ng'}"><div class="k">仕上がり予定</div><div class="v">${scFmt(c.end)}</div></div>
@@ -5641,7 +5647,7 @@ function renderSched(data) {
       <tr><th>順</th><th>商品</th><th>白米</th><th>玄米</th><th>開始</th><th>仕上がり</th></tr>
       ${rows}
     </table>
-    <div class="sc-foot">0個の商品は載せない／切り替え30秒×${c.gaps}回＝${Math.round(c.gaps * SC_GAP_SEC / 60 * 10) / 10}分込み${c.pre.some(x => x.aiGap) ? '／あいもりの前の余白5分込み' : ''}／納品管理 v${typeof KANRI_VER_ !== 'undefined' ? KANRI_VER_ : ''}</div>
+    <div class="sc-foot">0個の商品は載せない／切り替え30秒×${c.gaps}回＝${Math.round(c.gaps * SC_GAP_SEC / 60 * 10) / 10}分込み${c.pre.some(x => x.aiGap) ? '／あいもりの前の余白5分込み' : ''}${c.preAdd ? '／前半の遅れ15分込み（15分÷' + c.prePieces + '個＝1個+' + (Math.round(c.preAdd * 100) / 100) + '秒）' : ''}／納品管理 v${typeof KANRI_VER_ !== 'undefined' ? KANRI_VER_ : ''}</div>
   </div>`;
 }
 
