@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.81 (2026-12-11) 【2次のギャラと延長の内訳】社長決定（2026-12-11）。ドライバーが入れる「2次のギャラ（1次の販売員に急に2次を頼んだ時・セカンドの1,500円には足す）」と「延長（1時間まで・押すたびに足す）」を、締め画面で別の行に出す。引く額は今までどおりサーバーの合計（getExtGig2nd の amount）＝お金の計算は変わらない。販売員のやることは変わらない（告知なし）。要: メインGAS 2026-12-11。 -->
 <!-- register v3.80 (2026-12-11) 【受け取り・交代の画面の本文が読めない】v3.79 の新しい2画面（2次の「1次の残りを受け取りますか？」と「🔁 交代する」）の本文が黒地に黒（body の文字色 #1C1C1C を継いでいた・v3.60 と同じ型）。#hs2-body・#shift-summary・「レジのお金を数えて入れてください」に白文字。告知の写真を撮る時に見つけた。表示だけ・GAS変更なし。告知「販売レジ v3.80」（2次の受け取り）。 -->
 <!-- register v3.79 (2026-12-10) 【同じ場所で別の人が続ける時の引き継ぎ】社長決定（設計_同じ場所の引き継ぎ_2026-12-10）。★①二次販売レジ（セカンド◯◯）を開くと、同じ場所の1次が締めた残りを「◯◯の残り 13個を受け取りますか？」で出す（1次の人は何もしない）。受け取ると300円/500円で2次の納品に入り、ドライバーの回収では「2次へ追加されました」になる＝二重に数えない。1次がまだ締めていなければ3分おきに見直して、締めた時に出す。★②販売画面に「🔁 交代する（途中で帰る時）」＝現金を数えて交代を記録（締めない・ギャラは抜かない＝回収で担当ドライバーが追加ギャラで決める）。★③次の人が「交代して続けますか？」でOKすると、前の人が打った売上（交代を押さずに帰った時は販売中ログから）を引き継ぐ＝締めは最後の人が1日ぶんを1回だけ出す。ギャラのインセンティブと途中の送信は自分が打った分だけ。★交代した人の古い端末から後で締めても本部は書かない（そう表示する）。★④クーポン：1会計ごと・取消ごとに自分のクーポン累計を送る（販売中ログ14列目）。引き継いだ前の人のクーポンも締めの「あるはずのお金」から引く（スマホの履歴にしか無かったので、交代の日に差が出ていた）。要: メインGAS 2026-12-10b＋12-10d。 -->
 <!-- register v3.78 (2026-12-10) 【取消も Firebase へ送る】M3 並走の門番（社長決定 B案）。12/09 森ビル・田町などで Firebase の販売数だけ+1 残っていた正体＝`sendCancellation` が GAS にしか送っていなかった。→ 同じ中身を `shadowSend_` でも送る（PayPay の受取累計も載せる）。受け口は販売と同じ「販売員ごとの最新の累計」で置き、取引の数には足さない。販売員のやることは変わらない（告知なし）。要: Firebase shadow の submitCancellation（2026-12-10）。 -->
@@ -4917,7 +4918,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.80';
+var REG_VER_ = 'v3.81';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5588,7 +5589,9 @@ async function loadExtGig2nd_() {
   try {
     const r = await fetch(`${state.GAS_URL}?action=getExtGig2nd&date=${encodeURIComponent(menuToday_())}&loc=${encodeURIComponent(loc)}&_cb=${Date.now()}`);
     const d = await r.json();
-    if (d && d.ok) state.extGig2nd = { amount: Math.max(0, Number(d.amount) || 0), minutes: Number(d.minutes) || 0, status: 'ok', driverName: d.driverName || '', at: d.at || '' };
+    if (d && d.ok) state.extGig2nd = { amount: Math.max(0, Number(d.amount) || 0), minutes: Number(d.minutes) || 0, status: 'ok', driverName: d.driverName || '', at: d.at || '',
+                                       baseAmount: Math.max(0, Number(d.baseAmount) || 0), baseMinutes: Number(d.baseMinutes) || 0,
+                                       extAmount: (d.extAmount === undefined ? null : Math.max(0, Number(d.extAmount) || 0)) };   // ★v3.81 内訳（2次のギャラ＋延長）
     else state.extGig2nd = { amount: 0, status: 'failed' };
   } catch (e) { state.extGig2nd = { amount: 0, status: 'failed' }; }
 }
@@ -5603,9 +5606,19 @@ function extGig2ndHtml_() {
   const a = extGig2ndAmt_();
   const yen = n => '¥' + (Number(n) || 0).toLocaleString();
   const mn = Number(state.extGig2nd && state.extGig2nd.minutes) || 0;
-  if (a > 0) return `<div style="display:flex;justify-content:space-between;"><span>⏱ 延長${mn ? mn + '分' : ''}のギャラ（ドライバー入力${state.extGig2nd.driverName ? '・' + state.extGig2nd.driverName : ''}）</span><span>− ${yen(a)}</span></div>`;
+  // ★v3.81 2次のギャラ（急に頼んだ時）と延長を別の行に。古いGAS（内訳なし）は合計を延長として1行
+  if (a > 0) {
+    const g = state.extGig2nd || {};
+    const t = m => (Number(m) === 60 ? '1時間' : m + '分');
+    const row = (label, v) => `<div style="display:flex;justify-content:space-between;"><span>${label}</span><span>− ${yen(v)}</span></div>`;
+    if (g.extAmount === null || g.extAmount === undefined) return row(`⏱ 延長${mn ? mn + '分' : ''}のギャラ（ドライバー入力${g.driverName ? '・' + g.driverName : ''}）`, a);
+    let h = '';
+    if (g.baseAmount > 0) h += row(`⏱ 2次のギャラ ${t(g.baseMinutes)}（ドライバー入力）`, g.baseAmount);
+    if (g.extAmount > 0) h += row(`⏱ 延長${mn ? '（計' + t(mn) + '）' : ''}のギャラ（ドライバー入力）`, g.extAmount);
+    return h || row('⏱ 2次のギャラ・延長（ドライバー入力）', a);
+  }
   const st = state.extGig2nd && state.extGig2nd.status;
-  return `<div style="font-size:11px;opacity:.8;">⏱ 延長ギャラは入っていません${st === 'failed' ? '（読めませんでした。延長した時は「計算し直す」を押してください）' : '（延長した時は、担当ドライバーに入れてもらってから「計算し直す」）'}</div>`;
+  return `<div style="font-size:11px;opacity:.8;">⏱ 延長ギャラは入っていません${st === 'failed' ? '（読めませんでした。延長した時は「計算し直す」を押してください）' : '（延長した時は、ドライバーに入れてもらってから「計算し直す」）'}</div>`;
 }
 
 // ギャラ（calcFinal と同じ式）。置き弁の現金ギャラも含む
