@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.53 (2026-12-11) 【2次のギャラと延長】社長決定（2026-12-11）。「🛒 2次に置く」で場所を選んだ時の欄を2段に。★「⏱ 2次のギャラ（販売員に急に頼んだ時）」［15分］〜［1時間］（15分ごと400円・押し直しは置き換え・取り消しあり・セカンドの1,500円には足す）。★「⏱ 延長」も1時間まで・押すたびに足す（［最後を取り消す］で1件戻す）。★担当エリアのドライバーだけ→どのドライバーでも。合計（2次のギャラ＋延長）が販売員の締めと回収の「追加ギャラ」の既定値に入る。要: メインGAS 2026-12-11（setExtGig2nd kind・getExtGig2nd の合計と内訳）。 -->
 <!-- driver v8.52 (2026-12-10) 【エリアの数字は納品ベース／置き先に他のエリア】社長決定A＋「他エリアは畳んで出す」。★実況のエリア別売れ行き：販売数／納品数は「納品があった拠点」で数える（予定・販売曜日・休止の印に関係なく）。％と棒は3区間予定がある拠点だけで、予定の無い拠点は「予定なし（数には入れ％から外した）」で名前を出す。12/10 赤坂＝平河町（月水金）が木曜に営業し、古い3区間予定に無かったため 43/47 から販売41・納品48 が抜けた。★巡回・車載を減らす・2次に置くの置き先：自分のエリアはそのまま上、その下に「▼ 他のエリア（n）」を畳んで出す（12/10 銀座→虎ノ門②を巡回から置けず手入力に逃げた）。車載を減らすは選び直しても数を消さない。要: メインGAS 2026-12-10c（朝の3区間予定を必ず1回）。 -->
 <!-- driver v8.51 (2026-12-10) 【途中で交代した販売員のギャラ】社長決定（設計_同じ場所の引き継ぎ_2026-12-10）「前の人の分は担当ドライバーが決める」。★回収で、その日その拠点に交代（register v3.79「🔁 交代する」／押さずに帰った人の引き継ぎ）があれば「🔁 途中で交代」の案内と「交代した人のギャラ」欄を出す（2次の追加ギャラと同じ欄・同じ送り方＝報告ログの合計ギャラに足して金庫の想定額から引く）。入れた額はメインGASが交代ログにも写す。★2次の受け取り（1次の残りを2次のレジが受け取った）は拠点振替と同じ「残数◯個は△△へ追加されました」で出る＝変更なし。要: メインGAS 2026-12-10b。 -->
 <!-- driver v8.50 (2026-12-10) 【M2 読みの切り替え：回収済み・休止の印を Firebase から】社長決定 A＝印は自動の読みも🔄も Firebase（🔄で取るレジの報告は /exec のまま）。スイッチは Firestore config/flags の drvStateFb（オフの間は従来どおり公開スナップショット→/exec）＝配り直さずに戻せる。読めない端末（PWA・ログイン前）は従来どおり。★回収・休止を押した時の Firebase への送りを、投げっぱなしから「返事を確かめ、届くまで3分粘る＋控えを置いて開き直した時に送り直す」へ（drvStateSend_）。古い印の送り直しは新しい押下で止める。★見た目・操作は変えない（版の告知なし）。自動休止（auto=1）は /exec のまま。→ 40_ドキュメント/計画_Firebase移行の段取り_2026-12-01.md -->
@@ -1187,6 +1188,8 @@ body {
 .s2-gig-row button small{display:block;font-size:11px;font-weight:600;opacity:.8;}
 .s2-gig-row button.on{background:#7D3C98;border-color:#7D3C98;color:#fff;}
 .s2-gig-row button.s2-gig-cancel{font-size:12px;color:#8a1c1c;border-color:#e2b4b4;}
+.s2-gig-row5{grid-template-columns:repeat(5,1fr);gap:4px;}
+.s2-gig-row5 button{font-size:13px;padding:8px 2px;}
 .s2-picked{margin:6px 0 2px;padding:8px 10px;border-radius:8px;background:#f4ecf7;color:#5b2c6f;font-weight:700;font-size:14px;}
 /* ★2026-08-21 v5.7 メイン返却分。手持ちが返却分を割ったら赤くする（社長「早めに分かる」ため） */
 .sv-stock.pt-short{background:#fdecec;border-color:#f3bcbc;color:#8a1c1c;}
@@ -2404,14 +2407,26 @@ body {
           <div class="sv-loc-grid" id="s2-loc-list"><div class="rv-note">読み込み中…</div></div>
           <!-- ★v8.44 2次の延長ギャラ（担当エリアのドライバーだけ・延長が決まった時点で） -->
           <div id="s2-gig" class="s2-gig" style="display:none;">
-            <div class="s2-gig-h">⏱ 延長（延長が決まったら・担当ドライバーだけ）</div>
-            <div class="s2-gig-row" id="s2-gig-btns">
-              <button type="button" data-min="15" onclick="s2GigSave_(15)">15分<small>400円</small></button>
-              <button type="button" data-min="30" onclick="s2GigSave_(30)">30分<small>800円</small></button>
-              <button type="button" data-min="45" onclick="s2GigSave_(45)">45分<small>1,200円</small></button>
-              <button type="button" data-min="0" class="s2-gig-cancel" onclick="s2GigSave_(0)">取り消し</button>
+            <!-- ★v8.53 2次のギャラ（1次の販売員に急に2次を頼んだ時）。セカンドの1,500円には足す -->
+            <div class="s2-gig-h">⏱ 2次のギャラ（販売員に急に頼んだ時）</div>
+            <div class="s2-gig-row s2-gig-row5" id="s2-base-btns">
+              <button type="button" data-min="15" onclick="s2GigSave_(15,'base')">15分<small>400円</small></button>
+              <button type="button" data-min="30" onclick="s2GigSave_(30,'base')">30分<small>800円</small></button>
+              <button type="button" data-min="45" onclick="s2GigSave_(45,'base')">45分<small>1,200円</small></button>
+              <button type="button" data-min="60" onclick="s2GigSave_(60,'base')">1時間<small>1,600円</small></button>
+              <button type="button" data-min="0" class="s2-gig-cancel" onclick="s2GigSave_(0,'base')">取り消し</button>
             </div>
-            <div class="rv-note" id="s2-gig-now">販売員の締め画面に、ギャラとは別の行で出ます（その額を締めで抜きます）。</div>
+            <div class="rv-note" id="s2-base-now">押し直すと置き換わります。</div>
+            <div class="s2-gig-h" style="margin-top:10px;">⏱ 延長（延長が決まるたびに押す）</div>
+            <div class="s2-gig-row s2-gig-row5" id="s2-gig-btns">
+              <button type="button" data-min="15" onclick="s2GigSave_(15,'ext')">15分<small>400円</small></button>
+              <button type="button" data-min="30" onclick="s2GigSave_(30,'ext')">30分<small>800円</small></button>
+              <button type="button" data-min="45" onclick="s2GigSave_(45,'ext')">45分<small>1,200円</small></button>
+              <button type="button" data-min="60" onclick="s2GigSave_(60,'ext')">1時間<small>1,600円</small></button>
+              <button type="button" data-min="0" class="s2-gig-cancel" onclick="s2GigSave_(0,'ext')">最後を<br>取り消す</button>
+            </div>
+            <div class="rv-note" id="s2-gig-now">押すたびに足されます。</div>
+            <div class="rv-note" id="s2-gig-total" style="font-weight:700;color:#5b2c6f;">販売員の締め画面に、ギャラとは別の行で出ます（その額を締めで抜きます）。</div>
           </div>
           <button type="button" class="rv-open" id="s2-all" onclick="s2FillAll_()" style="margin:8px 0;">🚚 車の在庫を全部置く（数を入れる）</button>
           <div class="sv-sec">何を何個 置きますか？</div>
@@ -2703,7 +2718,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.52';
+var DRIVER_VER_ = '8.53';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -9030,46 +9045,72 @@ function s2Render_() {
   s2Sync_();
 }
 function s2Pick_(id) { s2Loc = id; s2Render_(); s2GigLoad_(); }
-/* ★v8.44【2次の延長ギャラ】社長決定B。延長が決まった時点で担当エリアのドライバーが金額を記録する（メインGAS setExtGig2nd）。
-   担当でない人が押すとサーバーが断る（画面では隠さない＝担当替え・代理の日もサーバーの判定に揃える）。
-   販売員の2次の締めで、ギャラとは別の行に出て、あるはずのお金から引かれる。0円で記録すると取り消し。 */
+/* ★v8.44【2次の延長ギャラ】社長決定B。延長が決まった時点でドライバーが記録する（メインGAS setExtGig2nd）。
+   販売員の2次の締めで、ギャラとは別の行に出て、あるはずのお金から引かれる。
+   ★v8.53（2026-12-11 社長決定）①1時間まで ②延長は押すたびに足す（［最後を取り消す］で1件ずつ戻す）
+   ③どのドライバーでも入れられる ④「2次のギャラ」（1次の販売員に急に2次を頼んだ時・時間で選ぶ・セカンドの1,500円には足す）。
+   サーバーが返す amount は「2次のギャラ＋延長の合計」＝レジと回収の「追加ギャラ」はその合計を見る。 */
 async function s2GigLoad_() {
   const box = document.getElementById('s2-gig');
   const now = document.getElementById('s2-gig-now');
-  const mark = m => document.querySelectorAll('#s2-gig-btns button[data-min]').forEach(b => b.classList.toggle('on', m > 0 && Number(b.getAttribute('data-min')) === m));
+  const bnow = document.getElementById('s2-base-now');
+  const tot = document.getElementById('s2-gig-total');
+  const markBase = m => document.querySelectorAll('#s2-base-btns button[data-min]').forEach(b => b.classList.toggle('on', m > 0 && Number(b.getAttribute('data-min')) === m));
   if (!box) return;
   const pick = s2Open.find(l => l.id === s2Loc);
   box.style.display = pick ? '' : 'none';
   if (!pick) return;
-  mark(0);
+  markBase(0);
   if (now) now.textContent = '読み込み中…';
+  if (bnow) bnow.textContent = '読み込み中…';
+  const yen = n => (Number(n) || 0).toLocaleString() + '円';
+  const mn = m => (Number(m) === 60 ? '1時間' : (Number(m) || 0) + '分');
   try {
     const d = await fetch(`${GAS_URL}?action=getExtGig2nd&date=${getDateStrOffset_(0)}&loc=${encodeURIComponent(s2Loc)}&_cb=${Date.now()}`, { redirect: 'follow' }).then(r => r.json());
     if (s2Loc !== pick.id) return;
-    if (d && d.ok && Number(d.amount) > 0) {
-      mark(Number(d.minutes) || 0);
-      if (now) now.textContent = `記録済み：延長${d.minutes ? d.minutes + '分・' : ''}${Number(d.amount).toLocaleString()}円（${d.driverName || ''} ${d.at || ''}）。直す時は押し直し、やめた時は［取り消し］。`;
-    } else if (now) {
-      now.textContent = '15分ごと400円。販売員の締め画面に、ギャラとは別の行で出ます（その額を締めで抜きます）。';
-    }
-  } catch (e) { if (now) now.textContent = '記録済みの額が読めませんでした（記録はできます）。'; }
+    if (!d || !d.ok) throw new Error('read');
+    const exts = Array.isArray(d.exts) ? d.exts : [];
+    const baseAmt = Number(d.baseAmount) || 0;
+    markBase(baseAmt > 0 ? Number(d.baseMinutes) || 0 : 0);
+    if (bnow) bnow.textContent = baseAmt > 0
+      ? `記録済み：${mn(d.baseMinutes)}・${yen(baseAmt)}（${d.baseDriverName || ''}）。押し直すと置き換わります。`
+      : 'まだ入っていません。押し直すと置き換わります。';
+    if (now) now.textContent = exts.length
+      ? exts.map((x, i) => `延長${'①②③④⑤⑥⑦⑧⑨⑩'[i] || (i + 1)} ${mn(x.minutes)}・${yen(x.amount)}（${x.driverName || ''} ${x.at || ''}）`).join('　') + '。押すたびに足されます。'
+      : 'まだ入っていません。押すたびに足されます。';
+    if (tot) tot.textContent = (Number(d.amount) || 0) > 0
+      ? `合計 ${yen(d.amount)}（2次のギャラ ${yen(baseAmt)}＋延長 ${yen(d.extAmount)}）。販売員の締め画面に、ギャラとは別の行で出ます（その額を締めで抜きます）。`
+      : '販売員の締め画面に、ギャラとは別の行で出ます（その額を締めで抜きます）。';
+  } catch (e) {
+    if (now) now.textContent = '記録済みの額が読めませんでした（記録はできます）。';
+    if (bnow) bnow.textContent = '';
+  }
 }
-async function s2GigSave_(min) {
+async function s2GigSave_(min, kind) {
   const pick = s2Open.find(l => l.id === s2Loc);
   if (!pick) { showToast('2次の場所を選んでください', 'error'); return; }
+  const isBase = kind === 'base';
   const m = Number(min) || 0;
   const yen = (m / 15) * 400;
-  if (!confirm(m > 0 ? `${pick.name} の延長を ${m}分（${yen.toLocaleString()}円）で記録しますか？` : `${pick.name} の延長を取り消しますか？`)) return;
-  const btns = document.querySelectorAll('#s2-gig-btns button');
+  const t = m === 60 ? '1時間' : m + '分';
+  const q = isBase
+    ? (m > 0 ? `${pick.name} の2次のギャラを ${t}（${yen.toLocaleString()}円）で記録しますか？\n（セカンドの1,500円がある時は、それに足されます）` : `${pick.name} の2次のギャラを取り消しますか？`)
+    : (m > 0 ? `${pick.name} に延長 ${t}（${yen.toLocaleString()}円）を足しますか？` : `${pick.name} の最後の延長を1件取り消しますか？`);
+  if (!confirm(q)) return;
+  const btns = document.querySelectorAll('#s2-gig button');
   btns.forEach(b => { b.disabled = true; });
   try {
     const d = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
-      action: 'setExtGig2nd', date: getDateStrOffset_(0),
+      action: 'setExtGig2nd', date: getDateStrOffset_(0), kind: isBase ? 'base' : 'ext',
       driverUserId: state.userId, driverName: state.userName,
       toLocationId: s2Loc, toLocationName: pick.name, minutes: m,
     })}).then(r => r.json());
     if (!d || !d.ok) throw new Error((d && d.error) || '記録できませんでした');
-    showToast(m > 0 ? `${d.name || pick.name} の延長を ${m}分（${Number(d.amount).toLocaleString()}円）にしました` : `${d.name || pick.name} の延長を取り消しました`, 'success', 5000);
+    const nm = d.name || pick.name;
+    const total = `（合計 ${(Number(d.amount) || 0).toLocaleString()}円）`;
+    showToast(isBase
+      ? (m > 0 ? `${nm} の2次のギャラを ${t}にしました${total}` : `${nm} の2次のギャラを取り消しました${total}`)
+      : (m > 0 ? `${nm} に延長 ${t}を足しました${total}` : `${nm} の最後の延長を取り消しました${total}`), 'success', 5000);
     await s2GigLoad_();
   } catch (e) {
     showToast(e.message || '記録できませんでした', 'error', 6000);
