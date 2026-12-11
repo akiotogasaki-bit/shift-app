@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.54 (2026-12-11) 【実況の見出しの納品数を表の合計と揃えた】社長「なんで見出しは29なの？納品数は32なんでしょ？」→決定A。★エリアの販売数／納品数・残り（棚＋車）は お茶以外を全部数える（配分外に○のカキフライ弁当・鯖から弁当も棚で売っているので数える）。★予定比％と棒は今までどおり配分外を除く（3区間予定に入っていないため）。`_rtStockCountsPid_` を足しただけ・GAS変更なし。 -->
 <!-- driver v8.53 (2026-12-11) 【2次のギャラと延長】社長決定（2026-12-11）。「🛒 2次に置く」で場所を選んだ時の欄を2段に。★「⏱ 2次のギャラ（販売員に急に頼んだ時）」［15分］〜［1時間］（15分ごと400円・押し直しは置き換え・取り消しあり・セカンドの1,500円には足す）。★「⏱ 延長」も1時間まで・押すたびに足す（［最後を取り消す］で1件戻す）。★担当エリアのドライバーだけ→どのドライバーでも。合計（2次のギャラ＋延長）が販売員の締めと回収の「追加ギャラ」の既定値に入る。要: メインGAS 2026-12-11（setExtGig2nd kind・getExtGig2nd の合計と内訳）。 -->
 <!-- driver v8.52 (2026-12-10) 【エリアの数字は納品ベース／置き先に他のエリア】社長決定A＋「他エリアは畳んで出す」。★実況のエリア別売れ行き：販売数／納品数は「納品があった拠点」で数える（予定・販売曜日・休止の印に関係なく）。％と棒は3区間予定がある拠点だけで、予定の無い拠点は「予定なし（数には入れ％から外した）」で名前を出す。12/10 赤坂＝平河町（月水金）が木曜に営業し、古い3区間予定に無かったため 43/47 から販売41・納品48 が抜けた。★巡回・車載を減らす・2次に置くの置き先：自分のエリアはそのまま上、その下に「▼ 他のエリア（n）」を畳んで出す（12/10 銀座→虎ノ門②を巡回から置けず手入力に逃げた）。車載を減らすは選び直しても数を消さない。要: メインGAS 2026-12-10c（朝の3区間予定を必ず1回）。 -->
 <!-- driver v8.51 (2026-12-10) 【途中で交代した販売員のギャラ】社長決定（設計_同じ場所の引き継ぎ_2026-12-10）「前の人の分は担当ドライバーが決める」。★回収で、その日その拠点に交代（register v3.79「🔁 交代する」／押さずに帰った人の引き継ぎ）があれば「🔁 途中で交代」の案内と「交代した人のギャラ」欄を出す（2次の追加ギャラと同じ欄・同じ送り方＝報告ログの合計ギャラに足して金庫の想定額から引く）。入れた額はメインGASが交代ログにも写す。★2次の受け取り（1次の残りを2次のレジが受け取った）は拠点振替と同じ「残数◯個は△△へ追加されました」で出る＝変更なし。要: メインGAS 2026-12-10b。 -->
@@ -2718,7 +2719,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.53';
+var DRIVER_VER_ = '8.54';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -11060,6 +11061,15 @@ function _rtPaceCountsPid_(pid) {
   if (p.noPlan) return false;
   return !String(p.name || '').includes('お茶');
 }
+/* ★2026-12-11 v8.54【社長決定A】販売数／納品数・残り（棚と車）は**お茶以外を全部数える。**
+   社長「なんで見出しは29なの？納品数は32なんでしょ？」。12/11 元赤坂＝表32・見出し29。
+   差の3個はカキフライ弁当（白・玄）と鯖から弁当（白）＝単価マスタで「配分外」に○だが実際に棚で売っている。
+   → 配分外を外すのは **予定比％（3区間予定と比べる側）だけ**。棚の数・販売数・残りは表の合計と揃える。 */
+function _rtStockCountsPid_(pid) {
+  const p = (rtMasterData.products || []).find(x => String(x.id) === String(pid));
+  if (!p) return true;
+  return !String(p.name || '').includes('お茶');
+}
 
 /* エリアの売れ行き。perLoc は renderAreaMatrix が作る [{loc, sales}, …]
    @return {{na:boolean, plan:number, sold:number, rate:number, skip:string[]}} */
@@ -11089,7 +11099,7 @@ function _rtAreaPace_(perLoc, area) {
          ％（予定比）と棒は予定がある拠点だけ（予定の無い拠点は名前を出す）。
        ⚠ 納品が無い拠点は従来どおり（休止・未開始・予定なし は数えない）。置き弁は日中の販売が上がらないので外す。 */
     let dlv = 0;
-    Object.keys(pl.delivery || {}).forEach(pid => { if (_rtPaceCountsPid_(pid)) dlv += Number(pl.delivery[pid]) || 0; });
+    Object.keys(pl.delivery || {}).forEach(pid => { if (_rtStockCountsPid_(pid)) dlv += Number(pl.delivery[pid]) || 0; });   // ★v8.54 配分外も数える
     if (dlv <= 0) {
       if (pl.status === 'inactive')         { out.skip.push(nm + '（休止）');   return; }
       if (pastNoon && pl.status === 'none') { out.skip.push(nm + '（未開始）'); return; }
@@ -11097,7 +11107,7 @@ function _rtAreaPace_(perLoc, area) {
     if (dlv > 0) {
       out.deliv += dlv;
       Object.keys(pl.sales || {}).forEach(pid => {
-        if (_rtPaceCountsPid_(pid)) out.sold += Number(pl.sales[pid]) || 0;
+        if (_rtStockCountsPid_(pid)) out.sold += Number(pl.sales[pid]) || 0;   // ★v8.54
       });
     }
     const b = bp[id];
@@ -11108,9 +11118,9 @@ function _rtAreaPace_(perLoc, area) {
     }
     /* ％の分子（予定比）は予定がある拠点の販売だけ。sold は上で全拠点ぶん足しているので別に持つ */
     Object.keys(pl.sales || {}).forEach(pid => {
+      if (dlv <= 0 && _rtStockCountsPid_(pid)) out.sold += Number(pl.sales[pid]) || 0;   // ★v8.54 販売数は配分外も
       if (!_rtPaceCountsPid_(pid)) return;
-      out.soldPlan += Number(pl.sales[pid]) || 0;
-      if (dlv <= 0) out.sold += Number(pl.sales[pid]) || 0;   // 納品が読めない拠点も予定があれば販売は数える（従来どおり）
+      out.soldPlan += Number(pl.sales[pid]) || 0;   // 予定比は今までどおり配分外を除く   // 納品が読めない拠点も予定があれば販売は数える（従来どおり）
     });
     for (let i = 0; i < upTo; i++) out.plan += Number(b[i]) || 0;
     /* 棒の目盛り＝1日ぶん。線の位置に 区間1／区間1+2 も要る */
@@ -11127,7 +11137,7 @@ function _rtAreaPace_(perLoc, area) {
   if (rtVehByArea && area) {
     out.vehKnown = true;
     const v = rtVehByArea[area] || {};
-    Object.keys(v).forEach(pid => { if (_rtPaceCountsPid_(pid)) out.veh += Number(v[pid]) || 0; });
+    Object.keys(v).forEach(pid => { if (_rtStockCountsPid_(pid)) out.veh += Number(v[pid]) || 0; });   // ★v8.54 車の残りも配分外込み
   }
   /* 予定がまだ小さいうちは判定しない。1〜2個の差で数百%に振れて意味を成さないため。 */
   if (!n || out.plan < 8) return out;
