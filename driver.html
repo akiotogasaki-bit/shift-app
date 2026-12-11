@@ -12,6 +12,8 @@
 <!-- driver v8.44 (2026-12-04) 【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）で、販売員が延長分400円を自分で抜き−400、回収の追加ギャラ400で二重に引かれ+400）。★「🛒 2次に置く」で場所を選ぶと「⏱ 延長」の欄が出る。延長が決まった時点で［15分］［30分］［45分］を押す（15分ごと400円・金額はメインGAS setExtGig2nd が決める）。担当エリアのドライバーだけ（サーバーが断る）。［取り消し］あり。★販売員の2次の締めに別の行で出る（register v3.67）。★回収の「追加ギャラ」に記録済みの額が既定で入る（同じ額なら二重にならない）。 -->
 <!-- driver v8.43 (2026-12-04) 【2次に置く：選んだ場所が見えない・数が消える】12/4 智信さん「押せない」。①置き場所のボタンに選んだ時の色が無く（#s2-loc-list の .on が未定義）、押しても見た目が変わらなかった→紫＋✓、下に「置く先：◯◯」を出す。②場所を選ぶと描き直しで入れた数が0に戻っていた→残す（「全部置く」を先に押しても消えない）。GAS変更なし。 -->
 <!-- driver v8.42 (2026-12-04) 【締めた後に売れた分を反映済みと出す】社長決定 A案（レジ v3.64・メインGAS afterCloseSale と組）。販売員が締めた後に売った分は、サーバーが申告残数と報告のレジ金額に足し引き済み。★回収モーダルに「🍱 締めた後の販売 ◯個（現金◯円／PayPay◯円）を反映済み」の1行を出すだけ＝操作は増えない。★端末の報告が売れる前のままだと金庫の差がずれるので、getDeclaredResidual が返すいまのレジ金額・ギャラで上書きする。 -->
+<!-- driver v8.56 (2026-12-11) 【実況のカードを定価／トータルの2段に】社長「販売数は1000超え・販売率90%超えなのにマトリクスは全エリア70%台。2次も入れてるの？それなら別で定価販売数と定価販売率も」→決定A。★「総販売数」→「販売数（定価）」＋下に「トータル◯個（2次◯）」。★「平均完売率」→「完売率（定価）」＋下に「トータル◯%（2次込み）」。日報と同じ考え方・お茶除く・分母＝報告済み全行の実効納品の合計（＝1次に置いた数）・合計で割る（単純平均をやめた）。★「報告完了」の分子から2次の行を外した。12/11 検算＝定価915個・79%／トータル1,038個・90%（旧表示1,052個・91.5%）。GAS変更なし。 -->
+<!-- driver v8.55 (2026-12-11) 【車載のマイナスを赤で出す＋「2次へ置く」を取り消せる】社長決定「マイナスと取り消しを使おう」「総数は売れる（賄い）以外は減らない・増えない」。12/10 お茶→神保町(2次) 28個を2回置いても、車の残りが0で止まるので誰も気づけなかった。★車載の残りがマイナスになった商品を赤の帯で「−28」と出す（計算に使う残りは今どおり0止め）。★今日の移動の「2次へ置く」に［取消］＝車の残りと2次の受け取りが両方戻る。「それでも置く」は残す。要メインGAS v2026-12-11d（neg・cancelMove の2次戻し）。 -->
 <!-- driver v8.41 (2026-12-04) 【移動の記録ミス3パターンを仕組みで止める】社長決定（①B・②B・③B）。12/3 の締めの誤差の原因＝①TAKE「2次に置く」を同じ中身で2回（神保町2次21個・セカンド神谷12個）②締めた銀座への補充が2次へ回らない③大串さんがセカンド神谷から置かれていない数（500円13個・実在7個）を持ち出し。★①「2次に置く」の後は車載を /exec で取り直す（ptOwnPostAt_。置いた分がまだ車にあるように見えて「全部置く」を押し直していた）＋サーバーが車に残っていない数を返したら「それでも置く」の確認。★③通常の移動：出発拠点の残り（レジのデータから）を商品の横に出し、超えた数を送ろうとしたら確認。残りが分からない拠点は何も出さない。★②はメインGAS側（締めた2次へも回し、販売員と社長へLINE）。要メインGAS 2026-12-04。 -->
 <!-- driver v8.40 (2026-12-04) 【回収の書き込みを Firebase にも送る＝M2 書きの並走】社長決定「この形で作る」。回収の4本（現金有高 saveActualCash・残数 submitCollectionCheck・回収済み setCollected/unsetCollected・車への回収 collectToVehicle）の送信7か所で、GAS に送る**直前に同じ中身を** Firebase（shadow の m2w）へ、GAS の返事が来たら届いたかどうかを m2wAck へ投げる（m2wSend_/m2wAck_）。★GAS への送り方・画面・ドライバーのやることは変えていない（版の告知なし）。★結果は見ない・失敗しても何もしない（止める時は SHADOW_URL を '' に）。★門番 gates.js judgeM2w が毎日 17:40・23:40 にシートと突き合わせる。→ 40_ドキュメント/引き継ぎ_M2ドライバー回収の書き込み_2026-12-04.md -->
 <!-- driver v8.39 (2026-12-04) 【2次販売の残りをエリア別の一番上に】社長「二次販売が始まり次第、エリア別マトリクスの上に拠点別500円・300円」「何ヶ所でセカンドセールをやるかの判断を早めたい」「残りの個数がはっきりわかるように」「終えた拠点は出さなくて良い」。モックで形を決定（棒グラフはやめ、エリア別と同じ表＝行が500円/300円・列が2次の場所・マスに「販売/納品」と赤字の「残◯」、見出しの横に500円・300円の残り合計、拠点名に（2次）を付けない）。★対象＝拠点マスタのエリア＝二次販売（L8xx）とその場の2次（L0xx_2）で、締めの報告がまだの場所だけ（締めた場所は下に名前だけ）。商品は単価マスタのカテゴリー＝二次販売のみ。どこも始まっていない時は出さない。`_rtSecondCard_`。実況と同じデータを使うので通信は増えていない。GAS変更なし。 -->
@@ -1011,6 +1013,8 @@ body {
 .mv-card-btn{flex:1;padding:9px;border:none;border-radius:8px;font-size:13px;font-weight:700;font-family:inherit;cursor:pointer;}
 .mv-card-btn.arrive{background:var(--blue);color:#FFF;}
 .mv-card-btn.cancel{background:#EAEAEA;color:var(--ink);}
+.pt-neg{margin-top:8px;padding:8px 10px;border-radius:10px;background:#FDE2E2;border:1px solid #D33;color:#8A1010;font-size:13px;line-height:1.5;}
+.pt-neg-n{color:#C00;font-size:16px;font-weight:800;}
 .mv-card-btn:active{opacity:.8;}
 .mv-save-btn{width:100%;padding:14px;border:none;border-radius:12px;background:var(--blue);color:#FFF;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;}
 .mv-save-btn:disabled{opacity:.5;}
@@ -2381,7 +2385,7 @@ body {
            ⚠ 行き先の拠点は**必須**（社長決定A案）。翌週の配分の材料になる。 -->
       <div id="rv-box">
         <button type="button" class="rv-open" id="rv-open" onclick="rvToggle_()">
-          🚚 車載を減らす（開店前に下ろした分）
+          🚚 車載を減らす（開店前に下ろした分・賄い）
         </button>
         <div id="rv-panel" style="display:none;">
           <div class="rv-note">拠点の納品数は増やしません。販売員がレジ開始時に数えて入れます。</div>
@@ -2719,7 +2723,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.54';
+var DRIVER_VER_ = '8.56';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -8624,6 +8628,15 @@ async function ptRefresh_() {
         }
         html += '</span>';
       }
+      /* ★v8.55 車の数がマイナスの商品＝積んだより多く出した（二重に置いた・数の入れ間違い）。赤で出して今日の移動を見直してもらう */
+      const negObj = st.remaining.neg || {};
+      const negIds = Object.keys(negObj).filter(p => Number(negObj[p]) < 0);
+      if (negIds.length) {
+        const nm = {}; _moveNonTeaProducts_().forEach(p => { nm[p.id] = p.name; });
+        html += '<div class="pt-neg">🔴 <b>車の数がマイナスです：'
+             + negIds.map(p => _esc(nm[p] || p) + ' <span class="pt-neg-n">' + negObj[p] + '</span>').join('・')
+             + '</b><br>積んだ数より多く出しています。二重に置いていないか・数を入れ間違えていないか、移動タブの「今日の移動」で確かめ、間違いは［取消］して入れ直してください。</div>';
+      }
       box.className = 'sv-stock' + (short ? ' pt-short' : '');
       box.innerHTML = html;
     }
@@ -8762,13 +8775,13 @@ async function ptVehFromFb_() {
     if (ptOwnPostAt_ && (mAt <= ptOwnPostAt_ || vAt <= ptOwnPostAt_)) return null;   // 自分の操作がまだ届いていない
     const o = JSON.parse(v.json) || {};
     const base = o.base || {}, mine = (day.moveAdj || {})[veh.id] || {};
-    const items = {}; let total = 0;
+    const items = {}, neg = {}; let total = 0;
     new Set(Object.keys(base).concat(Object.keys(mine))).forEach(p => {
       let n = (Number(base[p]) || 0) + (Number(mine[p]) || 0);
-      if (n < 0) n = 0;
+      if (n < 0) { neg[p] = n; n = 0; }   // ★v8.55 マイナスは neg に残して赤で出す（計算に使う items は0止め）
       items[p] = n; total += n;
     });
-    return { ok: true, vehicle: veh, remaining: { total, items }, mainReturn: o.mainReturn || null,
+    return { ok: true, vehicle: veh, remaining: { total, items, neg }, mainReturn: o.mainReturn || null,
              load: o.load || { found: false }, src: 'firebase' };
   } catch (e) { console.warn('ptVehFromFb_', e); return null; }
 }
@@ -8884,6 +8897,10 @@ function ptBackToList() { ptPicked = ''; ptRenderLocs_(); }
      車載だけが減り、行き先は記録に残る。
    ⚠ 行き先は**必須**（社長決定A案）。どこへ置いたか分からない下ろしは記録の意味が無い。 */
 let rvLoc = '';
+/* ★v8.55（2026-12-11 社長「ドライバーが賄いを食べる事もあるからそれもチェックさせる」）
+   行き先の先頭に「賄い（ドライバー）」。拠点ではないので移動ログの行き先IDは MAKANAI。車載だけが減り、日報の賄いにも数える。 */
+const RV_MAKANAI_ = { id: 'MAKANAI', name: '🍱 賄い（ドライバー）' };
+const rvLocName_ = id => id === RV_MAKANAI_.id ? '賄い（ドライバー）' : _moveLocName_(id);
 
 function rvToggle_() {
   const p = document.getElementById('rv-panel');
@@ -8891,7 +8908,7 @@ function rvToggle_() {
   if (!p) return;
   const show = (p.style.display === 'none');
   p.style.display = show ? '' : 'none';
-  if (b) b.textContent = show ? '🚚 車載を減らす（閉じる）' : '🚚 車載を減らす（開店前に下ろした分）';
+  if (b) b.textContent = show ? '🚚 車載を減らす（閉じる）' : '🚚 車載を減らす（開店前に下ろした分・賄い）';
   if (show) rvRender_();
 }
 
@@ -8905,7 +8922,8 @@ function rvRender_() {
     // ★v8.52 自分のエリアの下に「▼ 他のエリア」（畳んだまま。選んである拠点が他エリアなら開けておく）
     const rvOthers = _svOtherLocs_(list);
     if (rvLoc && rvOthers.some(l => l.id === rvLoc)) svOthersOpen = true;
-    box.innerHTML = list.map(rvBtn).join('') + _svOthersHtml_(rvOthers, rvBtn, 'rvRender_');
+    // ★v8.55 賄いは自分のエリアの拠点の一番下（社長 12/11）
+    box.innerHTML = list.map(rvBtn).join('') + rvBtn(RV_MAKANAI_) + _svOthersHtml_(rvOthers, rvBtn, 'rvRender_');
   }
   // 商品＝いま車載にあるものだけ（無いものを下ろせるはずがない）
   const rows = document.getElementById('rv-rows');
@@ -8937,7 +8955,7 @@ function rvSync_() {
   let n = 0;
   document.querySelectorAll('#rv-rows input').forEach(i => { n += parseInt(i.value, 10) || 0; });
   btn.disabled = !(rvLoc && n > 0);
-  btn.textContent = rvLoc ? ('記録する（' + _moveLocName_(rvLoc) + 'へ ' + n + '個）') : '置いた拠点を選んでください';
+  btn.textContent = rvLoc ? (rvLoc === RV_MAKANAI_.id ? ('賄いとして記録する（' + n + '個）') : ('記録する（' + _moveLocName_(rvLoc) + 'へ ' + n + '個）')) : '置いた拠点か賄いを選んでください';
 }
 document.addEventListener('input', e => {
   if (e.target && e.target.closest && e.target.closest('#rv-rows')) rvSync_();
@@ -8963,11 +8981,11 @@ async function rvSubmit_() {
       action: 'reduceVehicleStock', date: getDateStrOffset_(0),
       driverUserId: state.userId, driverName: state.userName,
       vehicleLocationId: veh ? veh.id : '', vehiclePicked: _svVehPicked_(),
-      toLocationId: rvLoc, toLocationName: _moveLocName_(rvLoc), qty: qty,
+      toLocationId: rvLoc, toLocationName: rvLocName_(rvLoc), qty: qty,
     })});
     const d = await res.json();
     if (!d || !d.ok) throw new Error((d && d.error) || '記録に失敗しました');
-    showToast(_moveLocName_(rvLoc) + 'へ ' + d.total + '個 下ろした記録をつけました', 'success');
+    showToast(rvLoc === RV_MAKANAI_.id ? ('賄い ' + d.total + '個 を記録しました') : (_moveLocName_(rvLoc) + 'へ ' + d.total + '個 下ろした記録をつけました'), 'success');
     // 入力を空にして、車載の残りを取り直す（減った数を画面に反映する）
     document.querySelectorAll('#rv-rows input').forEach(i => { i.value = ''; });
     rvLoc = '';
@@ -10145,14 +10163,28 @@ function renderTodayMoves_() {
   if (!box) return;
   const moves = (state.move.todayMoves || []).filter(m => m && m.status !== '取消');
   if (moves.length === 0) { box.innerHTML = '<p class="mv-empty">なし</p>'; return; }
+  /* ★v8.55（社長 12/11「自分の移動が履歴として残っていて、それを選んで取り消し」）
+     自分が登録した移動は、状態に関係なく［取消］を出す（搬送中の取消は上の未完結カードに残す）。
+     取り消すと出した側も受けた側も元の数に戻る。「2次へ置く」は2次の受け取りからも引く。他人の移動には出さない（サーバーも断る）。 */
+  const me = String(state.userName || '');
   box.innerHTML = moves.map(m => {
-    const arrived = m.status === '完結';
-    // ★2026-08-05 持ち帰りで締めた分（どの拠点の納品数にも乗らない）
-    const back = m.status === '持ち帰り';
-    const to = arrived ? _esc(m.toLocationName || '') : (back ? '持ち帰り' : '搬送中');
-    const sub = '出発 ' + _esc(_fmtQtyObj_(m.departQty))
+    const st = String(m.status || '');
+    const is2nd = st === '2次へ置く';
+    const arrived = st === '完結';
+    const back = st === '持ち帰り';                       // ★2026-08-05 持ち帰りで締めた分
+    const placed = is2nd || st === '車載下ろし';           // 置き終わっている（到着の操作が無い）
+    const to = (arrived || placed) ? _esc(m.toLocationName || '') + (is2nd ? '（2次へ置く）' : st === '車載下ろし' ? '（下ろし）' : '')
+             : (back ? '持ち帰り' : '搬送中');
+    const tm = String(m.departAt || '').slice(11, 16);
+    const sub = (m.driverName ? _esc(m.driverName) + '　' : '') + (tm ? tm + '　' : '')
+              + '出発 ' + _esc(_fmtQtyObj_(m.departQty))
               + ((arrived || back) ? '<br>' + (back ? '持ち帰り ' : '到着 ') + _esc(_fmtQtyObj_(m.arriveQty)) : '');
-    return '<div class="mv-card done"><div class="mv-card-main">' + _esc(m.fromLocationName || '') + ' → ' + to + '</div><div class="mv-card-sub">' + sub + '</div></div>';
+    const mine = me && String(m.driverName || '') === me;
+    const btn = (mine && (arrived || placed || back))
+      ? '<div class="mv-card-btns"><button class="mv-card-btn cancel" onclick="cancelMove_(\'' + _esc(m.moveId) + '\', ' + (is2nd ? 'true' : 'false') + ')">'
+        + (is2nd ? '取消（2次の受け取りも戻す）' : '取消（両方の数を元に戻す）') + '</button></div>'
+      : '';
+    return '<div class="mv-card done"><div class="mv-card-main">' + _esc(m.fromLocationName || '') + ' → ' + to + '</div><div class="mv-card-sub">' + sub + '</div>' + btn + '</div>';
   }).join('');
 }
 function openArrive_(moveId) {
@@ -10271,14 +10303,16 @@ async function takeBackMove_(moveId) {
     showToast('エラー：' + (e.message || e), 'error');
   }
 }
-async function cancelMove_(moveId) {
-  if (!confirm('この移動を取り消しますか？')) return;
+async function cancelMove_(moveId, is2nd) {
+  if (!confirm(is2nd ? 'この「2次へ置く」を取り消しますか？\n車の残りに戻り、2次の受け取りからも同じ数を引きます。' : 'この移動を取り消しますか？')) return;
   try {
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'cancelMove', moveId: moveId }) });
+    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({ action: 'cancelMove', moveId: moveId, driverName: state.userName, driverUserId: state.userId }) });
     const data = await res.json();
     if (!data.ok) throw new Error(data.error || '取消に失敗しました');
-    showToast('取り消しました');
+    showToast(data.undo2nd ? ('取り消しました（' + (data.undo2nd.name || '2次') + ' の受け取りから ' + data.undo2nd.removed + '個 引きました）') : '取り消しました', 'success', 5000);
+    ptOwnPostAt_ = Date.now();   // ★v8.55 取消が Firebase に届くまで車載は /exec で取り直す
     await loadTodayMoves_();
+    try { await ptRefresh_(); } catch (e) {}
   } catch (e) {
     showToast('エラー：' + (e.message || e), 'error');
   }
@@ -10590,25 +10624,52 @@ function renderRealtime() {
   // ★2026-08-13 v3.3 KPI「報告完了 n/N」の分母から車載（仮想拠点）を外す。
   //   車載にはレジが無いので永久に報告されず、入れたままだと n/N が絶対に埋まらない。
   const totalLocs  = (rtMasterData.locations || []).filter(l => !rtHiddenLoc_(l)).length;   // ★2026-08-13 二次販売も分母から外す
-  const totalSold  = reported.reduce((s, r) => s + (r.soldCount || 0), 0);
   const totalSales = reported.reduce((s, r) => s + (r.totalSales || 0), 0);
-  const avgRate    = reported.length > 0
-    ? Math.round(reported.reduce((s, r) => s + (_effSellRate_(r) || 0), 0) / reported.length * 10) / 10
-    : 0;
+  /* 🔴 ★2026-12-11 v8.56【社長決定A】販売数・完売率を「定価／トータル」の2段に。
+     社長「販売数は1000超えて販売率も90%超えてるのに、エリアマトリクスは全エリア70%台。2次販売も入れてるの？
+           入れててもいいけど、それなら別で定価販売数と定価販売率も出して欲しい」。
+     【それまで】総販売数＝報告済み全行の soldCount（2次の行＋お茶込み）。平均完売率＝拠点ごとの率の単純平均で、
+       1次の拠点は「2次へ回した分」を移動で分母から引くので100%近くに出る＋2次の行も1票ずつ入っていた。
+       12/11 14:18 実測＝1,052個・91.5%（定価915・2次123・お茶14）。
+     【いま】日報（_dr_sellRates_）と同じ考え方。お茶は除く。
+       定価販売数＝1次の拠点の販売／トータル＝1次＋2次の販売。
+       分母＝報告済み全行の実効納品の合計（1次の移動込み＋2次の行に回した分）＝1次に置いた数。合計で割る（単純平均はやめた）。
+       12/11 検算＝定価 915個・79%／トータル 1,038個・90%。 */
+  const _teaK = _teaIds_();
+  let soldReg = 0, sold2nd = 0, kpiDeliv = 0, reg1 = 0;
+  reported.forEach(r => {
+    const is2 = _rtIsSecondRow_(r);
+    if (!is2) reg1++;
+    kpiDeliv += _effDeliveryTotal_(r);
+    let n = 0, has = false, tea = 0;
+    try {
+      Object.entries(JSON.parse(r.productSalesJson || '{}')).forEach(([id, v]) => {
+        has = true;
+        if (_teaK.includes(id)) tea += Number(v) || 0; else n += Number(v) || 0;
+      });
+    } catch (e) {}
+    if (!has) n = Math.max(0, (Number(r.soldCount) || 0) - tea);
+    if (is2) sold2nd += n; else soldReg += n;
+  });
+  const soldTotal = soldReg + sold2nd;
+  const pct = (x) => kpiDeliv > 0 ? Math.round(x / kpiDeliv * 1000) / 10 : 0;
+  const rateReg = pct(soldReg), rateTotal = pct(soldTotal);
 
   document.getElementById('kpi-grid').innerHTML = `
     <div class="kpi-card red">
       <div class="kpi-label">報告完了</div>
-      <div class="kpi-value">${reported.length}<span> / ${totalLocs}</span></div>
+      <div class="kpi-value">${reg1}<span> / ${totalLocs}</span></div>
       <div class="kpi-sub">拠点</div>
     </div>
     <div class="kpi-card gold">
-      <div class="kpi-label">総販売数</div>
-      <div class="kpi-value">${totalSold}<span> 個</span></div>
+      <div class="kpi-label">販売数（定価）</div>
+      <div class="kpi-value">${soldReg}<span> 個</span></div>
+      <div class="kpi-sub">トータル ${soldTotal}個（2次 ${sold2nd}）</div>
     </div>
     <div class="kpi-card green">
-      <div class="kpi-label">平均完売率</div>
-      <div class="kpi-value">${avgRate}<span> %</span></div>
+      <div class="kpi-label">完売率（定価）</div>
+      <div class="kpi-value">${rateReg}<span> %</span></div>
+      <div class="kpi-sub">トータル ${rateTotal}%（2次込み）</div>
     </div>
     <div class="kpi-card blue">
       <div class="kpi-label">売上合計</div>
@@ -11280,6 +11341,14 @@ function _effDeliveryTotal_(r) {
 //   「ヘッダーの完売率」と「合計行の 販売/納品」が一致せず、どちらが正しいか分からなかった。
 //   productSalesJson が空の拠点だけ、従来どおり soldCount−お茶販売 に落とす
 //   （中間報告など商品別内訳を持たない拠点で完売率が 0% に化けるのを防ぐ）。
+/* ★v8.56 2次販売の行か。2次の行は拠点IDの末尾が _2（例 L034_2）。旧式の L801〜 は拠点マスタのエリア＝二次販売 */
+function _rtIsSecondRow_(r) {
+  const id = String((r && r.locationId) || '').trim();
+  if (/_2$/.test(id)) return true;
+  const l = (rtMasterData.locations || []).find(x => String(x.id) === id);
+  if (l && String(l.area || '').trim() === '二次販売') return true;
+  return /（2次）|\(2次\)/.test(String((r && r.locationName) || ''));
+}
 function _effSellRate_(r) {
   if (!r) return null;
   const teaIds = _teaIds_();
