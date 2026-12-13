@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.59 (2026-12-14) 【配分表：色は白米・玄米の2色だけ】社長「配分表の色分けを商品ごとの色から『白米』『玄米』の2色だけに」。★新しい配分表（🍱配分表タブ・一括印刷・夜23:40の自動印刷）の行の色を、商品ごとの色相（HB_HUE_）から 白米＝薄い水色／玄米＝薄い茶 の2色に。行の左の太線と白米・玄米の札も同じ2色。★白米でも玄米でもない商品（HB_NOCOLOR_＝カツ重）は色なし（白・左線なし・札は白地に黒字）。★数・名前・並び・計算・拠点の列の色（エリア色）・種類別の合計の色は変えていない。古い配分表タブは変えていない。GAS変更なし。戻すのは v4.58（hue[b] の色相）に戻すだけ。 -->
 <!-- kanri.html v4.58 (2026-12-14) 【配分表：3拠点ごとに太い線】社長「前半の配分表を３拠点毎に太い線、後半の配分表も３拠点毎に太い線で区切って欲しい」。★①前半・車載・エリアは前半の拠点の列（車・エリア計の手前まで）、②前半の計＋後半は後半の拠点の列を、左から3列ごとに右へ太い縦線（3px・b3）。★右の「拠点と販売員」は①②とも全拠点（前半＋後半・車は除く）＝社長「拠点スタッフの情報は全拠点分を前半・後半両方に」。見本の道具 mkhaibun.py も同じ形。GAS変更なし。 -->
 <!-- kanri.html v4.57 (2026-12-14) 【新しい配分表をアプリと夜の印刷へ】社長「配分表を新しく、計算式も新しくして下さい。コード自体直して、明日から全て新しくしたもので夜印刷されるように」「配分表は表裏じゃなくて2枚で欲しい」。★🍱配分表タブ（先頭・開いたら今日を自動取得）＝盛り出し順・前半/後半の2枚（見本 mkhaibun.py を JS に移した hbBuildHTML）。①前半の拠点＋Bizタワー・パソナ・銀座＋車（芝・神谷・お茶）＋赤坂計・銀座計／②前半の計＋後半の拠点。お茶・配達は出さない。右に販売員・種類別の合計・必要な包材（s1PackagingCounts に数え方を切り出して共用）。印刷は1枚ずつ縦の用紙に回して載せる。★一括印刷（📚・夜23:40）の配分表を 古い配分表2部 → 配分表2部（片面＝oneside）に。🗺古い配分表タブは残す（刷らない）。GAS変更なし。 -->
 <!-- kanri.html v4.56 (2026-12-13) 【呼び名：エリア配分→古い配分表】社長「今までのエリア配分の表は『古い配分表』と呼ぶ」「盛り出し順の前半・後半2枚を『配分表』と呼ぶ（まだ組み込まない）」。★表示の文字だけ＝タブ・表の見出し・一括印刷の確認文・印刷ラベル。中身・並び・計算・data-tab="area" は変えていない。GAS変更なし。 -->
@@ -200,6 +201,8 @@
 #hb-body th.b3, #hb-body td.b3 { border-right: 3px solid #000; }   /* ★v4.58 3拠点ごと */
 #hb-body .rk { display: inline-block; font-size: 9.5px; border-radius: 3px; padding: 0 3px; margin-left: 4px; color: #fff; background: #999; vertical-align: 1px; }
 #hb-body .rk.g { background: #8a5a2b; }
+#hb-body .rk.w { background: #1e88e5; }
+#hb-body .rk.n { background: #fff; color: #111; box-shadow: inset 0 0 0 1px #888; }  /* v4.59 白米でも玄米でもない（カツ重） */
 #hb-body tr.tot td { background: #fff; font-weight: 900; border-top: 3px solid #000; }
 #hb-body .hb-body { display: flex; gap: 2mm; align-items: flex-start; }
 #hb-body .hb-main { flex: 1 1 auto; min-width: 0; }
@@ -2607,7 +2610,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.58'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.59'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -5660,6 +5663,9 @@ document.getElementById('ar-date-input').addEventListener('change', e => { docum
 //   🔴 紙に入る行の高さは行数で決まる（12/14 は19行で2枚。最初は4枚にあふれた）。刷る前に dry で枚数＝2を確かめる。
 // ═══════════════════════════════════════
 const HB_HUE_ = ['#e8590c','#1971c2','#2f9e44','#c2255c','#7048e8','#e67700','#0c8599','#9c36b5','#5c940d','#d6336c','#3b5bdb','#a61e4d','#087f5b','#f08c00','#495057','#862e9c'];
+/* ★v4.59 社長「色分けは白米・玄米の2色だけ」。白米でも玄米でもない商品（カツ重）は色なし */
+const HB_RICE_COLOR_ = { '白': { bg: '#e3f2fd', bar: '#1e88e5' }, '玄': { bg: '#f1e3d3', bar: '#8a5a2b' } };
+const HB_NOCOLOR_ = /カツ重|かつ重/;
 const HB_KEEP_ = ['Bizタワー', 'パソナ', '銀座'];   // エリア計に入れず前半に1列（古い配分表 AR_KEEP_LOCS_ と同じ）
 const HB_VEH_ = ['L901', 'L904', 'L905'];           // 1枚目に出す車（芝・神谷・お茶）。赤坂・銀座の車はエリア計に入る
 const HB_ORDER_ = ['満腹','メンチカツ','鯖から','カキフライ','カキハン','エビハン','生姜焼き','茄子味噌','全六鮭'];
@@ -5727,10 +5733,8 @@ function hbBuildHTML(d, s2, colorMap) {
   order.forEach(l => { if (HB_KEEP_.indexOf(LOC[l].name) >= 0 && head.indexOf(l) < 0) head.push(l); });
   const S1 = head.concat(HB_VEH_.filter(v => LOC[v]), ['AREA_赤坂', 'AREA_銀座']);
   const S2 = order.filter((lid, i) => i >= split && S1.indexOf(lid) < 0 && !fold(LOC[lid]) && !/^L[89]/.test(lid));
-  // 商品ごとの色（色相）。白米＝薄い・玄米＝少し濃い
-  const hue = {};
-  rows.forEach(x => { const b = x.r.baseName; if (!(b in hue)) hue[b] = HB_HUE_[Object.keys(hue).length % HB_HUE_.length]; });
-  const pc = (k, b) => hbTint_(hue[b], k === '白' ? 0.86 : 0.66);
+  // ★v4.59 行の色は白米・玄米の2色だけ（商品ごとの色相 HB_HUE_ は使わない）。カツ重は色なし
+  const rc = (k, b) => HB_NOCOLOR_.test(String(b || '')) ? { bg: '#fff', bar: '#fff', none: true } : HB_RICE_COLOR_[k];
   const colColor = c => isArea(c) ? (COL(members[c.slice(5)].find(m => COL(m)) || '') || '') : COL(c);
 
   // 右の欄
@@ -5773,7 +5777,8 @@ function hbBuildHTML(d, s2, colorMap) {
     h += '<th class="sum">計</th></tr>';
     pr.forEach(x => {
       const b = x.r.baseName;
-      h += `<tr style="background:${pc(x.k, b)}"><td class="pn" style="border-left:7px solid ${hue[b]}">${esc(b)}<span class="rk ${x.k === '白' ? 'w' : 'g'}">${x.k === '白' ? '白米' : '玄米'}</span></td>`;
+      const cl = rc(x.k, b);
+      h += `<tr style="background:${cl.bg}"><td class="pn" style="border-left:7px solid ${cl.bar}">${esc(b)}<span class="rk ${cl.none ? 'n' : (x.k === '白' ? 'w' : 'g')}">${x.k === '白' ? '白米' : '玄米'}</span></td>`;
       let sum = 0;
       cols.forEach(c => { const n = c.f(x.r); sum += n; h += `<td class="c ${cc(c)}">${n || ''}</td>`; });
       h += `<td class="c sum">${sum}</td></tr>`;
