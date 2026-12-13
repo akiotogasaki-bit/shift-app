@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.57 (2026-12-14) 【新しい配分表をアプリと夜の印刷へ】社長「配分表を新しく、計算式も新しくして下さい。コード自体直して、明日から全て新しくしたもので夜印刷されるように」「配分表は表裏じゃなくて2枚で欲しい」。★🍱配分表タブ（先頭・開いたら今日を自動取得）＝盛り出し順・前半/後半の2枚（見本 mkhaibun.py を JS に移した hbBuildHTML）。①前半の拠点＋Bizタワー・パソナ・銀座＋車（芝・神谷・お茶）＋赤坂計・銀座計／②前半の計＋後半の拠点。お茶・配達は出さない。右に販売員・種類別の合計・必要な包材（s1PackagingCounts に数え方を切り出して共用）。印刷は1枚ずつ縦の用紙に回して載せる。★一括印刷（📚・夜23:40）の配分表を 古い配分表2部 → 配分表2部（片面＝oneside）に。🗺古い配分表タブは残す（刷らない）。GAS変更なし。 -->
 <!-- kanri.html v4.56 (2026-12-13) 【呼び名：エリア配分→古い配分表】社長「今までのエリア配分の表は『古い配分表』と呼ぶ」「盛り出し順の前半・後半2枚を『配分表』と呼ぶ（まだ組み込まない）」。★表示の文字だけ＝タブ・表の見出し・一括印刷の確認文・印刷ラベル。中身・並び・計算・data-tab="area" は変えていない。GAS変更なし。 -->
 <!-- kanri.html v4.55 (2026-12-11) 【献立：全六系ローテーション】社長「エビ・ハン＋生姜焼き ⇔ カキ・ハン＋茄子味噌 を日替わりで」。⚙に「🔁 全六系ローテーション」欄（組の追加・弁当の追加/✕・↑↓・基準日）。保存で rotation2 を saveMenuRules に送る。要メインGAS v2026-12-11b（設定 menu_rotation2）。合算は単価マスタの集約グループ（全六肉／ハンバーグ系）。 -->
 <!-- kanri.html v4.55 (2026-12-11) 【仕込み：ポジション別に印刷のボタンもカードに】社長「ポジション別を印刷を押した時は、あのカードの形で出ない」。ボタン（s4PrintPositions）は day に画面の s4PrintDay（空）を渡しており、日付を複数選ぶと翌日向けの形に落ちていた。ボタンから刷る紙はいつも '当日' にした。一括印刷は前から '当日'。 -->
@@ -174,6 +175,44 @@
   #tab-sched .sc-sum > div, #tab-sched .sc-tbl tr.brk td, #tab-sched .sc-tbl tr.sec td, #tab-sched .sc-tbl th, #tab-sched .sc-tbl td {
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
+}
+/* ★v4.57 配分表（盛り出し順・前半/後半の2枚）。見本＝40_ドキュメント/用紙/配分表_見本の道具/mkhaibun.py（12/14 社長OK）。
+   画面では横長の2枚をそのまま並べ、印刷では1枚ずつ縦の用紙に回して載せる（古い配分表と同じ回し方・2枚に分けるので1枚ずつ箱を作る）。 */
+#tab-hb { overflow-x: auto; }
+#hb-body { font-family: "Hiragino Sans", "Yu Gothic", sans-serif; color: #111; }
+#hb-body .hb-page { background: #fff; width: 290mm; height: 204mm; padding: 2mm; margin: 6px auto 14px; box-shadow: 0 0 0 1px #bbb, 0 2px 6px rgba(0,0,0,.15); overflow: hidden; }
+#hb-body .hb-top { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #222; margin-bottom: 1mm; }
+#hb-body h1 { font-size: 16px; margin: 0; }
+#hb-body .hb-meta { font-size: 11px; }
+#hb-body table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+#hb-body th, #hb-body td { border: 1px solid #555; }
+#hb-body th { background: #eee; font-size: 10.5px; line-height: 1.15; height: 9mm; padding: 0 1px; text-align: center; }
+#hb-body th.pn, #hb-body td.pn { width: 118px; }
+#hb-body th.sum, #hb-body td.sum { width: 52px; }
+#hb-body td.sum { background: rgba(255,255,255,.55); font-weight: 800; }
+#hb-body td.pn { font-size: 11.5px; line-height: 1; font-weight: 800; padding: 0 0 0 4px; white-space: nowrap; overflow: hidden; }
+#hb-body td.c { text-align: center; font-size: 13px; line-height: 1; padding: 0; font-weight: 700; }
+#hb-body td.veh { background: rgba(215,230,247,.6); }
+#hb-body td.area, #hb-body td.s1 { font-weight: 900; }
+#hb-body td.s1 { background: rgba(255,255,255,.55); border-right: 3px solid #000; }
+#hb-body th.s1 { border-right: 3px solid #000; }
+#hb-body .rk { display: inline-block; font-size: 9.5px; border-radius: 3px; padding: 0 3px; margin-left: 4px; color: #fff; background: #999; vertical-align: 1px; }
+#hb-body .rk.g { background: #8a5a2b; }
+#hb-body tr.tot td { background: #fff; font-weight: 900; border-top: 3px solid #000; }
+#hb-body .hb-body { display: flex; gap: 2mm; align-items: flex-start; }
+#hb-body .hb-main { flex: 1 1 auto; min-width: 0; }
+#hb-body .hb-side { flex: 0 0 46mm; }
+#hb-body table.ref { width: 100%; table-layout: auto; margin-bottom: 1.2mm; }
+#hb-body table.ref th { height: auto; padding: 0 2px; font-size: 9px; }
+#hb-body table.ref td { height: auto !important; font-size: 9px; line-height: 1.15; padding: 0 3px; font-weight: 700; }
+#hb-body table.ref td.n { text-align: right; font-weight: 900; font-size: 10px; }
+#hb-body table.ref tr.g td { border-top: 2px solid #000; }
+@media print {
+  #tab-hb.active { display: block !important; padding: 0; margin: 0; background: #fff; overflow: visible; }
+  #hb-body .hb-sheet { position: relative; width: 204mm; height: 290mm; overflow: hidden; break-after: page; page-break-after: always; }
+  #hb-body .hb-sheet:last-child { break-after: auto; page-break-after: auto; }
+  #hb-body .hb-page { position: absolute; top: 0; left: 0; margin: 0; box-shadow: none;
+    transform-origin: top left; transform: rotate(-90deg) translateX(-100%); }
 }
 * {
   box-sizing: border-box;
@@ -2566,10 +2605,11 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.56'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.57'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
-  <button class="tab-btn active" data-tab="area">🗺 古い配分表</button>
+  <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
+  <button class="tab-btn" data-tab="area">🗺 古い配分表</button>
   <button class="tab-btn" data-tab="sheet1">📋 拠点配分</button>
   <button class="tab-btn" data-tab="sheet2">📦 午前盛り出し</button>
   <button class="tab-btn" data-tab="sched">⏱ 盛り出し時刻</button>
@@ -2609,7 +2649,20 @@ body {
 </div>
 
 <!-- ★v4.27 エリア配分（拠点配分と同じデータ。芝・神谷・お茶の水・赤坂はエリア1列、銀座は拠点ごと、車載は別列） -->
-<div class="tab-pane active" id="tab-area">
+<!-- ★v4.57 配分表（盛り出し順・前半/後半の2枚・片面）。一括印刷・夜23:40の自動印刷はこれを2部 -->
+<div class="tab-pane active" id="tab-hb">
+  <div class="ctrl-bar">
+    <label>日付：</label>
+    <input type="date" id="hb-date-input">
+    <button class="btn btn-primary" id="hb-btn-fetch">取得</button>
+    <button class="btn btn-print" onclick="window.print()">🖨 印刷</button>
+    <button class="btn btn-print" onclick="macPrintCurrent()" title="この Mac の印刷係が軽いPDFにしてプリンターへ送ります（片面）">🖨 Macで印刷</button>
+    <span class="status-msg" id="hb-status-msg"></span>
+  </div>
+  <div id="hb-body"></div>
+</div>
+
+<div class="tab-pane" id="tab-area">
   <div class="ctrl-bar">
     <label>日付：</label>
     <input type="date" id="ar-date-input">
@@ -5391,7 +5444,7 @@ function renderSheet1(data) {
        等級の無い注文に入った配達用の商品（仲間分けが空）は梅（名前が「竹」で始まれば竹）として数える。
      ・メンチ＝他社製品で名前にメンチ、あさひめ＝それ以外の他社製品（南蛮・油淋鶏）。数は納品総数。
    配達のデータは data._s2／data._s3（拠点配分・エリア配分の取得と一括印刷で一緒に取る）。無い時は配達を0とせず注記する。 */
-function s1PackagingHTML(data, allRows) {
+function s1PackagingCounts(data, allRows) {   // ★v4.57 数え方だけ（配分表の右の欄も同じ数え方を使う）
   const isTea = r => r && r.baseName && r.baseName.indexOf('お茶') >= 0;
   const isKatsu = r => /カツ重|かつ重/.test(String((r && r.baseName) || ''));
   // ★v4.30 社長「満腹は全六にプラス」→自社の満腹系は全六の容器。午前の盛り出し表の合計と合わせるため午前分（拠点＋午前便）だけ数える
@@ -5430,6 +5483,10 @@ function s1PackagingHTML(data, allRows) {
     ['全六',       t.zen + t.man + t.menchi,           '全六（カツ重を除く） ' + t.zen + '＋満腹 ' + t.man + '＋メンチ ' + t.menchi],
     ['満腹',       t.asahime,                          'あさひめ（南蛮・油淋鶏）']
   ];
+  return { rows: rows, hasDeliv: hasDeliv };
+}
+function s1PackagingHTML(data, allRows) {
+  const pk = s1PackagingCounts(data, allRows), rows = pk.rows, hasDeliv = pk.hasDeliv;
   let h = '<table class="ref-table s1-pack-table" style="margin-top:10px;">'
     + '<tr><th class="col-name" colspan="2">必要な包材（午前）</th></tr>';
   rows.forEach(x => {
@@ -5588,10 +5645,200 @@ document.querySelectorAll('.tab-btn').forEach(btn => {
 });
 document.getElementById('s1-date-input').addEventListener('change', e => { document.getElementById('ar-date-input').value = e.target.value; });
 document.getElementById('ar-date-input').addEventListener('change', e => { document.getElementById('s1-date-input').value = e.target.value; });
-// 開いた時＝エリア配分が先頭。今日を取りに行く
-arMoveSharedBtns('area');
+
+// ═══════════════════════════════════════
+// ★v4.57（2026-12-14）配分表（盛り出し順・前半/後半の2枚）
+//   社長「配分表を新しく、計算式も新しくして下さい。コード自体直して、明日から全て新しくしたもので夜印刷されるように」
+//       「配分表は表裏じゃなくて2枚で欲しい」（片面）。
+//   見本＝40_ドキュメント/用紙/配分表_見本の道具/mkhaibun.py（12/14 00:30 に手で刷って社長OK）をそのまま JS に移した。
+//   ① 前半・車載・エリア：前半の拠点（subtotalSplit まで）＋Bizタワー・パソナ・銀座＋車（芝・神谷・お茶）＋赤坂計・銀座計
+//      （赤坂計・銀座計＝拠点マスタのエリアの拠点＋その車。Bizタワー・パソナ・銀座・置き弁・セカンドは入れない）
+//   ② 前半の計（①の全部の列の合計）1列＋後半の拠点。
+//   並び＝盛り出し順（鮭→海苔弁系→あいもり→カツ重→満腹→メンチ→鯖から…）→商品名→白米→玄米。お茶は出さない。配達は含めない。
+//   🔴 紙に入る行の高さは行数で決まる（12/14 は19行で2枚。最初は4枚にあふれた）。刷る前に dry で枚数＝2を確かめる。
+// ═══════════════════════════════════════
+const HB_HUE_ = ['#e8590c','#1971c2','#2f9e44','#c2255c','#7048e8','#e67700','#0c8599','#9c36b5','#5c940d','#d6336c','#3b5bdb','#a61e4d','#087f5b','#f08c00','#495057','#862e9c'];
+const HB_KEEP_ = ['Bizタワー', 'パソナ', '銀座'];   // エリア計に入れず前半に1列（古い配分表 AR_KEEP_LOCS_ と同じ）
+const HB_VEH_ = ['L901', 'L904', 'L905'];           // 1枚目に出す車（芝・神谷・お茶）。赤坂・銀座の車はエリア計に入る
+const HB_ORDER_ = ['満腹','メンチカツ','鯖から','カキフライ','カキハン','エビハン','生姜焼き','茄子味噌','全六鮭'];
+
+function hbSetStatus(msg, isErr) {
+  const el = document.getElementById('hb-status-msg');
+  if (!el) return;
+  el.textContent = msg;
+  el.className = 'status-msg' + (isErr ? ' err' : '');
+}
+function hbFg_(c) {
+  c = String(c || '').replace('#', '');
+  if (c.length < 6) return '#111';
+  const r = parseInt(c.slice(0, 2), 16), g = parseInt(c.slice(2, 4), 16), b = parseInt(c.slice(4, 6), 16);
+  return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#111' : '#fff';
+}
+function hbTint_(c, k) {
+  c = String(c).replace('#', '');
+  const v = [0, 2, 4].map(i => parseInt(c.slice(i, i + 2), 16));
+  return '#' + v.map(x => Math.round(x + (255 - x) * k).toString(16).padStart(2, '0')).join('');
+}
+function hbRank_(k, r) {   // k='白'|'玄'
+  const n = String(r.baseName || ''), c = String(r.category || ''), n2 = n.replace(/[・･]/g, '');
+  const w = k === '白' ? 0 : 1;
+  if (n === '銀しゃけ') return 0 + w;
+  if (c === '海苔弁系' && n !== 'あいもり') return 2 + w;
+  if (n === 'あいもり') return 4 + w;
+  if (n === 'カツ重') return 6 + w * 0.5;
+  if (r.isExternal && k === '玄') return 99;
+  for (let j = 0; j < HB_ORDER_.length; j++) {
+    const t = HB_ORDER_[j];
+    if ((t === '満腹' && c === '満腹系') || n2 === t) return 10 + j;
+  }
+  return 80;
+}
+const hbCmp_ = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+
+/** s1＝getSheet1Data／s2＝getSheet2Data（包材の配達ぶん・無くても描く）／colorMap＝loadDriverColorMap */
+function hbBuildHTML(d, s2, colorMap) {
+  const esc = escHtml;
+  const locs = d.locations || [];
+  const LOC = {}; locs.forEach(l => { LOC[l.id] = l; });
+  const order = locs.map(l => l.id);
+  const COL = id => { const i = colorMap && colorMap[id]; return (i && (i.areaColor || i.color)) || ''; };
+  let rows = [];
+  (d.rice || []).forEach((r, i) => rows.push({ k: '白', i, r }));
+  (d.brown || []).forEach((r, i) => rows.push({ k: '玄', i, r }));
+  rows = rows.filter(x => x.r.baseName !== 'お茶');
+  rows.sort((a, b) => (hbRank_(a.k, a.r) - hbRank_(b.k, b.r)) || hbCmp_(String(a.r.baseName), String(b.r.baseName)) || ((a.k === '白' ? 0 : 1) - (b.k === '白' ? 0 : 1)));
+  const q = (r, lid) => parseInt(((r.byLocation || {})[lid]) || 0, 10) || 0;
+  const fold = l => {
+    if (l.id === 'L903') return '赤坂';
+    if (l.id === 'L902') return '銀座';
+    if (HB_KEEP_.indexOf(l.name) >= 0 || l.isOkiben || /^L[89]/.test(l.id)) return '';
+    return (l.area === '赤坂' || l.area === '銀座') ? l.area : '';
+  };
+  const members = { '赤坂': [], '銀座': [] };
+  order.forEach(lid => { const f = fold(LOC[lid]); if (f) members[f].push(lid); });
+  const isArea = c => c.indexOf('AREA_') === 0;
+  const colq = (r, c) => isArea(c) ? members[c.slice(5)].reduce((s, m) => s + q(r, m), 0) : q(r, c);
+  const name = c => isArea(c) ? esc(c.slice(5)) + '計'
+    : esc(LOC[c].name.replace('車載', '車')).replace('（', '<br>').replace('）', '');
+  const split = parseInt(d.subtotalSplit, 10) || 12;
+  const head = order.filter((lid, i) => i < split && !fold(LOC[lid]) && !/^L9/.test(lid));
+  order.forEach(l => { if (HB_KEEP_.indexOf(LOC[l].name) >= 0 && head.indexOf(l) < 0) head.push(l); });
+  const S1 = head.concat(HB_VEH_.filter(v => LOC[v]), ['AREA_赤坂', 'AREA_銀座']);
+  const S2 = order.filter((lid, i) => i >= split && S1.indexOf(lid) < 0 && !fold(LOC[lid]) && !/^L[89]/.test(lid));
+  // 商品ごとの色（色相）。白米＝薄い・玄米＝少し濃い
+  const hue = {};
+  rows.forEach(x => { const b = x.r.baseName; if (!(b in hue)) hue[b] = HB_HUE_[Object.keys(hue).length % HB_HUE_.length]; });
+  const pc = (k, b) => hbTint_(hue[b], k === '白' ? 0.86 : 0.66);
+  const colColor = c => isArea(c) ? (COL(members[c.slice(5)].find(m => COL(m)) || '') || '') : COL(c);
+
+  // 右の欄
+  const allR = [].concat(d.rice || [], d.brown || []).filter(r => r.baseName !== 'お茶');
+  const cat = [];
+  [['海苔弁系', ['海苔弁系'], '#e3f2fd'], ['満腹系', ['満腹系', '満腹シリーズ'], '#e8f5e9'], ['全六', ['全六', '全'], '#fff9c4'], ['他社商品', ['他社商品', '他社製品', 'other'], '#fff9c4']]
+    .forEach(([lab, m, bg]) => {
+      const t = allR.filter(r => m.indexOf(r.category) >= 0).reduce((s, r) => s + (parseInt(r.total, 10) || 0), 0);
+      if (t) cat.push([lab, t, bg]);
+    });
+  const pack = s1PackagingCounts({ _s2: s2 }, [].concat(d.rice || [], d.brown || []));
+  const anySp = locs.some(l => l.salesPerson);
+  const side = ids => {
+    let h = '<div class="hb-side"><table class="ref"><tr><th>拠点</th><th>販売員</th></tr>';
+    ids.forEach(i => {
+      if (/^L9/.test(i)) return;
+      (isArea(i) ? members[i.slice(5)] : [i]).forEach(m => {
+        if (/^L9/.test(m) || !rows.some(x => q(x.r, m))) return;
+        const c = COL(m), st = c ? ` style="background:${c};color:${hbFg_(c)}"` : '';
+        h += `<tr><td${st}>${esc(LOC[m].name)}</td><td>${esc(LOC[m].salesPerson || '')}</td></tr>`;
+      });
+    });
+    if (!anySp) h += '<tr><td colspan="2" style="font-size:9px;color:#888">シフト未入力（入ると名前が出ます）</td></tr>';
+    h += '</table><table class="ref"><tr><th colspan="2">種類別の合計</th></tr>';
+    cat.forEach(([lab, t, bg]) => { h += `<tr style="background:${bg}"><td>${lab}</td><td class="n">${t}</td></tr>`; });
+    h += `<tr class="g"><td>総合計</td><td class="n">${cat.reduce((s, x) => s + x[1], 0)}</td></tr></table>`;
+    h += '<table class="ref"><tr><th colspan="2">必要な包材（午前）</th></tr>'
+      + pack.rows.map(x => `<tr><td>${esc(x[0])}</td><td class="n">${x[1]}</td></tr>`).join('');
+    if (!pack.hasDeliv) h += '<tr><td colspan="2" style="color:#c62828;font-size:9px">午前便の配達が取れていません</td></tr>';
+    return h + '</table></div>';
+  };
+  const label = String(d.dateLabel || d.date || '').replace(/^\d+年/, '');
+  const page = (title, cols, ids, cls) => {
+    const pr = rows.filter(x => cols.reduce((s, c) => s + c.f(x.r), 0) > 0);
+    const mw = cls === 'p2' ? ` style="flex:0 0 ${62 + 16 * (cols.length - 1)}mm;width:${62 + 16 * (cols.length - 1)}mm"` : '';
+    let h = `<div class="hb-sheet"><section class="hb-page ${cls || ''}"><div class="hb-top"><h1>${title}</h1><div class="hb-meta">${esc(label)}　配達は含まない</div></div>`
+      + `<div class="hb-body"><div class="hb-main"${mw}><table><tr><th class="pn">商品</th>`;
+    cols.forEach(c => { const st = c.color ? ` style="background:${c.color};color:${hbFg_(c.color)}"` : ''; h += `<th class="${c.kind}"${st}>${c.t}</th>`; });
+    h += '<th class="sum">計</th></tr>';
+    pr.forEach(x => {
+      const b = x.r.baseName;
+      h += `<tr style="background:${pc(x.k, b)}"><td class="pn" style="border-left:7px solid ${hue[b]}">${esc(b)}<span class="rk ${x.k === '白' ? 'w' : 'g'}">${x.k === '白' ? '白米' : '玄米'}</span></td>`;
+      let sum = 0;
+      cols.forEach(c => { const n = c.f(x.r); sum += n; h += `<td class="c ${c.kind}">${n || ''}</td>`; });
+      h += `<td class="c sum">${sum}</td></tr>`;
+    });
+    const tot = c => pr.reduce((s, x) => s + c.f(x.r), 0);
+    h += '<tr class="tot"><td class="pn">計</td>' + cols.map(c => `<td class="c">${tot(c)}</td>`).join('')
+      + `<td class="c sum">${cols.reduce((s, c) => s + tot(c), 0)}</td></tr></table></div>` + side(ids) + '</div></section></div>';
+    return { h, n: pr.length };
+  };
+  const col = i => ({ t: name(i), color: colColor(i), f: r => colq(r, i), kind: /^L9/.test(i) ? 'veh' : (isArea(i) ? 'area' : '') });
+  const has = i => rows.some(x => colq(x.r, i) > 0);
+  const c1 = S1.filter(has).map(col);
+  const c2 = [{ t: '前半・車載<br>エリア 計', color: '#343a40', f: r => S1.reduce((s, i) => s + colq(r, i), 0), kind: 's1' }].concat(S2.filter(has).map(col));
+  const p1 = page('配分表（盛り出し順）① 前半・車載・エリア', c1, S1, '');
+  const p2 = page('配分表（盛り出し順）② 前半の計＋後半', c2, S2, 'p2');
+  const rowh = n => Math.max(4.0, Math.min(10, 150 / Math.max(n, 1)));
+  const css = `<style>#hb-body .hb-main td{height:${Math.min(rowh(p1.n), rowh(p2.n)).toFixed(1)}mm}</style>`;
+  return { html: css + p1.h + p2.h, rows: [p1.n, p2.n] };
+}
+
+function renderHb(s1, s2, colorMap) {
+  const r = hbBuildHTML(s1, s2, colorMap || {});
+  document.getElementById('hb-body').innerHTML = r.html;
+  return r;
+}
+
+async function fetchHb() {
+  const dateVal = document.getElementById('hb-date-input').value;
+  if (!dateVal) { hbSetStatus('日付を選択してください', true); return; }
+  document.getElementById('s1-date-input').value = dateVal;   // 一括印刷・予定表はこの日付を読む
+  document.getElementById('ar-date-input').value = dateVal;
+  hbSetStatus('取得中…');
+  document.getElementById('hb-body').innerHTML = '';
+  try {
+    const [data, colorMap, s2d] = await Promise.all([
+      gasGetJson(GAS_URL + '?action=getSheet1Data&date=' + dateVal),
+      loadDriverColorMap(dateVal),
+      gasGetJson(GAS_URL + '?action=getSheet2Data&date=' + dateVal).catch(() => null)
+    ]);
+    if (!data.ok) { hbSetStatus(data.error || '取得エラー', true); return; }
+    const r = renderHb(data, s2d, colorMap);
+    hbSetStatus('');
+    if (!r.rows[0] && !r.rows[1]) hbSetStatus('この日の配分がありません', true);
+  } catch (e) {
+    hbSetStatus('通信エラー: ' + e.message, true);
+  }
+}
+document.getElementById('hb-btn-fetch').addEventListener('click', fetchHb);
+document.querySelectorAll('.tab-btn').forEach(btn => {
+  if (btn.dataset.tab !== 'hb') return;
+  btn.addEventListener('click', () => {
+    arMoveSharedBtns('hb');
+    if (document.getElementById('hb-body').innerHTML) return;
+    document.getElementById('hb-date-input').value = document.getElementById('s1-date-input').value || TODAY;
+    fetchHb();
+  });
+});
+document.getElementById('hb-date-input').addEventListener('change', e => {
+  document.getElementById('s1-date-input').value = e.target.value;
+  document.getElementById('ar-date-input').value = e.target.value;
+});
+document.getElementById('s1-date-input').addEventListener('change', e => { document.getElementById('hb-date-input').value = e.target.value; });
+document.getElementById('ar-date-input').addEventListener('change', e => { document.getElementById('hb-date-input').value = e.target.value; });
+// 開いた時＝★v4.57 配分表（盛り出し順）が先頭。今日を取りに行く（古い配分表はタブを開いた時に取る）
+arMoveSharedBtns('hb');
 document.getElementById('ar-date-input').value = document.getElementById('s1-date-input').value || TODAY;
-fetchArea();
+document.getElementById('hb-date-input').value = document.getElementById('s1-date-input').value || TODAY;
+fetchHb();
 
 // ═══════════════════════════════════════
 // シート2
@@ -9703,12 +9950,12 @@ async function printAllForDay(viaMac) {
   // ② 事前確認
   const okConfirm = viaMac ? confirm(
     dateVal + ' を Mac の印刷係でまとめて印刷します。\n\n' +
-    '古い配分表(2部) → 午前便 → 盛り出し時刻(2部) → (午後便) →\n' +
+    '配分表(片面2枚×2部) → 午前便 → 盛り出し時刻(2部) → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n\n' +
     '印刷画面は出ません。1枚あたり数秒〜20秒ほどかかります。\n開始しますか?'
   ) : confirm(
     dateVal + ' の一括印刷を開始します。\n\n' +
-    '古い配分表(2部) → 午前便 → 盛り出し時刻(2部) → (午後便) →\n' +
+    '配分表(2枚×2部) → 午前便 → 盛り出し時刻(2部) → (午後便) →\n' +
     '仕込み(当日 午前便) → 仕込み(当日 午後便) → 仕込み(翌日)\n' +
     '※金曜は3枚目が「土日月」の合算になります。\n\n' +
     '印刷ダイアログが順番に 8〜9 回開きます。\n' +
@@ -9762,6 +10009,10 @@ async function printAllForDay(viaMac) {
     arSrc._s2 = s2Res; arSrc._s3 = s3Res;
     renderSheet1(arToAreaData(arSrc, colorMap));
     document.getElementById('ar-date-input').value = dateVal;
+    // ★v4.57 刷るのは新しい配分表（盛り出し順・前半/後半の2枚）。古い配分表は画面に描くだけ
+    const hbR = renderHb(JSON.parse(JSON.stringify(s1Res)), s2Res, colorMap);
+    document.getElementById('hb-date-input').value = dateVal;
+    window.__hbRows = hbR.rows;   // 夜の印刷ログ用
     renderSheet1(s1Res);
     renderSheet2(s2Res);
     document.getElementById('sc-date-input').value = dateVal;   // ★v4.42 盛り出し時刻（同じ午前便のデータ）
@@ -9806,7 +10057,7 @@ async function printAllForDay(viaMac) {
   _printAllPrepToday = prepToday;
 
   // ⑦ 印刷キュー構築（要素はオブジェクト。仕込みは data と区分を持つ）
-  _printAllQueue = [{ tab: 'area' }, { tab: 'area' }, { tab: 'sheet2' }, { tab: 'sched' }, { tab: 'sched' }];  // ★v4.40 エリア配分を2部／★v4.42 午前便の次に盛り出し時刻
+  _printAllQueue = [{ tab: 'hb' }, { tab: 'hb' }, { tab: 'sheet2' }, { tab: 'sched' }, { tab: 'sched' }];  // ★v4.57 配分表（盛り出し順・2枚）を2部（v4.40〜v4.56 は古い配分表 area）／★v4.42 午前便の次に盛り出し時刻
   if (hasAfternoon) {
     _printAllQueue.push({ tab: 'sheet3' });
   }
@@ -9906,8 +10157,8 @@ function _printAllFinish() {
   // sheet1に戻す
   document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
   document.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
-  const sheet1Btn = document.querySelector('.tab-btn[data-tab="area"]');   // ★v4.40 戻るのはエリア配分
-  const sheet1Pane = document.getElementById('tab-area');
+  const sheet1Btn = document.querySelector('.tab-btn[data-tab="hb"]');   // ★v4.57 戻るのは配分表（v4.40〜 エリア配分）
+  const sheet1Pane = document.getElementById('tab-hb');
   if (sheet1Btn) sheet1Btn.classList.add('active');
   if (sheet1Pane) sheet1Pane.classList.add('active');
   s1SetStatus('✅ 一括印刷完了');
@@ -10076,7 +10327,7 @@ async function macPrintCurrent() {
   const di = pane ? pane.querySelector('input[type=date]') : null;
   const label = (tb ? tb.textContent.replace(/^[^\p{L}\p{N}]+/u, '').trim() : 'kanri') + (di && di.value ? ' ' + di.value : '');
   wpToast('Mac で印刷しています…（' + label + '）', 'info');
-  const r = await macPrintPost([{ label: label, copies: 1, html: macSnapshotHtml() }]);
+  const r = await macPrintPost([{ label: label, copies: 1, html: macSnapshotHtml(), oneside: !!(pane && pane.id === 'tab-hb') }]);   // ★v4.57 配分表は片面
   if (r && r.ok) wpToast('印刷しました：' + macPrintSummary(r).replace(/\n/g, ' / '), 'success');
   else alert('Macで印刷できませんでした\n\n' + (r && r.offline ? r.error : macPrintSummary(r)));
 }
@@ -10087,11 +10338,11 @@ async function _macPrintQueue() {
   try {
     for (let i = 0; i < _printAllQueue.length; i++) {
       const item = _printAllQueue[i];
-      if ((item.tab === 'sheet1' || item.tab === 'area' || item.tab === 'sched') && i > 0 && _printAllQueue[i - 1].tab === item.tab) { docs[docs.length - 1].copies++; continue; }
+      if ((item.tab === 'sheet1' || item.tab === 'area' || item.tab === 'hb' || item.tab === 'sched') && i > 0 && _printAllQueue[i - 1].tab === item.tab) { docs[docs.length - 1].copies++; continue; }
       s1SetStatus('Macで一括印刷の準備中... (' + (i + 1) + '/' + _printAllQueue.length + ') ' + _printAllLabel(item));
       _printAllActivate(item);
       await new Promise(r => setTimeout(r, 150));
-      docs.push({ label: _printAllLabel(item), copies: 1, html: macSnapshotHtml() });
+      docs.push({ label: _printAllLabel(item), copies: 1, html: macSnapshotHtml(), oneside: item.tab === 'hb' });   // ★v4.57 配分表は表裏にしない（社長「2枚で欲しい」）
     }
   } finally {
     _printAllFinish();
@@ -10150,6 +10401,7 @@ function _printAllLabel(item) {
   const labels = {
     'sheet1': '拠点配分',
     'area': '古い配分表',
+    'hb': '配分表',   // ★v4.57
     'sheet2': '午前便盛り出し',
     'sched': '盛り出し時刻',   // ★v4.42
     'sheet3': '午後便盛り出し'
