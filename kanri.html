@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.60 (2026-12-14) 【配分表：計の下に入れる弁当の数】社長「拠点の数の一番下の計の下に、前の配分表（拠点配分）に載っていた海苔弁系と全六の合計を出して」。★新しい配分表（①②とも）の「計」の行の下に、古い配分表 v4.23 と同じ決め方の2行＝「海苔弁＋カツ重」（海苔弁系＋商品名にカツ重）／「全六」（全六からカツ重を除く）。お茶・他社製品は数えない。エリア計・前半の計の列はその列の数を足すだけ。合計0の行は出さない。行は色なし・太字。行の高さの計算にこの2行を入れた（2枚に収める）。★数・計算・色分け・古い配分表タブは変えていない。GAS変更なし。戻すのは v4.59 に戻すだけ。 -->
 <!-- kanri.html v4.59 (2026-12-14) 【配分表：色は白米・玄米の2色だけ】社長「配分表の色分けを商品ごとの色から『白米』『玄米』の2色だけに」。★新しい配分表（🍱配分表タブ・一括印刷・夜23:40の自動印刷）の行の色を、商品ごとの色相（HB_HUE_）から 白米＝薄い水色／玄米＝薄い茶 の2色に。行の左の太線と白米・玄米の札も同じ2色。★白米でも玄米でもない商品（HB_NOCOLOR_＝カツ重）は色なし（白・左線なし・札は白地に黒字）。★数・名前・並び・計算・拠点の列の色（エリア色）・種類別の合計の色は変えていない。古い配分表タブは変えていない。GAS変更なし。戻すのは v4.58（hue[b] の色相）に戻すだけ。 -->
 <!-- kanri.html v4.58 (2026-12-14) 【配分表：3拠点ごとに太い線】社長「前半の配分表を３拠点毎に太い線、後半の配分表も３拠点毎に太い線で区切って欲しい」。★①前半・車載・エリアは前半の拠点の列（車・エリア計の手前まで）、②前半の計＋後半は後半の拠点の列を、左から3列ごとに右へ太い縦線（3px・b3）。★右の「拠点と販売員」は①②とも全拠点（前半＋後半・車は除く）＝社長「拠点スタッフの情報は全拠点分を前半・後半両方に」。見本の道具 mkhaibun.py も同じ形。GAS変更なし。 -->
 <!-- kanri.html v4.57 (2026-12-14) 【新しい配分表をアプリと夜の印刷へ】社長「配分表を新しく、計算式も新しくして下さい。コード自体直して、明日から全て新しくしたもので夜印刷されるように」「配分表は表裏じゃなくて2枚で欲しい」。★🍱配分表タブ（先頭・開いたら今日を自動取得）＝盛り出し順・前半/後半の2枚（見本 mkhaibun.py を JS に移した hbBuildHTML）。①前半の拠点＋Bizタワー・パソナ・銀座＋車（芝・神谷・お茶）＋赤坂計・銀座計／②前半の計＋後半の拠点。お茶・配達は出さない。右に販売員・種類別の合計・必要な包材（s1PackagingCounts に数え方を切り出して共用）。印刷は1枚ずつ縦の用紙に回して載せる。★一括印刷（📚・夜23:40）の配分表を 古い配分表2部 → 配分表2部（片面＝oneside）に。🗺古い配分表タブは残す（刷らない）。GAS変更なし。 -->
@@ -202,6 +203,7 @@
 #hb-body .rk { display: inline-block; font-size: 9.5px; border-radius: 3px; padding: 0 3px; margin-left: 4px; color: #fff; background: #999; vertical-align: 1px; }
 #hb-body .rk.g { background: #8a5a2b; }
 #hb-body .rk.w { background: #1e88e5; }
+#hb-body tr.pk td { font-weight: 800; background: #fff; }   /* v4.60 計の下の入れる弁当の数（色なし） */
 #hb-body .rk.n { background: #fff; color: #111; box-shadow: inset 0 0 0 1px #888; }  /* v4.59 白米でも玄米でもない（カツ重） */
 #hb-body tr.tot td { background: #fff; font-weight: 900; border-top: 3px solid #000; }
 #hb-body .hb-body { display: flex; gap: 2mm; align-items: flex-start; }
@@ -2610,7 +2612,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.59'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.60'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -5785,8 +5787,22 @@ function hbBuildHTML(d, s2, colorMap) {
     });
     const tot = c => pr.reduce((s, x) => s + c.f(x.r), 0);
     h += '<tr class="tot"><td class="pn">計</td>' + cols.map(c => `<td class="c${c.b3 ? ' b3' : ''}">${tot(c)}</td>`).join('')
-      + `<td class="c sum">${cols.reduce((s, c) => s + tot(c), 0)}</td></tr></table></div>` + side(ids) + '</div></section></div>';
-    return { h, n: pr.length };
+      + `<td class="c sum">${cols.reduce((s, c) => s + tot(c), 0)}</td></tr>`;
+    /* ★v4.60 社長「計の下に、前の配分表にあった海苔弁系と全六の合計を出して」＝古い配分表 v4.23 の「入れる弁当の数」2行と同じ決め方
+       ①海苔弁＋カツ重（海苔弁系＋カツ重） ②全六（カツ重を除く）。お茶・他社製品は数えない。合計0なら出さない。 */
+    let nx = 0;
+    [['海苔弁＋カツ重', r => r.category === '海苔弁系' || HB_NOCOLOR_.test(String(r.baseName || ''))],
+     ['全六', r => r.category === '全六' && !HB_NOCOLOR_.test(String(r.baseName || ''))]].forEach(([lab, pred]) => {
+      const pk = pr.filter(x => !x.r.isExternal && pred(x.r));
+      const t = c => pk.reduce((s, x) => s + c.f(x.r), 0);
+      const all = cols.reduce((s, c) => s + t(c), 0);
+      if (!all) return;
+      nx++;
+      h += `<tr class="pk"><td class="pn">${lab}</td>` + cols.map(c => { const v = t(c); return `<td class="c${c.b3 ? ' b3' : ''}">${v || ''}</td>`; }).join('')
+        + `<td class="c sum">${all}</td></tr>`;
+    });
+    h += `</table></div>` + side(ids) + '</div></section></div>';
+    return { h, n: pr.length + nx };
   };
   const col = i => ({ t: name(i), color: colColor(i), f: r => colq(r, i), kind: /^L9/.test(i) ? 'veh' : (isArea(i) ? 'area' : '') });
   const has = i => rows.some(x => colq(x.r, i) > 0);
