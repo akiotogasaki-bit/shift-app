@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.61 (2026-12-15) 【ラベル・帳票の二度押し防止】社長「配分表のラベル印刷・帳票印刷を押したときにグレーアウトして押したのがわかるようにと2回押せないように」。★📦ラベル・🧾帳票を押すとグレー＋「⏳ ◯◯印刷中…」になり、枚数確認の画面中も含めて終わるまで押せない。印刷完了・キャンセル・エラーで元に戻る。2つは別々に止まる。GAS変更なし。 -->
 <!-- kanri.html v4.60 (2026-12-14) 【配分表：計の下に入れる弁当の数】社長「拠点の数の一番下の計の下に、前の配分表（拠点配分）に載っていた海苔弁系と全六の合計を出して」。★新しい配分表（①②とも）の「計」の行の下に、古い配分表 v4.23 と同じ決め方の2行＝「海苔弁＋カツ重」（海苔弁系＋商品名にカツ重）／「全六」（全六からカツ重を除く）。お茶・他社製品は数えない。エリア計・前半の計の列はその列の数を足すだけ。合計0の行は出さない。行は色なし・太字。行の高さの計算にこの2行を入れた（2枚に収める）。★数・計算・色分け・古い配分表タブは変えていない。GAS変更なし。戻すのは v4.59 に戻すだけ。 -->
 <!-- kanri.html v4.59 (2026-12-14) 【配分表：色は白米・玄米の2色だけ】社長「配分表の色分けを商品ごとの色から『白米』『玄米』の2色だけに」。★新しい配分表（🍱配分表タブ・一括印刷・夜23:40の自動印刷）の行の色を、商品ごとの色相（HB_HUE_）から 白米＝薄い水色／玄米＝薄い茶 の2色に。行の左の太線と白米・玄米の札も同じ2色。★白米でも玄米でもない商品（HB_NOCOLOR_＝カツ重）は色なし（白・左線なし・札は白地に黒字）。★数・名前・並び・計算・拠点の列の色（エリア色）・種類別の合計の色は変えていない。古い配分表タブは変えていない。GAS変更なし。戻すのは v4.58（hue[b] の色相）に戻すだけ。 -->
 <!-- kanri.html v4.58 (2026-12-14) 【配分表：3拠点ごとに太い線】社長「前半の配分表を３拠点毎に太い線、後半の配分表も３拠点毎に太い線で区切って欲しい」。★①前半・車載・エリアは前半の拠点の列（車・エリア計の手前まで）、②前半の計＋後半は後半の拠点の列を、左から3列ごとに右へ太い縦線（3px・b3）。★右の「拠点と販売員」は①②とも全拠点（前半＋後半・車は除く）＝社長「拠点スタッフの情報は全拠点分を前半・後半両方に」。見本の道具 mkhaibun.py も同じ形。GAS変更なし。 -->
@@ -2612,7 +2613,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.60'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.61'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -2646,8 +2647,8 @@ body {
     <span style="display:inline-flex;align-items:center;gap:4px;margin-left:6px;padding:2px 6px;border:1px solid #6d4c41;border-radius:6px;" title="配達ラベルと帳票はこの日付（拠点配分の日付とは別）">
       <label style="font-size:12px;color:#6d4c41;">配達日</label>
       <input type="date" id="lbl-date-input" style="font-size:13px;">
-      <button class="btn btn-print" onclick="macPrintLabels()" style="background:#6d4c41;color:#fff;border-color:#6d4c41;font-weight:bold;" title="この配達日の段ボールラベル（A4 2面・1箱1枚）を、いまの注文で作ってこの Mac からプリンターへ送ります">📦 ラベル</button>
-      <button class="btn btn-print" onclick="macPrintDocs()" style="background:#455a64;color:#fff;border-color:#455a64;font-weight:bold;" title="この配達日の請求書・納品書・領収書を freee から読んで、この Mac からプリンターへ送ります（普通紙）">🧾 帳票</button>
+      <button class="btn btn-print" id="btn-mac-labels" onclick="macPrintLabels()" style="background:#6d4c41;color:#fff;border-color:#6d4c41;font-weight:bold;" title="この配達日の段ボールラベル（A4 2面・1箱1枚）を、いまの注文で作ってこの Mac からプリンターへ送ります">📦 ラベル</button>
+      <button class="btn btn-print" id="btn-mac-docs" onclick="macPrintDocs()" style="background:#455a64;color:#fff;border-color:#455a64;font-weight:bold;" title="この配達日の請求書・納品書・領収書を freee から読んで、この Mac からプリンターへ送ります（普通紙）">🧾 帳票</button>
     </span>
     </span>
     <span class="status-msg" id="s1-status-msg"></span>
@@ -10313,7 +10314,19 @@ async function _macPost(path, body) {
 }
 
 /** ★v4.18 配達ラベル（段ボールに貼る）をこの日の注文で作り直して印刷。先に必要な用紙の枚数を出す */
-async function macPrintLabels() {
+/** ★v4.61 印刷中はボタンをグレーにして二度押しを止める（社長 2026-12-15）。終わる・キャンセル・エラーで元に戻る */
+async function _btnBusy(id, busyText, fn) {
+  const b = document.getElementById(id);
+  if (b && b.disabled) return;
+  const save = b ? { html: b.innerHTML, bg: b.style.background, bc: b.style.borderColor, cur: b.style.cursor } : null;
+  if (b) { b.disabled = true; b.innerHTML = busyText; b.style.background = '#9e9e9e'; b.style.borderColor = '#9e9e9e'; b.style.cursor = 'not-allowed'; }
+  try { return await fn(); }
+  finally { if (b) { b.disabled = false; b.innerHTML = save.html; b.style.background = save.bg; b.style.borderColor = save.bc; b.style.cursor = save.cur; } }
+}
+function macPrintLabels() { return _btnBusy('btn-mac-labels', '⏳ ラベル印刷中…', _macPrintLabels); }
+function macPrintDocs() { return _btnBusy('btn-mac-docs', '⏳ 帳票印刷中…', _macPrintDocs); }
+
+async function _macPrintLabels() {
   const ymd = lblDate();
   s1SetStatus('配達ラベルの枚数を数えています...');
   const c = await _macPost('/labels', { date: ymd, count: true });
@@ -10331,7 +10344,7 @@ async function macPrintLabels() {
 }
 
 /** ★v4.18 この配達日の帳票（請求書・納品書・領収書）を freee から読んで印刷。番号・金額は freee と同じ */
-async function macPrintDocs() {
+async function _macPrintDocs() {
   const ymd = lblDate();
   s1SetStatus('帳票を freee から読んでいます...');
   const c = await _macPost('/docs', { date: ymd, count: true });
