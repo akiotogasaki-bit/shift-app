@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.62 (2026-12-15) 【配分表：計の下の全六に満腹とメンチを入れた】社長「配分表の個数計算のところ、全六に満腹の分を入れて欲しい」→B案（満腹＋メンチ）。★新しい配分表（①②・一括印刷・夜23:40）の計の下「全六」の行＝全六（カツ重を除く）＋自社の満腹系＋他社製品のメンチ。右の「必要な包材」の全六と同じ数え方（あさひめ＝南蛮・油淋鶏は入れない／包材は午前の配達も足すので一致しない日がある）。行の名前は「全六」のまま。古い配分表タブは変えていない。GAS変更なし。戻すのは v4.61 に戻すだけ。 -->
 <!-- kanri.html v4.61 (2026-12-15) 【ラベル・帳票の二度押し防止】社長「配分表のラベル印刷・帳票印刷を押したときにグレーアウトして押したのがわかるようにと2回押せないように」。★📦ラベル・🧾帳票を押すとグレー＋「⏳ ◯◯印刷中…」になり、枚数確認の画面中も含めて終わるまで押せない。印刷完了・キャンセル・エラーで元に戻る。2つは別々に止まる。GAS変更なし。 -->
 <!-- kanri.html v4.60 (2026-12-14) 【配分表：計の下に入れる弁当の数】社長「拠点の数の一番下の計の下に、前の配分表（拠点配分）に載っていた海苔弁系と全六の合計を出して」。★新しい配分表（①②とも）の「計」の行の下に、古い配分表 v4.23 と同じ決め方の2行＝「海苔弁＋カツ重」（海苔弁系＋商品名にカツ重）／「全六」（全六からカツ重を除く）。お茶・他社製品は数えない。エリア計・前半の計の列はその列の数を足すだけ。合計0の行は出さない。行は色なし・太字。行の高さの計算にこの2行を入れた（2枚に収める）。★数・計算・色分け・古い配分表タブは変えていない。GAS変更なし。戻すのは v4.59 に戻すだけ。 -->
 <!-- kanri.html v4.59 (2026-12-14) 【配分表：色は白米・玄米の2色だけ】社長「配分表の色分けを商品ごとの色から『白米』『玄米』の2色だけに」。★新しい配分表（🍱配分表タブ・一括印刷・夜23:40の自動印刷）の行の色を、商品ごとの色相（HB_HUE_）から 白米＝薄い水色／玄米＝薄い茶 の2色に。行の左の太線と白米・玄米の札も同じ2色。★白米でも玄米でもない商品（HB_NOCOLOR_＝カツ重）は色なし（白・左線なし・札は白地に黒字）。★数・名前・並び・計算・拠点の列の色（エリア色）・種類別の合計の色は変えていない。古い配分表タブは変えていない。GAS変更なし。戻すのは v4.58（hue[b] の色相）に戻すだけ。 -->
@@ -2613,7 +2614,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.61'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.62'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -5791,10 +5792,15 @@ function hbBuildHTML(d, s2, colorMap) {
       + `<td class="c sum">${cols.reduce((s, c) => s + tot(c), 0)}</td></tr>`;
     /* ★v4.60 社長「計の下に、前の配分表にあった海苔弁系と全六の合計を出して」＝古い配分表 v4.23 の「入れる弁当の数」2行と同じ決め方
        ①海苔弁＋カツ重（海苔弁系＋カツ重） ②全六（カツ重を除く）。お茶・他社製品は数えない。合計0なら出さない。 */
+    /* ★v4.62 社長「全六に満腹の分を入れて」→B案＝右の「必要な包材」の全六と同じ数え方。
+       全六（カツ重を除く）＋自社の満腹系＋他社製品のメンチ。あさひめ（南蛮・油淋鶏）は入れない。 */
     let nx = 0;
-    [['海苔弁＋カツ重', r => r.category === '海苔弁系' || HB_NOCOLOR_.test(String(r.baseName || ''))],
-     ['全六', r => r.category === '全六' && !HB_NOCOLOR_.test(String(r.baseName || ''))]].forEach(([lab, pred]) => {
-      const pk = pr.filter(x => !x.r.isExternal && pred(x.r));
+    const own = r => !r.isExternal, bn = r => String(r.baseName || '');
+    [['海苔弁＋カツ重', r => own(r) && (r.category === '海苔弁系' || HB_NOCOLOR_.test(bn(r)))],
+     ['全六', r => r.isExternal ? /メンチ/.test(bn(r))
+        : ((r.category === '全六' || r.category === '全') && !HB_NOCOLOR_.test(bn(r)))
+          || r.category === '満腹系' || r.category === '満腹シリーズ']].forEach(([lab, pred]) => {
+      const pk = pr.filter(x => pred(x.r));
       const t = c => pk.reduce((s, x) => s + c.f(x.r), 0);
       const all = cols.reduce((s, c) => s + t(c), 0);
       if (!all) return;
