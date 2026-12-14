@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.83 (2026-12-15) 【締め後の販売を Firebase の返事を待って記録】社長決定 A（12/14 森ビル：締めの3分後の現金900円が GAS には入り Firebase に届かず M1 不合格）。①締め後の販売は GAS の次に Firebase へ送り、返事を最大8秒待ってから「記録しました」。届かなければ控えに残し「しばらく閉じずに」と出す ②控えを翌朝に捨てない（3日まで送る・受け口は送った日の締めに足す）③画面に戻った時にも送り直す。販売員のやることは変わらない＝告知なし。GAS・Firebase の変更なし。 -->
 <!-- register v3.82 (2026-12-14) 【M3：Firebase への送りを締めで揃える】社長決定 A案。①Firebase への写しの送り（shadowSend_）でログイン確認（getIdToken）を待つのは3秒まで＝待ちっぱなしで何も送られず、京橋（12/10 最後の販売・納品の打ち直し）とお茶の水（12/11 お茶の打ち直し）が Firebase に届かなかった。②締めの時に自分が打った販売数（交代なら自分の分だけ）と納品数を Firebase へもう一度送る（syncSales・syncDeliv）。端末の数が消えている時（販売0・納品なし）は送らない。★販売員のやることは変わらない＝告知なし。要: Firebase 2026-12-14（syncSales・syncDeliv の受け口）。 -->
 <!-- register v3.81 (2026-12-11) 【2次のギャラと延長の内訳】社長決定（2026-12-11）。ドライバーが入れる「2次のギャラ（1次の販売員に急に2次を頼んだ時・セカンドの1,500円には足す）」と「延長（1時間まで・押すたびに足す）」を、締め画面で別の行に出す。引く額は今までどおりサーバーの合計（getExtGig2nd の amount）＝お金の計算は変わらない。販売員のやることは変わらない（告知なし）。要: メインGAS 2026-12-11。 -->
 <!-- register v3.80 (2026-12-11) 【受け取り・交代の画面の本文が読めない】v3.79 の新しい2画面（2次の「1次の残りを受け取りますか？」と「🔁 交代する」）の本文が黒地に黒（body の文字色 #1C1C1C を継いでいた・v3.60 と同じ型）。#hs2-body・#shift-summary・「レジのお金を数えて入れてください」に白文字。告知の写真を撮る時に見つけた。表示だけ・GAS変更なし。告知「販売レジ v3.80」（2次の受け取り）。 -->
@@ -4880,7 +4881,10 @@ async function fbAcFlush_() {
   if (fbAcTimer_) { clearTimeout(fbAcTimer_); fbAcTimer_ = null; }
   try {
     for (;;) {
-      const a = fbAcLoad_().filter(x => x && x.date === fbJstYmd_());   // 前の日の分は捨てる
+      // ★v3.83 前の日の分も3日までは送る（12/14 森ビル：締め後の販売を送り切る前にアプリが閉じられ、翌朝「前の日の分」として捨てていた疑い）。
+      //   受け口は送られた date の締めに足すので、翌日に届いても正しい日に入る。
+      const keepFrom = new Date(Date.now() + 9 * 3600 * 1000 - 3 * 86400000).toISOString().slice(0, 10);
+      const a = fbAcLoad_().filter(x => x && String(x.date || '') >= keepFrom);
       fbAcSave_(a);
       if (!a.length) { fbAcWait_ = 2000; return; }
       const head = a[0];
@@ -4905,6 +4909,21 @@ async function fbAcFlush_() {
   } finally { fbAcBusy_ = false; }
 }
 try { window.addEventListener('online', function () { fbAcFlush_(); }); } catch (e) {}
+// ★v3.83 画面に戻った時にも送る（LINE の中では裏に回ると止まる）
+try { document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') fbAcFlush_(); }); } catch (e) {}
+/* ★v3.83 締め後の販売は Firebase の返事を待ってから「記録しました」を出す（社長決定 A・12/14 森ビル）。
+   最大 ms ミリ秒待つ。届けば true。届かなければ控えに残したまま false（後で送り直す）。 */
+async function fbAcEnqueueWait_(p, ms) {
+  if (!SHADOW_URL || !p) return true;
+  const key = JSON.stringify(p);
+  fbAcEnqueue_(p);
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    await new Promise(function (ok) { setTimeout(ok, 400); });
+    if (!fbAcLoad_().some(function (x) { return JSON.stringify(x) === key; })) return true;
+  }
+  return false;
+}
 
 /* ★2026-10-14 Firebase へ裏でログインする（LINE の中で開いた時だけ）。→ 設計_GASからの段階移行 §10/14
    LIFF の IDトークン → 受け口 auth（LINE に本物か問い合わせ）→ ログイン券 → signInWithCustomToken。
@@ -4922,7 +4941,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.82';
+var REG_VER_ = 'v3.83';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6994,15 +7013,17 @@ async function submitAfterClose_(method) {
       locationId: state.location.id, locationName: state.location.name, userId: state.userId, userName: state.userName });
     if (!j.ok) { showToast('⚠️ ' + (j.error || '記録できませんでした。もう一度押してください'), 6000); return; }
     // ★v3.68 GAS が受けた分だけ Firebase にも送る（M1 締めの並走。12/04 は送っておらず、締めの答え合わせで3拠点が1個ずれた）
+    let fbOk = true;
     try { const teaIds = (state.products || []).filter(p => p.name.includes('お茶')).map(p => p.id);
-          fbAcEnqueue_({ action: 'afterCloseSale', saleId: sale.id, method, date: fbJstYmd_(), locationId: state.location.id,
+          fbOk = await fbAcEnqueueWait_({ action: 'afterCloseSale', saleId: sale.id, method, date: fbJstYmd_(), locationId: state.location.id,
             closingId: fbCloseIdLoad_(state.location.id),   // ★v3.75 どの締めに足す分か（遅れて届いても締め直し後の締めに足さない）
-            items: items.map(it => ({ productId: it.productId, qty: it.qty, price: it.price, tea: teaIds.includes(it.productId) })), regVer: REG_VER_ }); } catch (e) {}
+            items: items.map(it => ({ productId: it.productId, qty: it.qty, price: it.price, tea: teaIds.includes(it.productId) })), regVer: REG_VER_ }, 8000); } catch (e) {}
     acApplyLocal_(sale, +1);
     const list = acLoad_(); list.push(sale); acSave_(list);
     closeAfterClose_();
     renderAfterCloseList_();
-    showToast(`記録しました（${method === 'cash' ? '現金' : 'PayPay'} ¥${amount.toLocaleString()}）`, 4000);
+    if (fbOk) showToast(`記録しました（${method === 'cash' ? '現金' : 'PayPay'} ¥${amount.toLocaleString()}）`, 4000);
+    else showToast(`記録しました（${method === 'cash' ? '現金' : 'PayPay'} ¥${amount.toLocaleString()}）。電波が弱いので、しばらくアプリを閉じずにお待ちください`, 8000);
   } catch (e) {
     showToast('⚠️ 送れませんでした。電波を確かめてもう一度押してください', 6000);
   } finally { acBusy = false; try { renderAfterCloseItems_(); } catch (e) {} }
