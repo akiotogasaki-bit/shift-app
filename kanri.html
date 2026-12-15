@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.64 (2026-12-16) 【盛り出し時刻：白米・玄米の色分け】社長「白米・玄米での色分け、さらに配達でも白米・玄米の色を分けたい」→A案。★白米＝薄い青・玄米＝薄い茶で行を塗る（配分表の札と同じ色合い）。★配達は商品名のマスだけ等級の色（梅・竹・松）を残し、ほかのマスを米の色にする。★印刷は22品以上の日に2枚目へはみ出していたので、品数に合わせて縮めて1枚に収める。★1行に白米と玄米が両方ある行（後半・カツ重）は個数のマスだけ塗る。時刻・個数の計算は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.63 (2026-12-16) 【一括印刷の部数】社長の指示。★配分表 2部→1部、盛り出し時刻 2部→3部（📚一括印刷と毎晩23:40の両方）。戻す時は _printAllQueue の hb を2つ・sched を2つにする。GAS変更なし。 -->
 <!-- kanri.html v4.62 (2026-12-15) 【配分表：計の下の全六に満腹とメンチを入れた】社長「配分表の個数計算のところ、全六に満腹の分を入れて欲しい」→B案（満腹＋メンチ）。★新しい配分表（①②・一括印刷・夜23:40）の計の下「全六」の行＝全六（カツ重を除く）＋自社の満腹系＋他社製品のメンチ。右の「必要な包材」の全六と同じ数え方（あさひめ＝南蛮・油淋鶏は入れない／包材は午前の配達も足すので一致しない日がある）。行の名前は「全六」のまま。古い配分表タブは変えていない。GAS変更なし。戻すのは v4.61 に戻すだけ。 -->
 <!-- kanri.html v4.61 (2026-12-15) 【ラベル・帳票の二度押し防止】社長「配分表のラベル印刷・帳票印刷を押したときにグレーアウトして押したのがわかるようにと2回押せないように」。★📦ラベル・🧾帳票を押すとグレー＋「⏳ ◯◯印刷中…」になり、枚数確認の画面中も含めて終わるまで押せない。印刷完了・キャンセル・エラーで元に戻る。2つは別々に止まる。GAS変更なし。 -->
@@ -165,6 +166,10 @@
 #tab-sched .sc-tbl tr.brk td { background: #fff3c4; text-align: center; font-weight: bold; }
 #tab-sched .sc-tbl tr.ai-gap td { background: #fffde7; font-weight: normal; font-size: 13px; }
 #tab-sched .sc-tbl tr.sec td { background: #ddd; font-weight: bold; font-size: 12px; }
+/* ★v4.64 米の色（社長 12-16）：白米＝薄い青／玄米＝薄い茶。片方だけの行は行全体、両方ある行は個数のマスだけ。配達の商品名は下の等級の色が勝つ */
+#tab-sched .sc-tbl tr.r-w td, #tab-sched .sc-tbl td.c-w, #tab-sched .sc-key.w { background: #cfe5fb; }
+#tab-sched .sc-tbl tr.r-b td, #tab-sched .sc-tbl td.c-b, #tab-sched .sc-key.b { background: #d9bc98; }
+#tab-sched .sc-key { display: inline-block; border: 1px solid #333; padding: 0 8px; margin-right: 4px; font-weight: bold; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 /* 配達は商品名のセルを等級の色で塗る（社長 12-09）。竹・松は盛り出し表の印刷と同じ色、梅は盛り出し表では白なのでここだけ薄い橙 */
 #tab-sched .sc-tbl tr.g-ume td:nth-child(2)   { background: #ffe0b2; }
 #tab-sched .sc-tbl tr.g-take td:nth-child(2)  { background: #a5d6a7; }
@@ -177,7 +182,7 @@
 #tab-sched .sc-foot { margin-top: 6px; font-size: 11px; color: #444; }
 @media print {
   #tab-sched.active { display: block !important; padding: 6mm 8mm; }   /* @page 3mm と合わせて上下9mm・左右11mm（端が切れた 12-09） */
-  #tab-sched .sc-wrap { max-width: none; padding: 0; }
+  #tab-sched .sc-wrap { max-width: none; padding: 0; zoom: var(--sc-zoom, 1); }   /* v4.64 品数が多い日も1枚に収める */
   #tab-sched .sc-sum > div, #tab-sched .sc-tbl tr.brk td, #tab-sched .sc-tbl tr.sec td, #tab-sched .sc-tbl th, #tab-sched .sc-tbl td {
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
@@ -2615,7 +2620,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.63'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.64'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -6081,10 +6086,11 @@ function renderSched(data) {
   let no = 0;
   const row = (x, last) => {
     no++;
-    const cls = [x.grade ? 'g-' + x.grade : '', x.odd ? 'odd' : '', last ? 'last' : ''].filter(Boolean).join(' ');
+    const rice = x.w && x.b ? '' : x.w ? 'r-w' : 'r-b';   // ★v4.64 片方だけの行は行全体を米の色に
+    const cls = [rice, x.grade ? 'g-' + x.grade : '', x.odd ? 'odd' : '', last ? 'last' : ''].filter(Boolean).join(' ');
     const lb = esc(x.label).replace(/(白米|玄米)/g, '<b class="sc-rice">$1</b>');   // ★白米・玄米を太字（社長 12-09）
     return `<tr${cls ? ' class="' + cls + '"' : ''}><td class="n">${no}</td><td>${lb}</td>`
-      + `<td class="num">${x.w || ''}</td><td class="num">${x.b || ''}</td>`
+      + `<td class="num${x.w && !rice ? ' c-w' : ''}">${x.w || ''}</td><td class="num${x.b && !rice ? ' c-b' : ''}">${x.b || ''}</td>`
       + `<td class="t">${scFmt(x.s)}</td><td class="t">${scFmt(x.e)}</td></tr>`;
   };
   // ★v4.44 前半・後半の右端にかかる時間（社長 12-09）。最初の開始〜最後の仕上がり（切り替えの30秒込み）
@@ -6109,9 +6115,12 @@ function renderSched(data) {
   const startBox = c.late
     ? `<div class="ng"><div class="k">必要な開始（6:00では間に合わない）</div><div class="v">${scFmt(c.start, true)}</div></div>`
     : `<div><div class="k">開始</div><div class="v">${scFmt(c.start)}</div></div>`;
-  body.innerHTML = `<div class="sc-wrap">
+  // ★v4.64 印刷は A4 1枚に収める：21品を超えたら品数に合わせて少し縮める（印刷だけ・画面はそのまま）
+  const zoom = Math.min(1, Math.round(2150 / no) / 100);
+  body.innerHTML = `<div class="sc-wrap" style="--sc-zoom:${zoom}">
     <div class="sc-title">🍱 盛り出しスケジュール　${esc(data.dateLabel || '')}</div>
     <div class="sc-sub">目安の時刻表／白米1分12個・玄米1分8個（配達は1個+2秒）・商品の切り替え30秒・あいもりの前に5分・前半は遅れ15分を1個ずつに上乗せで計算／仕上がり目標 9:00／配達は午前便のみ</div>
+    <div class="sc-sub"><span class="sc-key w">白米</span><span class="sc-key b">玄米</span>配達の商品名のマスは等級の色（梅＝橙・竹＝緑・松＝紫）</div>
     <div class="sc-sum">
       ${startBox}
       <div class="${c.end <= SC_TARGET_SEC ? 'ok' : 'ng'}"><div class="k">仕上がり予定</div><div class="v">${scFmt(c.end)}</div></div>
