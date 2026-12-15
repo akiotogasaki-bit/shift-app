@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.84 (2026-12-16) 【2次を締めた後に別の2次のレジへ進める】社長決定 A（12/14 神谷町→神谷町（2次）を締めた後、セカンド十番を開けなかった）。その場で2次に切り替えた端末は、締めた後に開き直しても元の「◯◯（2次）」へ戻り続け、拠点の選び直しもできなかった。★締めた後に開き直したら「別の2次販売のレジを開きますか？」と出す。OK＝二次販売のレジ／キャンセル＝今までどおり元のレジ。GAS変更なし。 -->
 <!-- register v3.83 (2026-12-15) 【締め後の販売を Firebase の返事を待って記録】社長決定 A（12/14 森ビル：締めの3分後の現金900円が GAS には入り Firebase に届かず M1 不合格）。①締め後の販売は GAS の次に Firebase へ送り、返事を最大8秒待ってから「記録しました」。届かなければ控えに残し「しばらく閉じずに」と出す ②控えを翌朝に捨てない（3日まで送る・受け口は送った日の締めに足す）③画面に戻った時にも送り直す。販売員のやることは変わらない＝告知なし。GAS・Firebase の変更なし。 -->
 <!-- register v3.82 (2026-12-14) 【M3：Firebase への送りを締めで揃える】社長決定 A案。①Firebase への写しの送り（shadowSend_）でログイン確認（getIdToken）を待つのは3秒まで＝待ちっぱなしで何も送られず、京橋（12/10 最後の販売・納品の打ち直し）とお茶の水（12/11 お茶の打ち直し）が Firebase に届かなかった。②締めの時に自分が打った販売数（交代なら自分の分だけ）と納品数を Firebase へもう一度送る（syncSales・syncDeliv）。端末の数が消えている時（販売0・納品なし）は送らない。★販売員のやることは変わらない＝告知なし。要: Firebase 2026-12-14（syncSales・syncDeliv の受け口）。 -->
 <!-- register v3.81 (2026-12-11) 【2次のギャラと延長の内訳】社長決定（2026-12-11）。ドライバーが入れる「2次のギャラ（1次の販売員に急に2次を頼んだ時・セカンドの1,500円には足す）」と「延長（1時間まで・押すたびに足す）」を、締め画面で別の行に出す。引く額は今までどおりサーバーの合計（getExtGig2nd の amount）＝お金の計算は変わらない。販売員のやることは変わらない（告知なし）。要: メインGAS 2026-12-11。 -->
@@ -1986,6 +1987,20 @@ function goOtherRegister_() {
   location.href = IS_2ND ? REGISTER_LIFF_URL : REGISTER_LIFF_URL + '?mode=2nd';
 }
 
+/* ★v3.84 その場で切り替えた2次を、今日もう締めてあれば その名前（まだなら ''）。
+   締めた＝自分の最新の報告がその2次か、二次販売の拠点（その後に別の2次も締めた）。 */
+function closedSwitched2nd_(report) {
+  if (IS_2ND || !report || !report.locationId) return '';
+  try {
+    const sv = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
+    if (!sv || !sv.sw2nd || !sv.sw2nd.loc || sv.userId !== state.userId) return '';
+    if (new Date(sv.savedAt).toLocaleDateString('ja-JP') !== new Date().toLocaleDateString('ja-JP')) return '';
+    const id = String(report.locationId);
+    const hit = id === String(sv.sw2nd.loc.id) || (state.secondLocs || []).some(l => String(l.id) === id);
+    return hit ? (sv.sw2nd.loc.name || '2次販売') : '';
+  } catch (e) { return ''; }
+}
+
 async function init() {
   apply2ndSaleUi_();   // ★2026-08-13 画面を作る前に二次販売の見た目にしておく
   // ── テストモード（Safari等でLIFF経由せずに表示確認するため） ──
@@ -2102,6 +2117,7 @@ async function init() {
     //   が出て、二次販売に入れない。逆に通常レジ側も二次販売の報告で塞がれる。
     //   → **今のモードの拠点一覧に無い拠点の報告は、別レジのものとして無視する**。
     //     state.locations は既にモードで絞ってあるので、これだけで判定できる。
+    const _lastReport = todayReport;   // ★v3.84 下で無視に差し替える前の、自分の最新の報告
     if (todayReport && !(state.locations || []).some(l => l.id === todayReport.locationId)) {
       console.log('[報告] 別レジの拠点の報告なので無視:', todayReport.locationName);
       todayReport = null;
@@ -2111,6 +2127,12 @@ async function init() {
       const _sv = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
       if (todayReport && _sv && _sv.sw2nd && _sv.sw2nd.fromId === todayReport.locationId) todayReport = null;
     } catch (e) {}
+    // ★v3.84 切り替えた2次をもう締めてある＝次に開く用事は別の2次のことが多い。ここで聞かないと元のレジに戻り続ける
+    const _closed2nd = closedSwitched2nd_(_lastReport);
+    if (_closed2nd && confirm(`「${_closed2nd}」は締めの報告が済んでいます。\n\n別の2次販売のレジを開きますか？\n\nOK : 別の2次販売のレジを開く\nキャンセル : ${_closed2nd} に戻る`)) {
+      goOtherRegister_();
+      return;
+    }
     if (todayReport) {
       const msg = `本日すでに報告が提出されています。\n\n拠点：${todayReport.locationName}\n販売数：${todayReport.soldCount}個\n完売率：${todayReport.sellRate}%\n\n報告内容を修正しますか？`;
       if (confirm(msg)) {
@@ -4941,7 +4963,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.83';
+var REG_VER_ = 'v3.84';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
