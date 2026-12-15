@@ -12,6 +12,7 @@
 <!-- driver v8.44 (2026-12-04) 【2次の延長ギャラ】社長決定B（12/4 パソナ（2次）で、販売員が延長分400円を自分で抜き−400、回収の追加ギャラ400で二重に引かれ+400）。★「🛒 2次に置く」で場所を選ぶと「⏱ 延長」の欄が出る。延長が決まった時点で［15分］［30分］［45分］を押す（15分ごと400円・金額はメインGAS setExtGig2nd が決める）。担当エリアのドライバーだけ（サーバーが断る）。［取り消し］あり。★販売員の2次の締めに別の行で出る（register v3.67）。★回収の「追加ギャラ」に記録済みの額が既定で入る（同じ額なら二重にならない）。 -->
 <!-- driver v8.43 (2026-12-04) 【2次に置く：選んだ場所が見えない・数が消える】12/4 智信さん「押せない」。①置き場所のボタンに選んだ時の色が無く（#s2-loc-list の .on が未定義）、押しても見た目が変わらなかった→紫＋✓、下に「置く先：◯◯」を出す。②場所を選ぶと描き直しで入れた数が0に戻っていた→残す（「全部置く」を先に押しても消えない）。GAS変更なし。 -->
 <!-- driver v8.42 (2026-12-04) 【締めた後に売れた分を反映済みと出す】社長決定 A案（レジ v3.64・メインGAS afterCloseSale と組）。販売員が締めた後に売った分は、サーバーが申告残数と報告のレジ金額に足し引き済み。★回収モーダルに「🍱 締めた後の販売 ◯個（現金◯円／PayPay◯円）を反映済み」の1行を出すだけ＝操作は増えない。★端末の報告が売れる前のままだと金庫の差がずれるので、getDeclaredResidual が返すいまのレジ金額・ギャラで上書きする。 -->
+<!-- driver v8.56.1 (2026-12-16・公開用。vault の v8.58 と同じ修正を、公開待ちの v8.57 を含めずに出したもの) 【「セカンド◯◯」を締めたら未回収に出す】社長決定 A（12/15 セカンド神保町が回収に出なかった）。配分の無い拠点は自動休止になり、L801〜L809 は毎日ずっと休止扱い＝11/16〜12/15 の回収状態452件に1件も無かった。★二次販売の拠点は、その日の締めの報告が入ったら自動休止から外す（手動の休止はそのまま効く）。締めの無い日は今までどおり休止。GAS変更なし。 -->
 <!-- driver v8.56 (2026-12-11) 【実況のカードを定価／トータルの2段に】社長「販売数は1000超え・販売率90%超えなのにマトリクスは全エリア70%台。2次も入れてるの？それなら別で定価販売数と定価販売率も」→決定A。★「総販売数」→「販売数（定価）」＋下に「トータル◯個（2次◯）」。★「平均完売率」→「完売率（定価）」＋下に「トータル◯%（2次込み）」。日報と同じ考え方・お茶除く・分母＝報告済み全行の実効納品の合計（＝1次に置いた数）・合計で割る（単純平均をやめた）。★「報告完了」の分子から2次の行を外した。12/11 検算＝定価915個・79%／トータル1,038個・90%（旧表示1,052個・91.5%）。GAS変更なし。 -->
 <!-- driver v8.55 (2026-12-11) 【車載のマイナスを赤で出す＋「2次へ置く」を取り消せる】社長決定「マイナスと取り消しを使おう」「総数は売れる（賄い）以外は減らない・増えない」。12/10 お茶→神保町(2次) 28個を2回置いても、車の残りが0で止まるので誰も気づけなかった。★車載の残りがマイナスになった商品を赤の帯で「−28」と出す（計算に使う残りは今どおり0止め）。★今日の移動の「2次へ置く」に［取消］＝車の残りと2次の受け取りが両方戻る。「それでも置く」は残す。要メインGAS v2026-12-11d（neg・cancelMove の2次戻し）。 -->
 <!-- driver v8.41 (2026-12-04) 【移動の記録ミス3パターンを仕組みで止める】社長決定（①B・②B・③B）。12/3 の締めの誤差の原因＝①TAKE「2次に置く」を同じ中身で2回（神保町2次21個・セカンド神谷12個）②締めた銀座への補充が2次へ回らない③大串さんがセカンド神谷から置かれていない数（500円13個・実在7個）を持ち出し。★①「2次に置く」の後は車載を /exec で取り直す（ptOwnPostAt_。置いた分がまだ車にあるように見えて「全部置く」を押し直していた）＋サーバーが車に残っていない数を返したら「それでも置く」の確認。★③通常の移動：出発拠点の残り（レジのデータから）を商品の横に出し、超えた数を送ろうとしたら確認。残りが分からない拠点は何も出さない。★②はメインGAS側（締めた2次へも回し、販売員と社長へLINE）。要メインGAS 2026-12-04。 -->
@@ -2723,7 +2724,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.56';
+var DRIVER_VER_ = '8.56.1';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3015,8 +3016,22 @@ function saveAutoInactiveCache() {
 function applyInactive_(manualList) {
   state.manualInactiveIds = new Set((manualList || []).map(i => i.locationId));
   const merged = new Set(state.manualInactiveIds);
-  state.autoInactiveIds.forEach(id => merged.add(id));
+  state.autoInactiveIds.forEach(id => { if (!secondClosedToday_(id)) merged.add(id); });   // ★v8.58
   return merged;
+}
+/* ★v8.58 二次販売の拠点（セカンド◯◯）で、今日の締めの報告が入っているか。
+   配分（基本数マスタ）に行が無いので自動休止に必ず入るが、締めたらお金と残りの回収が要る。 */
+function secondClosedToday_(id) {
+  const r = (state.reportsByLoc || {})[id];
+  if (!r || r.status !== 'final') return false;
+  const l = (state.locations || []).find(x => x.id === id);
+  return !!l && String(l.area || '').trim() === '二次販売';
+}
+/* 報告は休止の印より後に届くことがあるので、一覧を描く直前にも外す（手動の休止は外さない） */
+function release2ndInactive_() {
+  Object.keys(state.reportsByLoc || {}).forEach(id => {
+    if (state.inactiveIds.has(id) && !state.manualInactiveIds.has(id) && secondClosedToday_(id)) state.inactiveIds.delete(id);
+  });
 }
 
 // 自動休止を取り直す（60分TTL。force=true で即取り直す）
@@ -4765,6 +4780,7 @@ function renderStaleMovesAlert_() {
 
 function renderCollectionList() {
   addSwitch2ndLocs_();
+  release2ndInactive_();   // ★v8.58
   // 休止中とそれ以外で分割
   const activeLocations   = state.locations.filter(l => !state.inactiveIds.has(l.id));
   const inactiveLocations = state.locations.filter(l =>  state.inactiveIds.has(l.id));
@@ -6034,8 +6050,10 @@ async function confirmToggleInactive() {
   // 楽観的UI更新
   if (wasInactive) {
     state.inactiveIds.delete(locationId);
+    state.manualInactiveIds.delete(locationId);   // ★v8.58
   } else {
     state.inactiveIds.add(locationId);
+    state.manualInactiveIds.add(locationId);      // ★v8.58 手動の休止を描画で外さないため
   }
   state.lastUserActionAt = Date.now();
   renderCollectionList();
@@ -6067,8 +6085,10 @@ async function confirmToggleInactive() {
     // ロールバック
     if (wasInactive) {
       state.inactiveIds.add(locationId);
+      state.manualInactiveIds.add(locationId);
     } else {
       state.inactiveIds.delete(locationId);
+      state.manualInactiveIds.delete(locationId);
     }
     renderCollectionList();
     persistDrvDriverStateFromState();  // ロールバック後もキャッシュ整合
