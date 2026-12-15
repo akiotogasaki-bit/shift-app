@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.62 (2026-12-16) 【文言だけ】社長「メインが多すぎると思ったら全部下げなくて大丈夫です、じゃない？」。★サテライトと銀座の3拠点（12:00からの目安・12:15からの押し引き）＝「メインが多すぎると思ったら、全部下げなくて大丈夫です。残しても後の回収で回ります。」★銀座以外のメイン＝「足りない目安◯個」か「足りています」だけ（「下げなくてよい」は出さない）。計算・ボタン・欄の動きは v8.61 と同じ。 -->
 <!-- driver v8.61 (2026-12-16) 【12:15より前に着いた時の「残す目安」】社長決定「今やる」（設計_12時15分の押し引き_2026-12-15）。★12:00〜12:15の計画ができるまで、全部の拠点で、拠点を選ぶと「残す目安／車へ積むのは最大◯個まで」を商品ごとに出す（getTail1215Need）。銀座以外のメインは「車へ」の代わりに「足りない目安」。★余っていても全部下げなくてよい（社長決定・全拠点）＝12:15からの画面の「全部車へ」「全部積んで」も「最大◯個まで」に直した（数と欄への入力は同じ）。★［余りを車に載せる］（社長決定B）＝押した時だけ「下げる」の欄に余り（棚−残す数）が入る。送るのは今までどおり［この内容で反映する］。先に触った欄は上書きしない。サテライトと銀座の3拠点だけ（銀座以外のメインと残数が届いていない拠点には出さない）。残す数は拠点を選んだ時刻（5分刻みで切り下げ）で計算。★巡回ログの備考に「［余りを車に載せる］12:05計算・最大◯個・送信◯個」を残す。★棚の残数が届いていない拠点は「車へ」を出さない。★計画ができたら今の押し引きに切り替えて目安は消す。口が pending・on:false・失敗の時は何も出さない。★拠点を選び直した時に前の拠点の12:15の数が一瞬残るのも直した。要: メインGAS getTail1215Need。 -->
 <!-- driver v8.60 (2026-12-16) 【「セカンド◯◯」はレジを開いたら営業中で出す】社長決定 A（「レジは開いてるのに休止中って出るの？」）。★v8.58 は締めた後だけ休止から外していた。レジの開始の記録（公開スナップショットの状態 selling／納品数か販売数のある販売中の行）が入った時点で外し、未回収に「販売中」と出す。★レジを開いていない「セカンド◯◯」と、手で休止にした拠点は今までどおり休止中。GAS変更なし。 -->
 <!-- driver v8.59 (2026-12-16) 【12:15の押し引き：実物の計画で確かめて直した】★計画ができるまで（12:45まで）15秒おきに取り直し、できたら開いている拠点の置く・下げるも入れる（作成中の案内もスイッチの印 on で出し分け）。★アプリを開いたままでも12:15を過ぎたら自動で出る。★「置く」の欄に入れる数は車にある数まで（回収の途中で寄ると計画の数が車を超えるため。計画の数は上の青い枠に出す）。★出発済みの時は［この数で出発］を出さず、割り振りだけ見せる（サーバーは同じ日に2本立てない）。 -->
@@ -2791,7 +2792,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.61';
+var DRIVER_VER_ = '8.62';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -10237,7 +10238,7 @@ async function t15ArriveFor_(locId) {
     + (pn ? ' <b class="p">置く ' + pn + '個</b>' : '') + (bn ? ' <b class="m">下げる 最大' + bn + '個</b>' : '')
     + (pn || bn || gn ? '' : ' <b>押し引きなし</b>') + '</div>'
     + (pn ? '<div>置く：' + t15ItemsTxt_(place) + '</div>' : '')
-    + (bn ? '<div>下げる（車へ・最大）：' + t15ItemsTxt_(back) + '</div><div style="font-weight:700;">' + T15_LEAVE_TXT_ + '</div>' : '')
+    + (bn ? '<div>下げる（車へ・最大）：' + t15ItemsTxt_(back) + '</div>' + (t15IsMain_(locId) ? '' : '<div style="font-weight:700;">' + T15_LEAVE_TXT_ + '</div>') : '')
     + (gn ? '<div style="color:#7D3C98;">銀座の車から届く：' + t15ItemsTxt_(fromG) + '（' + gn + '個・虎ノ門②でまとめて納品）</div>' : '')
     + (dn ? '<div class="t15-done">済み：' + t15ItemsTxt_(done) + '（もう引いてあります）</div>' : '')
     + ((pn || bn) ? '<div class="t15-done" id="t15-arr-msg">下の欄にこの数を入れました。実際に動かした数に直して反映してください。</div>' : '')
@@ -10286,7 +10287,7 @@ async function t15ArriveFor_(locId) {
 const T15_NEED_FROM_ = 12 * 60;
 let t15Pick = { loc: '', min: 0 };   // 拠点を選んだ時刻（分）
 function t15PickSet_(id) { t15Pick = { loc: String(id), min: t15NowMin_() }; }
-const T15_LEAVE_TXT_ = '余っていても全部下げなくてよいです。残しても後の回収で回ります。';
+const T15_LEAVE_TXT_ = 'メインが多すぎると思ったら、全部下げなくて大丈夫です。残しても後の回収で回ります。';
 let t15Need = null, t15NeedDay = '', t15NeedTry = 0, t15NeedBusy = false, t15NeedTimer = null, t15NeedArmT = null;
 function t15NeedOk_() {
   return !!(t15Need && t15NeedDay === getDateStrOffset_(0) && t15Need.ok && t15Need.on === true && !t15Need.pending && t15Need.locs);
@@ -10341,6 +10342,11 @@ function t15NeedCalc_(locId) {
   });
   return { at: at, main: main, lack: lack, known: !!res, rows: rows, other: other, need: need, want: want, keep: keep, toVeh: toVeh };
 }
+/* 銀座以外のメインか（「メインが多すぎると思ったら」の文を出さない） */
+function t15IsMain_(locId) {
+  const L = t15Need && t15Need.locs && t15Need.locs[locId];
+  return L ? (!!L.main && L.area !== '銀座') : ['L001', 'L004', 'L013', 'L008', 'L006'].indexOf(String(locId)) >= 0;
+}
 function t15NeedShow_(locId) {
   const el = document.getElementById('t15-arrive');
   if (!el || ptPicked !== locId || el.dataset.mode === 'plan') return;
@@ -10359,7 +10365,7 @@ function t15NeedShow_(locId) {
     + (!c.known ? '' : c.main ? '／' + (c.lack ? '足りない目安 <b class="p">' + c.lack + '個</b>' : '足りています') : '／車へ積むのは <b class="m">最大' + c.toVeh + '個まで</b>') + '</div>'
     + '<div>12:15以降の' + c.need + '個＋12:15までに売れる見込み' + (c.want - c.need) + '個'
     + (!c.main && c.want > c.keep ? '（棚が' + (c.want - c.keep) + '個足りません）' : '') + '　<span class="t15-done">' + c.at + 'の計算</span></div>'
-    + (c.known && c.toVeh ? '<div style="font-weight:700;">' + (c.main ? '余っている商品は、下げなくてよいです。' : T15_LEAVE_TXT_) + '</div>' : '')
+    + (c.known && !c.main && c.toVeh ? '<div style="font-weight:700;">' + T15_LEAVE_TXT_ + '</div>' : '')
     + (c.known ? '' : '<div style="color:#b45309;font-weight:700;">棚の残数がまだ届いていないので、' + (c.main ? '足りない数' : '車へ積む数') + 'は出せません。</div>')
     + (c.rows.length ? '<div class="t15-row t15-row-h"><span class="a">商品</span><span class="n">棚</span><span class="n">残す</span><span class="n">' + (c.main ? '足りない' : '車へ') + '</span></div>'
       + c.rows.map(r => '<div class="t15-row"><span class="a">' + _esc(r.name) + '</span><span class="n">' + (r.hold === null ? '—' : r.hold) + '</span>'
