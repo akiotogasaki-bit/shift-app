@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.66 (2026-12-16) 【当日の仕込み表：目玉焼きをプレートの枚数で】社長「1枚のプレートで14個焼ける。プレート何枚プラス何個かを表示」→A案。★当日のスチコン前の紙の目玉焼き（SHK025）のカードを「6枚＋6個」＋小さく「1枚14個・卵 90個」に。割り切れる日は「6枚」だけ、14個未満は個数だけ。1枚の個数は S4_T_PLATE。翌日の紙・ほかの玉子は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.65 (2026-12-16) 【盛り出し時刻：配達は等級×米の6色】社長「等級で白米玄米を濃い色と薄い色で２色で表示」「配達は合計６色」「イで白米は白」。★配達は行全体を1色で塗る＝色の種類が等級（梅＝橙・竹＝緑・松＝紫）、濃さが米（白米＝薄い・玄米＝濃い）。等級なしは灰色の薄い／濃い。★拠点分は白米＝白地・玄米＝薄い茶（両方ある行は玄米の個数のマスだけ）。時刻・個数の計算は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.64 (2026-12-16) 【盛り出し時刻：白米・玄米の色分け】社長「白米・玄米での色分け、さらに配達でも白米・玄米の色を分けたい」→A案。★白米＝薄い青・玄米＝薄い茶で行を塗る（配分表の札と同じ色合い）。★配達は商品名のマスだけ等級の色（梅・竹・松）を残し、ほかのマスを米の色にする。★印刷は22品以上の日に2枚目へはみ出していたので、品数に合わせて縮めて1枚に収める。★1行に白米と玄米が両方ある行（後半・カツ重）は個数のマスだけ塗る。時刻・個数の計算は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.63 (2026-12-16) 【一括印刷の部数】社長の指示。★配分表 2部→1部、盛り出し時刻 2部→3部（📚一括印刷と毎晩23:40の両方）。戻す時は _printAllQueue の hb を2つ・sched を2つにする。GAS変更なし。 -->
@@ -2624,7 +2625,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.65'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.66'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -3592,6 +3593,7 @@ const S4_NEXT_PACK_CEIL = ['ING:9'];
 const S4_T_HIDE     = ['ING:16', 'ING:17'];          // 穴子・明太子＝当日の紙には出さない（全体の紙も）
 const S4_T_PORTION  = ['SHK009'];          // あいもり玉子＝人前だけ（★v4.52 ひじき SHK011 は社長「g数も書いて」で材料の行を出す）
 const S4_T_TSUKUNE  = 'ING:14';                      // つくね＝5本で1P。246本なら「49P +1本」
+const S4_T_PLATE    = { SHK025: 14 };                // ★v4.66 目玉焼き＝プレート1枚で14個。90個なら「6枚＋6個」
 const S4_T_PORK     = ['SHK026', 'SHK027'];          // 豚の生姜焼き・豚肉と茄子の味噌炒め
 const S4_T_PORK_ING = '豚こま', S4_T_PORK_RATE = 0.63, S4_T_ONION = 'むき玉ねぎ';
 // タレの分量はレシピ（recipe-app の recipes）の1人前×その日の人前。レシピ名 → どの品の人前で掛けるか
@@ -3654,6 +3656,11 @@ function s4CardsHTML(rows, o) {
       color = s4CardColor(u.ings.length ? u.ings[0].ingName : nm);
       const portionOnly = fmt === 'portion' || S4_T_PORTION.indexOf(u.key) >= 0 || !u.ings.length;
       if (portionOnly) body = `<div class="cd-main">${escHtml(po)}</div>`;
+      else if (u.ings.length === 1 && S4_T_PLATE[u.key] && u.ings[0].amount != null) {
+        const r = u.ings[0], per = S4_T_PLATE[u.key], n = Math.ceil(r.amount - 1e-9), a = Math.floor(n / per), b = n % per;
+        body = `<div class="cd-main">${a ? a + '枚' : ''}${a && b ? '＋' : ''}${b || !a ? b + '個' : ''}</div>`;
+        foot = '1枚' + per + '個・' + r.ingName + ' ' + n + '個';
+      }
       else if (u.ings.length === 1) { const r = u.ings[0]; body = `<div class="cd-main">${escHtml(val(r, fmt))}</div>`; foot = r.ingName; }
       else body = u.ings.map(r => {
         const pork = !!o.porkSum && S4_T_PORK.indexOf(r.shikomiId) >= 0 && r.ingName === S4_T_PORK_ING;
