@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.60 (2026-12-16) 【「セカンド◯◯」はレジを開いたら営業中で出す】社長決定 A（「レジは開いてるのに休止中って出るの？」）。★v8.58 は締めた後だけ休止から外していた。レジの開始の記録（公開スナップショットの状態 selling／納品数か販売数のある販売中の行）が入った時点で外し、未回収に「販売中」と出す。★レジを開いていない「セカンド◯◯」と、手で休止にした拠点は今までどおり休止中。GAS変更なし。 -->
 <!-- driver v8.59 (2026-12-16) 【12:15の押し引き：実物の計画で確かめて直した】★計画ができるまで（12:45まで）15秒おきに取り直し、できたら開いている拠点の置く・下げるも入れる（作成中の案内もスイッチの印 on で出し分け）。★アプリを開いたままでも12:15を過ぎたら自動で出る。★「置く」の欄に入れる数は車にある数まで（回収の途中で寄ると計画の数が車を超えるため。計画の数は上の青い枠に出す）。★出発済みの時は［この数で出発］を出さず、割り振りだけ見せる（サーバーは同じ日に2本立てない）。 -->
 <!-- driver v8.58 (2026-12-16) 【「セカンド◯◯」を締めたら未回収に出す】社長決定 A（12/15 セカンド神保町が回収に出なかった）。配分の無い拠点は自動休止になり、L801〜L809 は毎日ずっと休止扱い＝11/16〜12/15 の回収状態452件に1件も無かった。★二次販売の拠点は、その日の締めの報告が入ったら自動休止から外す（手動の休止はそのまま効く）。締めの無い日は今までどおり休止。GAS変更なし。 -->
 <!-- driver v8.57 (2026-12-15) 【12:15の押し引き・銀座の戻し】社長決定 2026-12-15（設計_12時15分の押し引き_2026-12-15）。★巡回パネルに12:15〜「残す数／車へ積む数」（拠点×商品・getTail1215）。銀座エリアは「残す数のほかは全部車へ」、神谷・芝は「銀座の車から届く数」。★拠点を選ぶと getTail1215Arrive の置く・下げる（済んだ移動を引いた残り）を行の上に出し、まだ触っていなければ欄に入れる。★銀座の車（L902）だけ［🚚 神谷町・芝エリアに戻す］＝車の中身（直せる・入れた数が最終）と3拠点の割り振り→［この数で出発］で ginzaReturnStart。★虎ノ門②で、その移動のカードに［🍱 3拠点に納品］→ completeMoveMulti を1回（個数は直せる）。★口が無い日・スイッチが入っていない日は何も出ない。見本は ?t15demo=1。要: メインGAS 2026-12-15（getTail1215／getTail1215Arrive／ginzaReturnStart／completeMoveMulti）。 -->
@@ -2787,7 +2788,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.59';
+var DRIVER_VER_ = '8.60';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3079,21 +3080,32 @@ function saveAutoInactiveCache() {
 function applyInactive_(manualList) {
   state.manualInactiveIds = new Set((manualList || []).map(i => i.locationId));
   const merged = new Set(state.manualInactiveIds);
-  state.autoInactiveIds.forEach(id => { if (!secondClosedToday_(id)) merged.add(id); });   // ★v8.58
+  state.autoInactiveIds.forEach(id => { if (!secondOpenToday_(id)) merged.add(id); });   // ★v8.58・v8.60
   return merged;
 }
-/* ★v8.58 二次販売の拠点（セカンド◯◯）で、今日の締めの報告が入っているか。
-   配分（基本数マスタ）に行が無いので自動休止に必ず入るが、締めたらお金と残りの回収が要る。 */
-function secondClosedToday_(id) {
-  const r = (state.reportsByLoc || {})[id];
-  if (!r || r.status !== 'final') return false;
+/* ★v8.58 二次販売の拠点（セカンド◯◯）で、今日レジを開いたか・締めたか。
+   配分（基本数マスタ）に行が無いので自動休止に必ず入るが、開いたら営業中、締めたらお金と残りの回収が要る。
+   ★v8.60 開いた時点で外す。⚠ 販売中の行は中身が空でも作られることがあるので、行が有るだけでは「開いた」にしない。 */
+function secondOpenToday_(id) {
   const l = (state.locations || []).find(x => x.id === id);
-  return !!l && String(l.area || '').trim() === '二次販売';
+  if (!l || String(l.area || '').trim() !== '二次販売') return false;
+  const r = (state.reportsByLoc || {})[id];
+  if (r && r.status === 'final') return true;
+  if (r && r.status === 'intermediate' && (Number(r.soldCount) > 0
+      || Object.values(r.deliveryCount || {}).some(n => Number(n) > 0))) return true;
+  return secondSnapOpen_(id);
+}
+/* 公開スナップショットの状態（開始ログから作る＝レジを開いた瞬間に更新される） */
+function secondSnapOpen_(id) {
+  try {
+    return !!(drvSnapLive && drvSnapLive.date === _drvTodayStr()
+      && ['selling', 'done'].includes((drvSnapLive.status || {})[id]));
+  } catch (e) { return false; }
 }
 /* 報告は休止の印より後に届くことがあるので、一覧を描く直前にも外す（手動の休止は外さない） */
 function release2ndInactive_() {
-  Object.keys(state.reportsByLoc || {}).forEach(id => {
-    if (state.inactiveIds.has(id) && !state.manualInactiveIds.has(id) && secondClosedToday_(id)) state.inactiveIds.delete(id);
+  Array.from(state.inactiveIds).forEach(id => {
+    if (!state.manualInactiveIds.has(id) && secondOpenToday_(id)) state.inactiveIds.delete(id);
   });
 }
 
@@ -4953,6 +4965,11 @@ function renderLocationItem(loc, isCollected) {
     const _soldX = getNonTeaSoldCount_(r);
     const _delivY = getNonTeaDeliveryCount_(r);
     amountHtml = `<span class="location-amount intermediate">販売中 ${_soldX}/${_delivY}</span>`;
+  } else if (secondOpenToday_(loc.id)) {
+    // ★v8.60 開いたが1個も売れていない「セカンド◯◯」（🔄の取り直しは売れた拠点しか返さない）
+    status = 'intermediate';
+    onclickAction = `handleUnreportedTap('${loc.id}')`;
+    amountHtml = `<span class="location-amount intermediate">販売中</span>`;
   } else {
     status = 'unreported';
     extraClass = 'unreported';
