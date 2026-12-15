@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.61 (2026-12-16) 【12:15より前に着いた時の「残す目安」】社長決定「今やる」（設計_12時15分の押し引き_2026-12-15）。★12:00〜12:15の計画ができるまで、全部の拠点で、拠点を選ぶと「残す目安／車へ積むのは最大◯個まで」を商品ごとに出す（getTail1215Need）。銀座以外のメインは「車へ」の代わりに「足りない目安」。★余っていても全部下げなくてよい（社長決定・全拠点）＝12:15からの画面の「全部車へ」「全部積んで」も「最大◯個まで」に直した（数と欄への入力は同じ）。★［余りを車に載せる］（社長決定B）＝押した時だけ「下げる」の欄に余り（棚−残す数）が入る。送るのは今までどおり［この内容で反映する］。先に触った欄は上書きしない。サテライトと銀座の3拠点だけ（銀座以外のメインと残数が届いていない拠点には出さない）。残す数は拠点を選んだ時刻（5分刻みで切り下げ）で計算。★巡回ログの備考に「［余りを車に載せる］12:05計算・最大◯個・送信◯個」を残す。★棚の残数が届いていない拠点は「車へ」を出さない。★計画ができたら今の押し引きに切り替えて目安は消す。口が pending・on:false・失敗の時は何も出さない。★拠点を選び直した時に前の拠点の12:15の数が一瞬残るのも直した。要: メインGAS getTail1215Need。 -->
 <!-- driver v8.60 (2026-12-16) 【「セカンド◯◯」はレジを開いたら営業中で出す】社長決定 A（「レジは開いてるのに休止中って出るの？」）。★v8.58 は締めた後だけ休止から外していた。レジの開始の記録（公開スナップショットの状態 selling／納品数か販売数のある販売中の行）が入った時点で外し、未回収に「販売中」と出す。★レジを開いていない「セカンド◯◯」と、手で休止にした拠点は今までどおり休止中。GAS変更なし。 -->
 <!-- driver v8.59 (2026-12-16) 【12:15の押し引き：実物の計画で確かめて直した】★計画ができるまで（12:45まで）15秒おきに取り直し、できたら開いている拠点の置く・下げるも入れる（作成中の案内もスイッチの印 on で出し分け）。★アプリを開いたままでも12:15を過ぎたら自動で出る。★「置く」の欄に入れる数は車にある数まで（回収の途中で寄ると計画の数が車を超えるため。計画の数は上の青い枠に出す）。★出発済みの時は［この数で出発］を出さず、割り振りだけ見せる（サーバーは同じ日に2本立てない）。 -->
 <!-- driver v8.58 (2026-12-16) 【「セカンド◯◯」を締めたら未回収に出す】社長決定 A（12/15 セカンド神保町が回収に出なかった）。配分の無い拠点は自動休止になり、L801〜L809 は毎日ずっと休止扱い＝11/16〜12/15 の回収状態452件に1件も無かった。★二次販売の拠点は、その日の締めの報告が入ったら自動休止から外す（手動の休止はそのまま効く）。締めの無い日は今までどおり休止。GAS変更なし。 -->
@@ -1262,6 +1263,8 @@ body {
 .t15-arr{background:#eef5ff;border:1.5px solid #1f6feb;border-radius:10px;padding:8px 10px;margin:6px 0;font-size:13px;line-height:1.6;}
 .t15-arr-h{font-weight:800;font-size:14px;}
 .t15-arr .p{color:#0f7b3f;} .t15-arr .m{color:#b45309;}
+.t15-load{display:block;width:100%;margin:8px 0 4px;padding:13px 8px;border:0;border-radius:10px;background:#b45309;color:#fff;font-size:16px;font-weight:800;font-family:inherit;}
+.t15-need{background:#fffaf0;border:1.5px dashed #d99a2b;}
 .t15-done{font-size:11.5px;color:#667;}
 .t15-gz-btn{width:100%;margin:8px 0;padding:14px;border:0;border-radius:12px;background:#7D3C98;color:#fff;font-size:16px;font-weight:800;font-family:inherit;}
 .t15-gz-btn small{display:block;font-size:11.5px;font-weight:500;opacity:.9;margin-top:2px;}
@@ -2788,7 +2791,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.60';
+var DRIVER_VER_ = '8.61';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -8985,7 +8988,7 @@ function ptSendVisit_(id) {
     shadowSend_({ action: 'ptVisit', locationId: id, who: who, ver: DRIVER_VER_, clientTs: new Date(now).toISOString() });
   } catch (e) {}
 }
-function ptPickLoc(id) { ptPicked = id; ptSendVisit_(id); ptRenderRows_(); }
+function ptPickLoc(id) { ptPicked = id; t15PickSet_(id); ptSendVisit_(id); ptRenderRows_(); }
 function ptBackToList() { ptPicked = ''; ptRenderLocs_(); }
 
 /* ══════════════════════════════════════════════════════════════
@@ -9633,6 +9636,7 @@ function ptToggleDir(pid) {
 function ptClearAll_() {
   document.querySelectorAll('#pt-rows .pt-num').forEach(inp => {
     inp.value = '';
+    inp.setAttribute('data-clr', '1');   // ★v8.61 全部クリアの後は［余りを車に載せる］で入れ直せる
     inp.setAttribute('data-dir', 'n');
     inp.classList.remove('p', 'm');
   });
@@ -9949,7 +9953,9 @@ async function ptSaveLog_(locId, locName, put, back, note) {
       //   （シートの列は18本のまま。列を増やすと既存8行と幅がずれるので備考に入れる）
       note: [('置く根拠=' + (ptSnap.putSrc === 'curve' ? 'カーブ'
                             : ptSnap.putSrc === 'plan' ? '朝の見込み'
-                            : ptSnap.putSrc === 'pace' ? '平均' : 'なし')),
+                            : ptSnap.putSrc === 'pace' ? '平均'
+                            : ptSnap.putSrc === 't15' ? '12:15の計画' : 'なし')),
+             (ptSnap.t15btn ? '［余りを車に載せる］' + ptSnap.t15btn.at + '計算・最大' + ptSnap.t15btn.max + '個・送信' + t15Sum_(back) + '個' : ''),
              (ptSnap.nowMin != null ? ('判定' + String(Math.floor(ptSnap.nowMin / 60)).padStart(2, '0') + ':'
                                         + String(ptSnap.nowMin % 60).padStart(2, '0')) : ''),
              (note || '')].filter(Boolean).join(' / '),
@@ -9961,7 +9967,7 @@ async function ptSaveLog_(locId, locName, put, back, note) {
    ★v8.57 (2026-12-15) 12:15の押し引き（全エリア）と銀座の戻し
    ══════════════════════════════════════════════════════════════
    社長決定 2026-12-15。正本＝[[設計_12時15分の押し引き_2026-12-15]]。
-   ・12:15〜 自分のエリアの拠点ごとに「残す数／車へ積む数」（商品別）。銀座エリアは「残す数以外は全部車へ」。
+   ・12:15〜 自分のエリアの拠点ごとに「残す数／車へ積む数」（商品別）。「車へ」は最大の数で、全部下げなくてよい（社長 2026-12-16）。
      神谷・芝は「銀座から届く数」も出す。数は getTail1215（メインGAS）がそのまま決める。
    ・拠点に着いた時：巡回の行の上に getTail1215Arrive の「置く・下げる」（済んだ移動を引いた残り）を出し、
      ドライバーがまだ触っていなければ、その数を置く・下げるの欄に入れる。
@@ -10047,7 +10053,10 @@ async function t15Load_(force) {
     const d = await fetch(url, { redirect: 'follow' }).then(r => r.json());
     t15Data = (d && d.ok) ? d : null;
     t15At = Date.now();
-  } catch (e) { console.warn('getTail1215', e); }   // 取れなかった時は前の値を残す
+  } catch (e) {
+    console.warn('getTail1215', e);   // 取れなかった時は前の値を残す
+    if (!t15Data) t15Data = { ok: true, pending: true, areas: {}, ginza: null };   // ★v8.61 1回も取れていない時は「作成待ち」と同じに扱い、15秒おきに取り直す
+  }
   return t15Data;
 }
 function t15MyArea_() {
@@ -10077,14 +10086,18 @@ async function t15Refresh_() {
   const box = document.getElementById('t15-box');
   const gz  = document.getElementById('t15-gz-box');
   t15Arm_();
+  t15NeedPre_();
   if (!t15Active_() || !_svVehicle_()) {
     if (box) box.style.display = 'none';
     if (gz)  gz.style.display = 'none';
     return;
   }
+  const wait = !t15Data || t15Data.pending;
   await t15Load_(false);
   t15Render_();
   t15RenderGz_();
+  if (wait && t15Data && !t15Data.pending && ptPicked) t15ArriveFor_(ptPicked);   // 計画ができた＝目安から今の押し引きへ
+  else if (ptPicked && t15NowMin_() < T15_AT_ + 31) t15NeedShow_(ptPicked);
   try { renderOpenMoves_(); } catch (e) {}
 }
 /* ★v8.59 開きっぱなしの端末でも 12:15 を過ぎたら出す（全員が同時に叩かないよう少しずらす） */
@@ -10154,7 +10167,7 @@ function t15Render_() {
         + '</div>';
     }).join('');
     return '<div class="t15-loc"><div class="t15-loc-h">' + _esc(L.name || _moveLocName_(lid))
-      + '<span>残す ' + kp + '個 ／ <b class="v">車へ ' + tv + '個</b></span></div>'
+      + '<span>残す ' + kp + '個 ／ <b class="v">車へ 最大' + tv + '個</b></span></div>'
       + '<div class="t15-row t15-row-h"><span class="a">商品</span><span class="n">棚</span><span class="n">残す</span><span class="n">車へ</span>' + (showPut ? '<span class="n">置く</span>' : '') + '</div>'
       + (rows || '<div class="t15-note">数の動く商品はありません</div>') + '</div>';
   }).join('');
@@ -10171,15 +10184,15 @@ function t15Render_() {
     if (lines) fromG = '<div class="t15-g"><div class="t15-g-h">🚚 銀座の車から届く数（虎ノ門②でまとめて納品）</div>' + lines + '</div>';
   }
   const head = isG
-    ? '⏱ 12:15 銀座エリア：残す数のほかは<b>全部車へ</b>'
+    ? '⏱ 12:15 銀座エリア：残す数／車へ積む数'
     : '⏱ 12:15 ' + _esc(area) + 'エリア：残す数／車へ積む数';
   box.innerHTML = '<div class="t15-card' + (isG ? ' g' : '') + '">'
     + '<button type="button" class="t15-h t15-tg" onclick="t15Toggle_()">' + head
-    + '<span class="t15-tot">車へ ' + toVehTot + '個 ' + (open ? '▲' : '▼') + '</span></button>'
+    + '<span class="t15-tot">車へ 最大' + toVehTot + '個 ' + (open ? '▲' : '▼') + '</span></button>'
     + (open ? (
         '<div class="t15-note">' + (isG
-          ? '各拠点で「残す」だけ棚に残し、「車へ」を全部積んでください。積んだら下の［神谷町・芝エリアに戻す］へ。'
-          : '各拠点で「残す」だけ棚に残し、「車へ」を積んでください。積んだ弁当はエリアの中の「置く」へ回し、余りはメインへ。')
+          ? '「残す」の数は棚に残してください。「車へ」は最大の数です。' + T15_LEAVE_TXT_ + '積んだら下の［神谷町・芝エリアに戻す］へ。'
+          : '「残す」の数は棚に残してください。「車へ」は最大の数です。' + T15_LEAVE_TXT_ + '積んだ弁当はエリアの中の「置く」へ回し、余りはメインへ。')
         + '<br>数は12:15の計画で固定です（計画 ' + _esc(((String(d.builtAt || '').match(/(\d{1,2}:\d{2})/) || [])[1]) || '') + '）。拠点に着いたら、その拠点を選ぶと置く・下げるが入ります。'
         + (d.demo ? '<br><b style="color:#C0392B;">見本データです（送信しません）</b>' : '') + '</div>'
         + fromG + cards) : fromG)
@@ -10190,8 +10203,12 @@ function t15Render_() {
 async function t15ArriveFor_(locId) {
   const el = document.getElementById('t15-arrive');
   if (!el) return;
-  if (!t15Active_() || !locId) { el.style.display = 'none'; return; }
+  if (!locId) { el.style.display = 'none'; return; }
   const seq = ++t15ArrSeq;
+  // ★v8.61 別の拠点を選んだら、前の拠点の数を先に消す
+  if (el.dataset.loc !== String(locId)) { el.style.display = 'none'; el.dataset.loc = String(locId); el.dataset.mode = ''; }
+  if (el.dataset.mode !== 'plan') t15NeedShow_(locId);   // 12:15の計画ができるまでの「残す目安」
+  if (!t15Active_()) return;
   let a = null;
   if (t15Demo_()) {
     const A = ((t15Data || t15DemoData_()).areas || {})[t15MyArea_()] || {};
@@ -10205,7 +10222,8 @@ async function t15ArriveFor_(locId) {
     } catch (e) { console.warn('getTail1215Arrive', e); a = null; }
   }
   if (seq !== t15ArrSeq || ptPicked !== locId) return;   // 拠点を選び直した後に返ってきた答えは捨てる
-  if (!a || a.ok === false || a.pending) { el.style.display = 'none'; return; }
+  if (!a || a.ok === false || a.pending) { el.dataset.mode = ''; t15NeedShow_(locId); return; }   // 作成待ちの間は目安を残す（出せない時は消える）
+  el.dataset.mode = 'plan';
   const tea = t15Teas_();
   const clean = (o) => { const r = {}; Object.keys(o || {}).forEach(k => { const q = Number(o[k]) || 0; if (q > 0 && !tea.has(String(k))) r[String(k)] = q; }); return r; };
   const place = clean(a.place), back = clean(a.back), fromG = clean(a.fromGinza);
@@ -10216,20 +10234,22 @@ async function t15ArriveFor_(locId) {
   el.style.display = '';
   el.innerHTML = '<div class="t15-arr">'
     + '<div class="t15-arr-h">⏱ 12:15の計画：この拠点は'
-    + (pn ? ' <b class="p">置く ' + pn + '個</b>' : '') + (bn ? ' <b class="m">下げる ' + bn + '個</b>' : '')
+    + (pn ? ' <b class="p">置く ' + pn + '個</b>' : '') + (bn ? ' <b class="m">下げる 最大' + bn + '個</b>' : '')
     + (pn || bn || gn ? '' : ' <b>押し引きなし</b>') + '</div>'
     + (pn ? '<div>置く：' + t15ItemsTxt_(place) + '</div>' : '')
-    + (bn ? '<div>下げる（車へ）：' + t15ItemsTxt_(back) + '</div>' : '')
+    + (bn ? '<div>下げる（車へ・最大）：' + t15ItemsTxt_(back) + '</div><div style="font-weight:700;">' + T15_LEAVE_TXT_ + '</div>' : '')
     + (gn ? '<div style="color:#7D3C98;">銀座の車から届く：' + t15ItemsTxt_(fromG) + '（' + gn + '個・虎ノ門②でまとめて納品）</div>' : '')
     + (dn ? '<div class="t15-done">済み：' + t15ItemsTxt_(done) + '（もう引いてあります）</div>' : '')
-    + ((pn || bn) ? '<div class="t15-done">下の欄にこの数を入れました。実際に動かした数に直して反映してください。</div>' : '')
+    + ((pn || bn) ? '<div class="t15-done" id="t15-arr-msg">下の欄にこの数を入れました。実際に動かした数に直して反映してください。</div>' : '')
     + '</div>';
   // 欄はドライバーがまだ触っていない時だけ差し替える（触った数は消さない）
-  let touched = false;
+  let touched = !!(ptSnap && ptSnap.t15btn);   // ★v8.61 ［余りを車に載せる］で入れた数も、計画で上書きしない
   document.querySelectorAll('#pt-rows .pt-num').forEach(inp => {
     const now = (inp.getAttribute('data-dir') || '') + ':' + (parseInt(inp.value, 10) || 0);
     if (now !== (inp.getAttribute('data-rec') || now)) touched = true;
   });
+  const msg = document.getElementById('t15-arr-msg');
+  if (touched && msg) msg.textContent = '下の欄は、先に入れてあった数のままです。計画の数に合わせる時は手で直してください。';
   if (touched || !(pn || bn)) return;
   // ★v8.59 欄に入れる「置く」は車にある数まで（車の残りが分からない時は計画のまま）
   const vr = (state.move.vehicle && state.move.vehicle.remaining) || null;
@@ -10253,6 +10273,134 @@ async function t15ArriveFor_(locId) {
   if (ptSnap) { ptSnap.put = put; ptSnap.want = place; ptSnap.back = back; ptSnap.putSrc = 't15'; }
   ptPutSrc = 't15';
   ptRecalc_();
+}
+
+/* ══ ★v8.61 12:15より前に着いた時の「残す目安」（社長決定 2026-12-16）═════════
+   残す目安 ＝ min(いまの棚, 四捨五入(必要数の見込み ＋ 区間2の見込み ×(12:15 − いま)÷20分))
+   車へ積む目安（最大）＝ いまの棚 − 残す目安。余っていても全部下げなくてよい（社長 2026-12-16・全拠点）
+   銀座以外のメイン：「車へ」の代わりに 足りない目安 ＝ max(0, 棚で頭打ちにする前の残す目安 − 棚)
+   ⚠ 欄に入るのは［余りを車に載せる］を押した時だけ（t15NeedLoadVeh_）。押しただけでは何も送らない。
+   ⚠ 残す数は拠点を選んだ時刻（5分刻みで切り下げ）で固定。開いている間に時計で動かさない。
+   ⚠ 棚の残数が null（届いていない）の時は 0 とみなさず「車へ」を出さない。
+   ⚠ 出す拠点＝全部（社長 2026-12-16）。 */
+const T15_NEED_FROM_ = 12 * 60;
+let t15Pick = { loc: '', min: 0 };   // 拠点を選んだ時刻（分）
+function t15PickSet_(id) { t15Pick = { loc: String(id), min: t15NowMin_() }; }
+const T15_LEAVE_TXT_ = '余っていても全部下げなくてよいです。残しても後の回収で回ります。';
+let t15Need = null, t15NeedDay = '', t15NeedTry = 0, t15NeedBusy = false, t15NeedTimer = null, t15NeedArmT = null;
+function t15NeedOk_() {
+  return !!(t15Need && t15NeedDay === getDateStrOffset_(0) && t15Need.ok && t15Need.on === true && !t15Need.pending && t15Need.locs);
+}
+/* 朝のうちに計算済みの答えを1日1回だけ取る。取れない時は1分あけて取り直す */
+async function t15NeedLoad_() {
+  if (t15NeedOk_() || t15NeedBusy || Date.now() - t15NeedTry < 60000) return;
+  if (t15Need && t15NeedDay === getDateStrOffset_(0) && t15Need.on === false) return;   // スイッチが入っていない日
+  t15NeedBusy = true; t15NeedTry = Date.now();
+  const day = getDateStrOffset_(0);
+  try {
+    const url = `${GAS_URL}?action=getTail1215Need&date=${day}&_cb=${Date.now()}`;
+    const d = await fetch(url, { redirect: 'follow' }).then(r => r.json());
+    t15Need = (d && d.ok) ? d : null; t15NeedDay = day;
+  } catch (e) { console.warn('getTail1215Need', e); t15Need = null; }
+  t15NeedBusy = false;
+  if (t15NeedOk_() && ptPicked) t15NeedShow_(ptPicked);
+}
+/* 巡回パネルの更新から呼ぶ。11:30 から先に取っておき、12:00 に開いている拠点へ出す */
+function t15NeedPre_() {
+  const now = new Date(), m = t15NowMin_();
+  if (m >= T15_NEED_FROM_ - 30 && m < T15_AT_ + 30 && !t15Demo_()) t15NeedLoad_();
+  const at = new Date(now); at.setHours(12, 0, 2, 0);
+  if (t15NeedArmT || at - now <= 0) return;
+  t15NeedArmT = setTimeout(() => { t15NeedArmT = null; if (ptPicked) t15NeedShow_(ptPicked); }, at - now);
+}
+/* 目安の計算。出さない拠点・出せない時は null */
+function t15NeedCalc_(locId) {
+  const m = t15NowMin_();
+  if (t15Demo_() || m < T15_NEED_FROM_ || m >= T15_AT_ + 30) return null;
+  if (t15Data && (!t15Data.pending || t15Data.on === false)) return null;   // 計画ができた／スイッチなし
+  if (!t15NeedOk_()) return null;
+  const L = t15Need.locs[locId];
+  if (!L) return null;
+  const main = !!L.main && L.area !== '銀座';   // 余りを持つ側のメイン
+  if (t15Pick.loc !== String(locId)) t15PickSet_(locId);
+  const base = Math.max(T15_NEED_FROM_, Math.floor(t15Pick.min / 5) * 5), left = Math.max(0, T15_AT_ - base);
+  const at = Math.floor(base / 60) + ':' + String(base % 60).padStart(2, '0');
+  const res = _locResidualByProduct_(locId);   // null＝残数が届いていない
+  const tea = t15Teas_(), items = L.items || {}, rows = [], other = [];
+  let need = 0, want = 0, keep = 0, toVeh = 0, lack = 0;
+  _moveNonTeaProducts_().forEach(p => {
+    const pid = String(p.id), x = items[pid], hold = res ? Math.max(0, Number(res[pid]) || 0) : null;
+    if (tea.has(pid)) return;
+    if (!x) { if (hold) other.push(_esc(p.name) + ' ' + hold); return; }   // 他社製など計画の対象外
+    const n = Number(x.need) || 0;
+    const w = Math.max(n, Math.round((Number(x.needRaw) || 0) + (Number(x.band2) || 0) * left / 20));
+    const k = hold === null ? w : Math.min(hold, w);
+    if (!w && !hold) return;
+    need += n; want += w; keep += k; toVeh += hold === null ? 0 : hold - k; lack += w - k;
+    rows.push({ pid: pid, name: p.name, hold: hold, keep: main ? w : k, veh: hold === null ? null : (main ? w - k : hold - k) });
+  });
+  return { at: at, main: main, lack: lack, known: !!res, rows: rows, other: other, need: need, want: want, keep: keep, toVeh: toVeh };
+}
+function t15NeedShow_(locId) {
+  const el = document.getElementById('t15-arrive');
+  if (!el || ptPicked !== locId || el.dataset.mode === 'plan') return;
+  const m = t15NowMin_();
+  if (m >= T15_NEED_FROM_ && m < T15_AT_ + 30 && !t15Demo_()) {
+    t15NeedLoad_();
+    // 開いている間に棚の残数が変わるので、30秒ごとに出し直す（通信はしない）
+    if (!t15NeedTimer) t15NeedTimer = setTimeout(() => { t15NeedTimer = null; if (ptPicked) t15NeedShow_(ptPicked); }, 30000);
+  }
+  const c = t15NeedCalc_(locId);
+  if (!c) { el.style.display = 'none'; el.dataset.mode = ''; return; }
+  el.dataset.mode = 'need'; el.dataset.loc = String(locId);
+  el.style.display = '';
+  el.innerHTML = '<div class="t15-arr t15-need">'
+    + '<div class="t15-arr-h">⏱ 残す目安 <b>' + (c.main ? c.want : c.keep) + '個</b>'
+    + (!c.known ? '' : c.main ? '／' + (c.lack ? '足りない目安 <b class="p">' + c.lack + '個</b>' : '足りています') : '／車へ積むのは <b class="m">最大' + c.toVeh + '個まで</b>') + '</div>'
+    + '<div>12:15以降の' + c.need + '個＋12:15までに売れる見込み' + (c.want - c.need) + '個'
+    + (!c.main && c.want > c.keep ? '（棚が' + (c.want - c.keep) + '個足りません）' : '') + '　<span class="t15-done">' + c.at + 'の計算</span></div>'
+    + (c.known && c.toVeh ? '<div style="font-weight:700;">' + (c.main ? '余っている商品は、下げなくてよいです。' : T15_LEAVE_TXT_) + '</div>' : '')
+    + (c.known ? '' : '<div style="color:#b45309;font-weight:700;">棚の残数がまだ届いていないので、' + (c.main ? '足りない数' : '車へ積む数') + 'は出せません。</div>')
+    + (c.rows.length ? '<div class="t15-row t15-row-h"><span class="a">商品</span><span class="n">棚</span><span class="n">残す</span><span class="n">' + (c.main ? '足りない' : '車へ') + '</span></div>'
+      + c.rows.map(r => '<div class="t15-row"><span class="a">' + _esc(r.name) + '</span><span class="n">' + (r.hold === null ? '—' : r.hold) + '</span>'
+        + '<span class="n' + (r.keep ? '' : ' z') + '">' + r.keep + '</span><span class="n' + (r.veh ? (c.main ? ' p' : ' v') : ' z') + '">' + (r.veh === null ? '—' : r.veh) + '</span></div>').join('') : '')
+    + (c.other.length ? '<div class="t15-done">目安なし（上の数に入れていません）：' + c.other.join('・') + '</div>' : '')
+    + '<div class="t15-done"><b>目安です。' + (c.main ? '' : '抜くかは現場で判断してください。') + '</b>12:15の計画ができたら切り替わります。</div>'
+    + (c.known && !c.main && c.toVeh ? '<button type="button" class="t15-load" onclick="t15NeedLoadVeh_()">🚚 余りを車に載せる（最大' + c.toVeh + '個）</button>'
+      + '<div class="t15-done">' + (ptSnap && ptSnap.t15btn ? '✅ <b>下の「下げる」の欄に入れました。まだ送っていません。</b>' : '押すと下の「下げる」の欄に入ります。') + '実際に載せる数に直してから［この内容で反映する］を押してください。</div>' : '')
+    + '</div>';
+}
+
+/* ［余りを車に載せる］：「下げる」の欄に余りを入れるだけ。送信はしない。先に触った欄はそのまま */
+function t15NeedLoadVeh_() {
+  const locId = ptPicked, c = locId ? t15NeedCalc_(locId) : null;
+  if (!c || c.main || !c.known) { showToast('いまは余りの数を出せません', 'error'); return; }
+  const sur = {}; c.rows.forEach(r => { if (r.veh > 0) sur[r.pid] = r.veh; });
+  let n = 0, skip = 0;
+  document.querySelectorAll('#pt-rows .pt-num').forEach(inp => {
+    const pid = inp.getAttribute('data-pid'), dir0 = inp.getAttribute('data-dir') || 'n', rec = inp.getAttribute('data-rec') || '';
+    const now = dir0 + ':' + (parseInt(inp.value, 10) || 0);
+    const cleared = inp.getAttribute('data-clr') === '1' && now === 'n:0';
+    if (now !== rec && !cleared) { if (sur[pid]) skip++; return; }   // ドライバーが触った欄
+    const q = sur[pid] || 0;
+    if (!q && dir0 !== 'm') return;                                   // 余りの無い商品の「置く」はそのまま
+    const dir = q ? 'm' : 'n';
+    inp.value = q || '';
+    inp.setAttribute('data-dir', dir);
+    inp.setAttribute('data-rec', dir + ':' + q);
+    inp.removeAttribute('data-clr');
+    inp.classList.remove('p', 'm'); if (q) inp.classList.add('m');
+    const tag = document.querySelector('#pt-rows .pt-tag[data-pid="' + pid + '"]');
+    if (tag) { tag.classList.remove('p', 'm', 'n'); tag.classList.add(dir); tag.textContent = q ? '下げる' : '—'; }
+    n += q;
+  });
+  if (ptSnap) {   // 巡回ログ：推奨（下げる）＝余りの最大。ボタンで入れたことは備考に残す
+    const put = {}; Object.keys(ptSnap.put || {}).forEach(k => { if (!sur[k]) put[k] = ptSnap.put[k]; });
+    ptSnap.put = put; ptSnap.back = sur; ptSnap.t15btn = { at: c.at, max: c.toVeh };
+  }
+  ptRecalc_();
+  t15NeedShow_(locId);
+  showToast('「下げる」に' + n + '個入れました（まだ送っていません）' + (skip ? '。先に入れてあった' + skip + '商品はそのままです' : ''), 'success', 4500);
 }
 
 /* ── 銀座の車だけ：［神谷町・芝エリアに戻す］── */
