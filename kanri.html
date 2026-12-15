@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.65 (2026-12-16) 【盛り出し時刻：配達は等級×米の6色】社長「等級で白米玄米を濃い色と薄い色で２色で表示」「配達は合計６色」「イで白米は白」。★配達は行全体を1色で塗る＝色の種類が等級（梅＝橙・竹＝緑・松＝紫）、濃さが米（白米＝薄い・玄米＝濃い）。等級なしは灰色の薄い／濃い。★拠点分は白米＝白地・玄米＝薄い茶（両方ある行は玄米の個数のマスだけ）。時刻・個数の計算は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.64 (2026-12-16) 【盛り出し時刻：白米・玄米の色分け】社長「白米・玄米での色分け、さらに配達でも白米・玄米の色を分けたい」→A案。★白米＝薄い青・玄米＝薄い茶で行を塗る（配分表の札と同じ色合い）。★配達は商品名のマスだけ等級の色（梅・竹・松）を残し、ほかのマスを米の色にする。★印刷は22品以上の日に2枚目へはみ出していたので、品数に合わせて縮めて1枚に収める。★1行に白米と玄米が両方ある行（後半・カツ重）は個数のマスだけ塗る。時刻・個数の計算は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.63 (2026-12-16) 【一括印刷の部数】社長の指示。★配分表 2部→1部、盛り出し時刻 2部→3部（📚一括印刷と毎晩23:40の両方）。戻す時は _printAllQueue の hb を2つ・sched を2つにする。GAS変更なし。 -->
 <!-- kanri.html v4.62 (2026-12-15) 【配分表：計の下の全六に満腹とメンチを入れた】社長「配分表の個数計算のところ、全六に満腹の分を入れて欲しい」→B案（満腹＋メンチ）。★新しい配分表（①②・一括印刷・夜23:40）の計の下「全六」の行＝全六（カツ重を除く）＋自社の満腹系＋他社製品のメンチ。右の「必要な包材」の全六と同じ数え方（あさひめ＝南蛮・油淋鶏は入れない／包材は午前の配達も足すので一致しない日がある）。行の名前は「全六」のまま。古い配分表タブは変えていない。GAS変更なし。戻すのは v4.61 に戻すだけ。 -->
@@ -166,15 +167,18 @@
 #tab-sched .sc-tbl tr.brk td { background: #fff3c4; text-align: center; font-weight: bold; }
 #tab-sched .sc-tbl tr.ai-gap td { background: #fffde7; font-weight: normal; font-size: 13px; }
 #tab-sched .sc-tbl tr.sec td { background: #ddd; font-weight: bold; font-size: 12px; }
-/* ★v4.64 米の色（社長 12-16）：白米＝薄い青／玄米＝薄い茶。片方だけの行は行全体、両方ある行は個数のマスだけ。配達の商品名は下の等級の色が勝つ */
-#tab-sched .sc-tbl tr.r-w td, #tab-sched .sc-tbl td.c-w, #tab-sched .sc-key.w { background: #cfe5fb; }
-#tab-sched .sc-tbl tr.r-b td, #tab-sched .sc-tbl td.c-b, #tab-sched .sc-key.b { background: #d9bc98; }
-#tab-sched .sc-key { display: inline-block; border: 1px solid #333; padding: 0 8px; margin-right: 4px; font-weight: bold; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-/* 配達は商品名のセルを等級の色で塗る（社長 12-09）。竹・松は盛り出し表の印刷と同じ色、梅は盛り出し表では白なのでここだけ薄い橙 */
-#tab-sched .sc-tbl tr.g-ume td:nth-child(2)   { background: #ffe0b2; }
-#tab-sched .sc-tbl tr.g-take td:nth-child(2)  { background: #a5d6a7; }
-#tab-sched .sc-tbl tr.g-matsu td:nth-child(2) { background: #b39ddb; }
-#tab-sched .sc-tbl tr.g-none td:nth-child(2)  { background: #eceff1; }
+/* ★v4.65 拠点分：白米＝白地・玄米＝薄い茶。両方ある行は玄米の個数のマスだけ（社長 12-16） */
+#tab-sched .sc-tbl tr.r-b td, #tab-sched .sc-tbl td.c-b, #tab-sched .sc-key.b { background: #efe6da; }
+#tab-sched .sc-key { display: inline-block; border: 1px solid #333; padding: 0 5px; margin-right: 4px; font-size: 11px; font-weight: bold; color: #111; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+/* ★v4.65 配達は行全体を1色で：色の種類＝等級、薄い＝白米・濃い＝玄米（社長 12-16「配達は合計６色」）。等級なしは灰色 */
+#tab-sched .sc-tbl tr.r-w.g-ume td, #tab-sched .sc-key.w-ume { background: #fff1da; }
+#tab-sched .sc-tbl tr.r-b.g-ume td, #tab-sched .sc-key.b-ume { background: #ffcb80; }
+#tab-sched .sc-tbl tr.r-w.g-take td, #tab-sched .sc-key.w-take { background: #dff4e0; }
+#tab-sched .sc-tbl tr.r-b.g-take td, #tab-sched .sc-key.b-take { background: #8fce94; }
+#tab-sched .sc-tbl tr.r-w.g-matsu td, #tab-sched .sc-key.w-matsu { background: #ebe3f8; }
+#tab-sched .sc-tbl tr.r-b.g-matsu td, #tab-sched .sc-key.b-matsu { background: #b59be0; }
+#tab-sched .sc-tbl tr.r-w.g-none td, #tab-sched .sc-key.w-none { background: #eceff1; }
+#tab-sched .sc-tbl tr.r-b.g-none td, #tab-sched .sc-key.b-none { background: #c3cdd2; }
 #tab-sched .sc-tbl b.sc-rice { font-weight: 900; }
 #tab-sched .sc-tbl tr.sec td.sc-dur { text-align: right; font-size: 14px; white-space: nowrap; }
 #tab-sched .sc-tbl tr.last td.t { color: #b00; }
@@ -2620,7 +2624,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.64'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.65'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -6090,7 +6094,7 @@ function renderSched(data) {
     const cls = [rice, x.grade ? 'g-' + x.grade : '', x.odd ? 'odd' : '', last ? 'last' : ''].filter(Boolean).join(' ');
     const lb = esc(x.label).replace(/(白米|玄米)/g, '<b class="sc-rice">$1</b>');   // ★白米・玄米を太字（社長 12-09）
     return `<tr${cls ? ' class="' + cls + '"' : ''}><td class="n">${no}</td><td>${lb}</td>`
-      + `<td class="num${x.w && !rice ? ' c-w' : ''}">${x.w || ''}</td><td class="num${x.b && !rice ? ' c-b' : ''}">${x.b || ''}</td>`
+      + `<td class="num">${x.w || ''}</td><td class="num${x.b && !rice ? ' c-b' : ''}">${x.b || ''}</td>`
       + `<td class="t">${scFmt(x.s)}</td><td class="t">${scFmt(x.e)}</td></tr>`;
   };
   // ★v4.44 前半・後半の右端にかかる時間（社長 12-09）。最初の開始〜最後の仕上がり（切り替えの30秒込み）
@@ -6120,7 +6124,7 @@ function renderSched(data) {
   body.innerHTML = `<div class="sc-wrap" style="--sc-zoom:${zoom}">
     <div class="sc-title">🍱 盛り出しスケジュール　${esc(data.dateLabel || '')}</div>
     <div class="sc-sub">目安の時刻表／白米1分12個・玄米1分8個（配達は1個+2秒）・商品の切り替え30秒・あいもりの前に5分・前半は遅れ15分を1個ずつに上乗せで計算／仕上がり目標 9:00／配達は午前便のみ</div>
-    <div class="sc-sub"><span class="sc-key w">白米</span><span class="sc-key b">玄米</span>配達の商品名のマスは等級の色（梅＝橙・竹＝緑・松＝紫）</div>
+    <div class="sc-sub"><span class="sc-key w-ume">梅 白米</span><span class="sc-key b-ume" style="margin-right:12px">梅 玄米</span><span class="sc-key w-take">竹 白米</span><span class="sc-key b-take" style="margin-right:12px">竹 玄米</span><span class="sc-key w-matsu">松 白米</span><span class="sc-key b-matsu" style="margin-right:12px">松 玄米</span><span class="sc-key">拠点 白米</span><span class="sc-key b">拠点 玄米</span></div>
     <div class="sc-sum">
       ${startBox}
       <div class="${c.end <= SC_TARGET_SEC ? 'ok' : 'ng'}"><div class="k">仕上がり予定</div><div class="v">${scFmt(c.end)}</div></div>
