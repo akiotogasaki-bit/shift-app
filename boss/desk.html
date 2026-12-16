@@ -8,7 +8,9 @@
 <link rel="apple-touch-icon" href="cockpit-icon.png?v=2">
 <link rel="icon" href="cockpit-icon.png?v=2">
 <link rel="manifest" href="desk.webmanifest">
-<!-- boss/desk v1.11 (2026-12-04) ★v1.11【MTG議題に根拠と持ち込み】社長「カードの3つは詳細の情報を見れるようにしたい。何を根拠になんの話かわからない時が出そう」「ミーティングに別で入れたい話は投げるから、予定の3つとは別で出して」。
+<!-- boss/desk v1.12 (2026-12-17) ★v1.12【立替を作り直し】社長「人別に未精算の金額・レシートの写真／保留できる／精算するボタン／済んだら非表示」
+     1人1枚のカード。レシートは小さい写真つき（押すと大きく）。「？」＝内容がおかしくて最初から保留の物。精算する＝現金を渡した（今夜 freee へ）。押し間違いは 23:45 まで戻せる。
+     boss/desk v1.11 (2026-12-04) ★v1.11【MTG議題に根拠と持ち込み】社長「カードの3つは詳細の情報を見れるようにしたい。何を根拠になんの話かわからない時が出そう」「ミーティングに別で入れたい話は投げるから、予定の3つとは別で出して」。
      cards の組に detail（md）があれば各カードに［▼ 根拠・詳しく］。extra:true の組は「📌 社長から」として3つとは別の段に出す（番号は A,B…）。
      boss/desk v1.10 (2026-12-04) ★v1.10【MTG議題をカードで】社長「俺だけが話すわけじゃないから要点だけ。大きい議題3つまで。見づらいからカードで」→モックでA案。kind=mtg で cards があれば議題カード（番号・題・行ごとに「変わったこと／お願い／みんなに聞く」）。
      cards の形＝[{title:"議題の題", items:[{label:"変わったこと", sub:"本文(80字まで)", tone:"warn"}]}]。tone が warn/bad の行がある議題は番号を黄色に。題が「良かった」で始まる組は1行で下に出す。summary は上の黄色い帯（版の確認など）。本文（裏側・社長だけ）はたたんで出す。
@@ -182,6 +184,11 @@ input,select,textarea{width:100%;font-size:13px;padding:8px;border:.5px solid rg
 .tki.rv{background:#FFF8EC;margin:0 -8px;padding:7px 8px;border-radius:6px;}
 .tki.rv .a{color:var(--orange);}
 .tkp{background:none;border:.5px solid var(--line2);border-radius:6px;padding:3px 6px;font-size:13px;cursor:pointer;}
+.tki .g{flex:1;min-width:0;} .tki .g b{font-weight:600;overflow-wrap:anywhere;}
+.tkth{width:48px;height:60px;flex:none;border:.5px solid var(--line2);border-radius:6px;background:#EEE;padding:0;overflow:hidden;cursor:pointer;}
+.tkth img{width:100%;height:100%;object-fit:cover;display:block;}
+.tkundo{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#E3F1D8;border-radius:10px;padding:10px 12px;margin-bottom:10px;font-size:13px;}
+.tkundo small{display:block;font-size:11px;color:var(--muted);} .tkundo .btn{width:auto;flex:none;padding:8px 14px;}
 .tkimg{width:100%;border-radius:8px;margin:6px 0;}
 .tkrv{display:grid;grid-template-columns:1fr auto auto;gap:6px;margin:4px 0 8px;}
 .tkrv select{font-family:inherit;font-size:13px;padding:6px;border-radius:6px;border:.5px solid var(--line2);}
@@ -207,7 +214,7 @@ input,select,textarea{width:100%;font-size:13px;padding:8px;border:.5px solid rg
     <button class="tab" data-t="done">済み</button>
   </div>
   <div class="body"><div id="root"><div class="inline-loading"><span class="spinner"></span>読み込み中…</div></div></div>
-  <div class="ver">boss/desk v1.8</div>
+  <div class="ver">boss/desk v1.12</div>
 </div>
 <div class="overlay" id="gate"><span class="spinner"></span><div>ログインしています…</div></div>
 <div class="toast" id="toast"></div>
@@ -377,11 +384,14 @@ async function tkApi(mode, body){
   return j;
 }
 function tkYen(v){ return (Math.round(Number(v) || 0)).toLocaleString('ja-JP') + '円'; }
-function tkTodo(g){ return !g.current && (g.state === '承認待ち' || g.state === '承認済（受け取り待ち）'); }
+function tkSunday(t){ var d = new Date(t + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - d.getUTCDay()); return d.toISOString().slice(0, 10); }   // 直前の日曜（日曜ならその日）
+function tkTodo(g){ var w = tkSunday(S.tk.today); return g.asked || g.held || g.items.some(function(x){ return x.state === '未精算' && x.day <= w; }); }
+function tkMd(d){ return d ? Number(d.slice(5,7)) + '/' + Number(d.slice(8,10)) : ''; }
 function loadTk(){
-  return tkApi('blist').then(function(r){ S.tk = r; $('tab-tatekae').style.display = ''; })   // 関数が答えた時だけタブを出す.catch(function(e){ S.tk = { error: e.message, groups: [] }; })
+  return tkApi('blist').then(function(r){ S.tk = r; }).catch(function(e){ S.tk = { error: e.message, groups: [] }; })
     .then(function(){
-      var n = (S.tk.groups || []).filter(tkTodo).length, el = $('n-tatekae');
+      $('tab-tatekae').style.display = '';
+      var n = S.tk.error ? 0 : S.tk.groups.filter(tkTodo).length, el = $('n-tatekae');
       el.textContent = n; el.className = 'n' + (n ? '' : ' z');
       if(S.tab === 'tatekae') render();
     });
@@ -389,67 +399,73 @@ function loadTk(){
 function renderTk(){
   $('root').className = '';
   if(!S.tk){ $('root').innerHTML = '<div class="inline-loading"><span class="spinner"></span>読み込み中…</div>'; return; }
-  if(S.tk.error){ $('root').innerHTML = '<div class="empty">読み込めませんでした（'+esc(S.tk.error)+'）</div>'; return; }
-  var gs = S.tk.groups || [];
-  if(!gs.length){ $('root').innerHTML = '<div class="empty">直近8週の立替はありません。<br>ドライバーがアプリの「💴 立替」で撮ると、ここに 週（月〜日）×人 で並びます。</div>'; return; }
+  if(S.tk.error){ $('root').innerHTML = '<div class="empty">読み込めませんでした（'+esc(S.tk.error)+'）<br><button class="btn sub" style="width:auto;margin-top:10px;" onclick="S.tk=null;renderTk();loadTk()">もう一度読む</button></div>'; return; }
   var accts = S.tk.accounts || [];
-  $('root').className = 'grid';
-  $('root').innerHTML = gs.map(function(g){
-    var k = g.week + '|' + g.uid, busy = !!S.tkBusy[k];
-    var cls = g.state === '承認待ち' ? 'wait' : /承認済|渡した|受け取り済/.test(g.state) ? 'ok' : '';
-    var h = '<div class="card tkc" data-w="'+esc(g.week)+'" data-u="'+esc(g.uid)+'">';
-    h += '<h3>'+esc(g.name || '（名前なし）')+' さん　'+esc(g.label)+'<span class="tkst '+cls+'">'+esc(g.current ? '今週・締め前' : g.state)+'</span></h3>';
-    h += '<div class="tktot">'+esc(tkYen(g.total))+'<span style="font-size:12px;color:var(--muted);font-weight:400;">（'+g.n+'件）'
-      + (g.review ? '　確認待ち '+g.review+'件 '+esc(tkYen(g.reviewAmt)) : '')+'</span></div>';
-    g.items.forEach(function(x){
-      if(x.status === '除外') return;
-      var rv = x.status === '要確認';
-      var sub = (x.date ? x.date.slice(5).replace('-','/') : '') + (x.time ? ' '+x.time : '') + '　' + (x.account || '科目なし') + '　' + (x.payMethod || '')
-        + (x.freee === '済' ? '　freee済' : x.freee === '失敗' ? '　freee失敗' : '') + (x.paid === '済' ? '　支払済' : '');
-      h += '<div class="tki'+(rv ? ' rv' : '')+'"><span>'+esc(x.vendor)+'<small>'+esc(sub)+(rv ? '<br>⚠ '+esc(x.why) : '')+'</small></span>'
-        + '<span><span class="a">'+esc(tkYen(x.total))+'</span> <button class="tkp" data-a="tkphoto" data-id="'+esc(x.id)+'">📷</button></span></div>';
-      if(S.tkImg[x.id]) h += '<img class="tkimg" src="'+S.tkImg[x.id]+'" alt="レシート">';
-      if(rv){
-        h += '<div class="tkrv"><select data-id="'+esc(x.id)+'">'+accts.map(function(a){ return '<option'+(a === x.account ? ' selected' : '')+'>'+esc(a)+'</option>'; }).join('')+'</select>'
-          + '<button class="btn" data-a="tkok" data-id="'+esc(x.id)+'"'+(busy ? ' disabled' : '')+'>立替でOK</button>'
-          + '<button class="btn sub" data-a="tkdrop" data-id="'+esc(x.id)+'"'+(busy ? ' disabled' : '')+'>外す</button></div>';
-      }
-    });
-    h += '<div class="acts" style="margin-top:10px;">';
-    if(g.state === '承認待ち' && g.n) h += '<button class="btn" data-a="tkapprove"'+(busy || g.review ? ' disabled' : '')+'>'+(g.review ? '確認待ちを先に決めてください' : '承認する（'+esc(tkYen(g.total))+'）')+'</button>';
-    if(g.state === '承認済（受け取り待ち）') h += '<button class="btn" data-a="tkpaid"'+(busy ? ' disabled' : '')+'>現金を渡した（'+esc(tkYen(g.total))+'）</button>';
-    if(g.state === '渡した（記帳待ち）') h += '<div class="sum">今夜 freee で未払金を消します。</div>';
-    h += '</div></div>';
-    return h;
+  var undo = (S.tk.undo || []).map(function(u){
+    return '<div class="tkundo"><span>'+esc(u.name)+' さん '+esc(tkYen(u.total))+' を精算しました<small>'+esc(u.at)+'　'+esc(S.tk.undoUntil)+' まで戻せます</small></span>'
+      + '<button class="btn sub" data-a="tkundo" data-s="'+esc(u.settleId)+'"'+(S.tkBusy[u.settleId] ? ' disabled' : '')+'>戻す</button></div>';
   }).join('');
+  var gs = S.tk.groups || [];
+  if(!gs.length){ $('root').innerHTML = undo + '<div class="empty">精算していない立替はありません。<br>社員が「写真報告」アプリでレシートを送ると、ここに人ごとに並びます。</div>'; return; }
+  $('root').innerHTML = undo + '<div class="grid">' + gs.map(function(g){
+    var busy = !!S.tkBusy[g.uid], dis = busy ? ' disabled' : '';
+    return '<div class="card tkc" data-u="'+esc(g.uid)+'"><h3>'+esc(g.name || '（名前なし）')+' さん'+(g.asked ? '<span class="tkst wait">'+esc(g.asked)+' 精算のお願い</span>' : '')+'</h3>'
+      + '<div class="tktot">'+esc(tkYen(g.total))+'<span style="font-size:12px;color:var(--muted);font-weight:400;">（'+g.n+'件）'+(g.held ? '　ほかに保留 '+esc(tkYen(g.heldAmt)) : '')+'</span></div>'
+      + g.items.map(function(x){
+          var rv = x.state === '保留', big = S.tkBig === x.id, im = S.tkImg[x.id];
+          return '<div class="tki'+(rv ? ' rv' : '')+'"><button class="tkth" data-a="tkbig" data-id="'+esc(x.id)+'" aria-label="写真を大きくする">'+(im ? '<img src="'+im+'" alt="">' : '')+'</button>'
+            + '<span class="g"><b>'+esc(x.vendor || '店名なし')+'</b><small>'+esc(tkMd(x.date || x.day)+'　'+(x.account || '科目なし')+'　'+(x.payMethod === '不明' ? '' : x.payMethod))+(rv ? '<br>？ '+esc(x.why) : '')+'</small></span>'
+            + '<span class="a">'+esc(tkYen(x.total))+'</span>'
+            + (rv ? '' : '<button class="tkp" data-a="tkhold" data-id="'+esc(x.id)+'"'+dis+'>保留</button>')+'</div>'
+            + (big && im ? '<img class="tkimg" src="'+im+'" alt="レシート">' : '')
+            + (rv ? '<div class="tkrv"><select data-id="'+esc(x.id)+'" aria-label="科目">'+(x.account ? '' : '<option value="">科目を選ぶ</option>')+accts.map(function(a){ return '<option'+(a === x.account ? ' selected' : '')+'>'+esc(a)+'</option>'; }).join('')+'</select>'
+              + '<button class="btn" data-a="tkok" data-id="'+esc(x.id)+'"'+dis+'>精算に入れる</button><button class="btn sub" data-a="tkdrop" data-id="'+esc(x.id)+'"'+dis+'>外す</button></div>' : '');
+        }).join('')
+      + (g.n ? '<div class="acts" style="margin-top:10px;"><button class="btn" data-a="tksettle"'+dis+'>'+(busy ? '処理しています' : '精算する（'+esc(tkYen(g.total))+'）')+'</button></div>' : '')+'</div>';
+  }).join('') + '</div>';
+  tkThumbs();
+}
+/* 小さい写真を1枚ずつ取りに行く（一度取った物は開いている間そのまま使う） */
+async function tkThumbs(){
+  if(S.tkLoading) return; S.tkLoading = true;
+  var miss = {};
+  try{
+    for(;;){
+      if(S.tab !== 'tatekae' || !S.tk || S.tk.error) break;
+      var x = [].concat.apply([], S.tk.groups.map(function(g){ return g.items; })).filter(function(i){ return !S.tkImg[i.id] && !miss[i.id]; })[0];
+      if(!x) break;
+      try{ S.tkImg[x.id] = (await tkApi('bphoto', { id: x.id })).img; }catch(e){ miss[x.id] = 1; continue; }
+      var b = document.querySelector('.tkth[data-id="'+x.id+'"]'); if(b) b.innerHTML = '<img src="'+S.tkImg[x.id]+'" alt="">';
+    }
+  }finally{ S.tkLoading = false; }
 }
 function tkClick(b){
-  var c = b.closest('.tkc'), w = c.getAttribute('data-w'), u = c.getAttribute('data-u'), k = w + '|' + u, a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
-  var g = (S.tk.groups || []).filter(function(x){ return x.week === w && x.uid === u; })[0] || {};
-  var run = function(p, msg){
+  var a = b.getAttribute('data-a'), id = b.getAttribute('data-id'), c = b.closest('.tkc'), u = c ? c.getAttribute('data-u') : '';
+  var g = ((S.tk && S.tk.groups) || []).filter(function(x){ return x.uid === u; })[0] || { items: [] };
+  var run = function(k, p, msg){
     S.tkBusy[k] = true; render();
     return p.then(function(){ toast(msg); }).catch(function(e){ toast(e.message, true); })
       .then(function(){ delete S.tkBusy[k]; return loadTk(); });
   };
-  if(a === 'tkphoto'){
-    if(S.tkImg[id]){ delete S.tkImg[id]; render(); return; }
-    tkApi('bphoto', { id: id }).then(function(r){ S.tkImg[id] = r.img; render(); }).catch(function(e){ toast(e.message, true); });
+  if(a === 'tkundo'){
+    if(confirm('この精算を取り消して、未精算に戻しますか？')) run(b.getAttribute('data-s'), tkApi('bunsettle', { settleId: b.getAttribute('data-s') }), '未精算に戻しました');
+    return;
+  }
+  if(a === 'tkbig'){ S.tkBig = S.tkBig === id ? '' : id; render(); return; }
+  if(a === 'tkhold'){
+    var why = prompt('保留にします。本人の画面に出す理由（空でも可）', '');
+    if(why !== null) run(u, tkApi('bhold', { id: id, why: why }), '保留にしました');
     return;
   }
   if(a === 'tkok'){
     var sel = c.querySelector('select[data-id="'+id+'"]');
-    run(tkApi('bresolve', { id: id, act: 'ok', account: sel ? sel.value : '' }), '立替として認めました');
+    run(u, tkApi('bresolve', { id: id, act: 'ok', account: sel ? sel.value : '' }), '精算に入れました');
     return;
   }
-  if(a === 'tkdrop'){ if(confirm('この1枚を精算から外しますか？')) run(tkApi('bresolve', { id: id, act: 'drop' }), '外しました'); return; }
-  if(a === 'tkapprove'){
-    if(!confirm(g.name+' さん '+g.label+' の立替 '+tkYen(g.total)+'（'+g.n+'件）を承認します。\n今夜 freee に未払金として写真付きで登録します。よろしいですか？')) return;
-    run(tkApi('bapprove', { week: w, uid: u }), '承認しました（今夜 freee に登録）');
-    return;
-  }
-  if(a === 'tkpaid'){
-    if(!confirm(g.name+' さんへ '+tkYen(g.total)+' を現金で渡しましたか？\n今夜「立替精算用現金」から支払った形で freee の未払金を消します。')) return;
-    run(tkApi('bpaid', { week: w, uid: u }), '渡したことを記録しました');
+  if(a === 'tkdrop'){ if(confirm('この1枚を精算から外しますか？（お金は払いません）')) run(u, tkApi('bresolve', { id: id, act: 'drop' }), '外しました'); return; }
+  if(a === 'tksettle'){
+    if(!confirm(g.name+' さんに現金 '+tkYen(g.total)+'（'+g.n+'件）を渡して、精算済みにしますか？'+(g.held ? '\n保留の '+g.held+'件は残ります。' : ''))) return;
+    run(u, tkApi('bsettle', { uid: u, total: g.total, ids: g.items.filter(function(x){ return x.state === '未精算'; }).map(function(x){ return x.id; }) }), '精算しました');
   }
 }
 /* ============================================================
@@ -677,7 +693,7 @@ function act(key, body, okMsg){
 }
 $('root').addEventListener('click', function(e){
   var b = e.target.closest('[data-a]'); if(!b) return;
-  if(b.closest('.tkc')){ tkClick(b); return; }   // ★v1.7 立替
+  if(b.closest('.tkc') || b.closest('.tkundo')){ tkClick(b); return; }   // ★v1.7 立替
   if(b.closest('.dlc')){   // ★v1.8 今日の配達
     var da = b.getAttribute('data-a');
     if(da === 'dlprev' || da === 'dlnext'){ S.dlDate = dlAdd(S.dlDate || dlBase(), da === 'dlprev' ? -1 : 1); S.dl = null; renderDl(); loadDl(); }
