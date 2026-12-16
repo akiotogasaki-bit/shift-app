@@ -1,0 +1,450 @@
+<!DOCTYPE html>
+<!-- 写真報告 report.html v1.0 (2026-12-17) 【新規】社長「作って」→ 設計: 40_ドキュメント/設計_写真報告アプリ_2026-12-17.md ／ 台帳: 10_システム/写真報告.md
+     箱詰めの用紙・予定表の＋−・スポットの紙・納品書・立替・小口のレシートを写真で送る画面。受け口は Firebase の photoReport（functions/photoReport.js）1本。
+     ★入口：LINE の中（liff.line.me/…ECOGmo94/report.html）とホーム画面。iPhone のホーム画面は LINE ログインが戻ってこないので、LINE で出した8けたの番号で入る。
+     ★版の番号は VER の1か所だけで上げる。 -->
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>写真報告</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="写真報告">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="apple-touch-icon" href="report-icon.png">
+<link rel="manifest" href="report.webmanifest">
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js" defer></script>
+<style>
+:root{--ink:#1F2421;--sub:#626A65;--line:#DDE1DC;--bg:#F5F6F3;--card:#fff;--main:#1E5B43;--main-soft:#E5EFE9;--warn:#8A4B00;--warn-bg:#FFF2DC;--ng:#A32020;--ng-bg:#FCE9E7}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+:focus-visible{outline:3px solid #7DB79C;outline-offset:2px}
+header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:8px;min-height:56px}
+header h1{font-size:18px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header .who{font-size:13px;color:var(--sub);text-align:right;line-height:1.35}
+.back{border:0;background:none;padding:8px 10px 8px 0;font-size:16px;color:var(--main);font-weight:600;min-height:44px}
+main{max-width:560px;margin:0 auto;padding:16px 16px calc(env(safe-area-inset-bottom) + 40px)}
+h2{font-size:15px;margin:24px 0 8px}
+p{margin:0 0 12px}.sub{color:var(--sub);font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 12px}
+.tile{display:flex;align-items:center;gap:14px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin:0 0 10px;min-height:76px}
+.tile svg{width:32px;height:32px;flex:none;stroke:var(--main);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.tile b{display:block;font-size:18px;line-height:1.4}.tile span{font-size:13px;color:var(--sub);line-height:1.5}
+.tile.s{min-height:56px;padding:10px 16px}.tile.s b{font-size:16px}.tile.s svg{width:24px;height:24px}
+.btn{display:block;width:100%;border:0;border-radius:10px;background:var(--main);color:#fff;font-weight:700;font-size:17px;padding:14px;min-height:52px;margin:0 0 10px;text-align:center}
+.btn.o{background:var(--card);color:var(--main);border:1.5px solid var(--main)}.btn.p{background:none;color:var(--sub);font-weight:500;font-size:15px}
+.btn[disabled]{opacity:.45}
+.note{border-radius:10px;padding:12px 14px;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
+.note.ok{background:var(--main-soft)}.note.warn{background:var(--warn-bg);color:var(--warn)}.note.ng{background:var(--ng-bg);color:var(--ng)}
+.row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0}
+.row .g{flex:1;min-width:0}.row small{display:block;color:var(--sub);font-size:13px;line-height:1.5}
+.num{width:84px;font-size:20px;text-align:center;border:1.5px solid #AAB2AC;border-radius:8px;padding:8px 4px;background:#fff;min-height:48px;font-variant-numeric:tabular-nums}
+.wide{width:100%;text-align:left;padding:12px}
+.pick{border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px;min-height:48px;font-weight:600}
+.pick[aria-pressed=true]{background:var(--main);border-color:var(--main);color:#fff}
+.picks{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.yen{font-size:30px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums}
+.flag{color:var(--warn);font-size:13px;font-weight:600}
+.r{text-align:right;font-variant-numeric:tabular-nums}
+.spin{width:36px;height:36px;border:4px solid var(--line);border-top-color:var(--main);border-radius:50%;animation:s 1s linear infinite;margin:28px auto 16px}@keyframes s{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation-duration:4s}}
+.code{font-size:38px;letter-spacing:.12em;font-weight:700;text-align:center;font-variant-numeric:tabular-nums;margin:8px 0}
+ol{padding-left:1.4em;margin:0 0 12px}li{margin:0 0 6px}
+img.pv{width:100%;max-height:220px;object-fit:contain;background:#eceeea;border-radius:10px;margin:0 0 12px;display:block}
+.c{text-align:center}.ver{color:var(--sub);font-size:12px;text-align:center;margin-top:28px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><button class="back" id="back" hidden>戻る</button><h1 id="ttl">写真報告</h1><div class="who" id="who"></div></header>
+<main id="app" aria-live="polite"><div class="spin"></div><p class="c sub">開いています</p></main>
+<input type="file" id="cam" accept="image/*" hidden>
+<script>
+var VER = '1.0';
+var LIFF_ID = '2009637457-ECOGmo94';
+var API = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/';
+var FB_CFG = { apiKey: 'AIzaSyA_BcnCo7yjc1KXVhCEOgFikNkKW3WmKcc', authDomain: 'oedo-bento.firebaseapp.com', projectId: 'oedo-bento', appId: '1:99139459025:web:13ec30058b25705fef32f0' };
+var FB_SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
+var $ = function (id) { return document.getElementById(id); };
+var esc = function (s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); };
+var yen = function (n) { return Number(n || 0).toLocaleString('ja-JP') + '円'; };
+var rice = function (r) { return r && r !== 'なし' ? '（' + r + '）' : ''; };
+var standalone = navigator.standalone === true || (window.matchMedia && matchMedia('(display-mode: standalone)').matches);
+var inLine = /\bLine\//i.test(navigator.userAgent);
+var me = null, seq = 0, ctx = {};
+
+/* ---------- 通信 ---------- */
+async function post(path, body, ms) {
+  var ctl = new AbortController(), t = setTimeout(function () { ctl.abort(); }, ms || 120000);
+  try {
+    var r = await fetch(API + path, { method: 'POST', body: JSON.stringify(body), signal: ctl.signal });
+    return await r.json();
+  } catch (e) { return { ok: false, net: true, error: '通信できませんでした。電波を確かめて、もう一度押してください' }; }
+  finally { clearTimeout(t); }
+}
+async function api(mode, p, ms) {
+  var u = firebase.auth().currentUser;
+  var tok = ''; try { tok = u ? await u.getIdToken() : ''; } catch (e) { return { ok: false, net: true, error: '通信できませんでした。電波を確かめて、もう一度押してください' }; }
+  var r = await post('photoReport', Object.assign({}, p || {}, { mode: mode, fbIdToken: tok }), ms);
+  if (r && r.error === 'login') { loginView(); r.error = 'もう一度ログインしてください'; }
+  return r || { ok: false, error: 'うまくいきませんでした' };
+}
+
+/* ---------- 画面の移り変わり ---------- */
+var VIEWS = {};
+function show(title, html, back) {
+  $('ttl').textContent = title; $('back').hidden = !back; $('app').innerHTML = html; window.scrollTo(0, 0);
+}
+function go(v, a, rep) {
+  history[rep ? 'replaceState' : 'pushState']({ v: v, a: a }, ''); run(v, a);
+}
+function run(v, a) { seq++; ctx = {}; VIEWS[v](a, seq); }
+window.addEventListener('popstate', function (e) { if (!me) return; var s = e.state || { v: 'home' }; run(VIEWS[s.v] ? s.v : 'home', s.a); });
+$('back').onclick = function () { history.back(); };
+var alive = function (s) { return s === seq; };
+var loading = function (t) { return '<div class="spin"></div><p class="c">' + esc(t) + '</p>'; };
+var note = function (k, t) { return '<div class="note ' + k + '">' + esc(t) + '</div>'; };
+/* 押した後は返事が来るまで止める（二度押し防止）。だめなら画面はそのまま、下に理由を出す */
+async function press(btn, label, fn) {
+  var old = btn.textContent; btn.disabled = true; btn.textContent = label;
+  var r; try { r = await fn(); } catch (e) { r = { ok: false, error: 'うまくいきませんでした。もう一度押してください' }; }
+  if (document.contains(btn)) { btn.disabled = false; btn.textContent = old; }
+  var m = $('msg'); if (m) m.innerHTML = r && r.ok ? '' : note('ng', (r && r.error) || 'うまくいきませんでした');
+  if (m && !(r && r.ok)) m.scrollIntoView({ block: 'center' });
+  return r || { ok: false };
+}
+
+/* ---------- 写真 ---------- */
+function takePhoto(multi) {
+  return new Promise(function (ok) {
+    var c = $('cam'); c.value = ''; c.multiple = !!multi;
+    c.onchange = function () { ok(Array.prototype.slice.call(c.files || [])); };
+    c.click();
+  });
+}
+async function toJpeg(file) {
+  var url = URL.createObjectURL(file);
+  try {
+    var im = await new Promise(function (ok, ng) { var i = new Image(); i.onload = function () { ok(i); }; i.onerror = ng; i.src = url; });
+    var k = Math.min(1, 2400 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    var x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.drawImage(im, 0, 0, c.width, c.height);
+    var q = 0.85, d = c.toDataURL('image/jpeg', q);
+    while (d.length > 3500000 && q > 0.45) { q -= 0.15; d = c.toDataURL('image/jpeg', q); }
+    return d;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+/* ---------- 最初の画面 ---------- */
+var svg = function (d) { return '<svg viewBox="0 0 24 24" aria-hidden="true">' + d + '</svg>'; };
+var KINDS = {
+  start: { t: '箱詰めの用紙', s: 'スタートの数を書いた用紙', i: '<path d="M3 8l9-4 9 4v9l-9 4-9-4z"/><path d="M3 8l9 4 9-4M12 12v9"/>', how: '紙の全体が入るように、真上から撮ってください。' },
+  plan: { t: '予定表の＋−', s: '積込指示書に書いた増減', i: '<path d="M3 16V7h11v9M14 10h4l3 3v3h-7"/><circle cx="7" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/>', how: '＋−を書いた紙の全体が入るように、真上から撮ってください。' },
+  spot: { t: 'スポットの紙', s: '売れた数の紙・残り・現金', i: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 8h6M12 8v8M9 12h3M8 16h8"/>' },
+  nohin: { t: '納品書', s: '調理場に届いた納品書', i: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>', how: '1枚に1つの納品書が入るように撮ってください。何枚かまとめて選べます。', multi: true },
+  tatekae: { t: '立替', s: '自分のお金で払ったレシート', i: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v0M17.5 14.5v0"/>' },
+  koguchi: { t: '小口現金のレシート', s: '小口のお金で払ったレシート', i: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>', how: '小口のお金（現金）で払ったレシートだけです。カードやPayPayで払った物は送らないでください。', multi: true }
+};
+var ST = { wait: '読み取り中', ok: '記録しました', check: '本部が確認します', ask: '確かめる所があります', ng: '記録していません' };
+function tile(k, small) { return '<button class="tile' + (small ? ' s' : '') + '" data-go="' + k + '">' + svg(KINDS[k].i) + '<div><b>' + KINDS[k].t + '</b>' + (small ? '' : '<span>' + KINDS[k].s + '</span>') + '</div></button>'; }
+function bindGo() { Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go, b.dataset.a); }; }); }
+VIEWS.home = async function (a, s) {
+  var draw = function () {
+    var all = ['start', 'plan', 'spot', 'nohin', 'tatekae', 'koguchi'].filter(function (k) { return me.can[k]; });
+    var first = me.first, rest = all.filter(function (k) { return first.indexOf(k) < 0; });
+    $('who').innerHTML = esc(me.name) + '<br>' + esc(Number(me.day.slice(5, 7)) + '月' + Number(me.day.slice(8)) + '日');
+    show('写真報告',
+      (me.can.koguchi ? '<div class="card"><div class="sub">小口現金の残り</div><div class="yen">' + (me.balSet ? yen(me.bal) : '未設定') + '</div></div>' : '') +
+      first.map(function (k) { return tile(k); }).join('') +
+      (rest.length ? '<h2>その他の報告</h2>' + rest.map(function (k) { return tile(k, 1); }).join('') : '') +
+      '<h2>気づいたこと</h2>' + (me.hakugen ? '<div class="note warn">白米・玄米が予定と違う：' + esc(me.hakugen.products.join('・')) + '\n' + esc(me.hakugen.by + '（' + me.hakugen.at + '）') + '</div>' : '') +
+      '<button class="btn o" data-go="hakugen">' + (me.hakugen ? '白玄の印を直す・取り消す' : '白米と玄米が予定と違う') + '</button>' +
+      (me.mine.length ? '<h2>今日送った報告</h2><div class="card">' + me.mine.map(function (m) {
+        return '<div class="row"><div class="g">' + esc((KINDS[m.kind] || {}).t) + (m.vendor ? '・' + esc(m.vendor) : '') + '<small>' + esc(m.at) + '　' + ST[m.state] + '</small></div><button class="pick" data-go="result" data-a="' + m.id + '">見る</button></div>'; }).join('') + '</div>' : '') +
+      (standalone ? '' : '<h2>すぐ開けるようにする</h2><button class="btn o" data-go="pair">ホーム画面に置く</button>') +
+      '<button class="btn p" id="out">' + esc(me.name) + ' さんではない時</button><div class="ver">写真報告 v' + VER + '</div>');
+    bindGo();
+    $('out').onclick = async function () { if (confirm('この端末からログアウトします。よろしいですか？')) { await firebase.auth().signOut(); try { if (window.liff && liff.isLoggedIn()) liff.logout(); } catch (e) {} location.replace(location.pathname); } };
+  };
+  draw();
+  if (a === 'fresh') { history.replaceState({ v: 'home' }, ''); return; }
+  var r = await api('me'); if (alive(s) && r.ok) { me = r; draw(); }
+};
+
+/* ---------- 写真を1つ送る（箱詰め・＋−・納品書・小口） ---------- */
+function photoView(k) {
+  return function (a, s) {
+    var K = KINDS[k];
+    show(K.t, (k === 'koguchi' ? '<div class="card"><div class="sub">いまの残り</div><div class="yen">' + (me.balSet ? yen(me.bal) : '未設定') + '</div></div>' : '') +
+      '<p>' + K.how + '</p><div id="msg"></div><button class="btn" id="sh">写真を撮る・選ぶ</button><div id="extra"></div>', true);
+    $('sh').onclick = async function () {
+      var fs = await takePhoto(K.multi); if (!fs.length || !alive(s)) return;
+      var ids = [], bad = [];
+      for (var i = 0; i < fs.length; i++) {
+        $('app').innerHTML = loading('送っています' + (fs.length > 1 ? '（' + (i + 1) + '／' + fs.length + '）' : ''));
+        var r = { ok: false, error: '写真が開けませんでした' };
+        try {
+          var img = await toJpeg(fs[i]), cid = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
+          for (var t = 0; t < 3; t++) { r = await api('send', { kind: k, img: img, cid: cid }); if (!r.net) break; await new Promise(function (o) { setTimeout(o, 1500); }); }
+        } catch (e) {}
+        if (r.ok) ids.push(r.id); else bad.push((i + 1) + '枚目：' + r.error);
+      }
+      if (!alive(s)) return;
+      if (ids.length === 1 && !bad.length) { go('result', ids[0], true); return; }
+      show(K.t, (ids.length ? note('ok', ids.length + '枚を送りました。読み取りの結果は、最初の画面の「今日送った報告」で見られます。') : '') + (bad.length ? note('ng', bad.join('\n') + '\nこの写真だけ、もう一度送ってください。') : '') + '<button class="btn" id="hm">最初の画面へ</button>', true);
+      $('hm').onclick = function () { history.back(); };
+    };
+    if (k === 'plan') planExtra(s);
+  };
+}
+async function planExtra(s) {
+  $('extra').innerHTML = '<h2>＋−が無かった時</h2><p class="sub">予定どおりに積んだエリアは、写真の代わりにここを1回押してください。</p><div id="pl" class="sub">読み込み中</div>';
+  var draw = function (r) {
+    if (!alive(s) || !$('pl')) return;
+    if (!r.ok) { $('pl').innerHTML = note('ng', r.error); return; }
+    $('pl').innerHTML = '<div class="card">' + r.areas.map(function (x) {
+      return '<div class="row"><div class="g">' + esc(x.area) + (x.got ? '<small>' + (x.got.noChange ? '変更なし' : '写真が届いています') + '（' + esc(x.got.by + ' ' + x.got.at) + '）</small>' : '') + '</div>' + (x.got ? '' : '<button class="pick" data-n="' + esc(x.area) + '">変更なし</button>') + '</div>'; }).join('') + '</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-n]'), function (b) {
+      b.onclick = async function () { if (!confirm(b.dataset.n + 'は、予定表どおりで変更なしですか？')) return; var q = await press(b, '送信中', function () { return api('nochange', { area: b.dataset.n }); }); if (q.ok) draw(q); };
+    });
+  };
+  draw(await api('planlist'));
+}
+['start', 'plan', 'nohin', 'koguchi'].forEach(function (k) { VIEWS[k] = photoView(k); });
+
+/* ---------- 読み取りの結果 ---------- */
+VIEWS.result = async function (id, s) {
+  show('読み取りの結果', loading('写真を読み取っています') + '<p class="c sub">1分ほどかかることがあります。<br>この画面を閉じても、読み取りは続きます。</p>', true);
+  var r;
+  for (var i = 0; i < 60; i++) {
+    r = await api('get', { id: id });
+    if (!alive(s)) return;
+    if (r.ok && r.state !== 'wait') break;
+    if (!r.ok && !r.net) break;
+    await new Promise(function (o) { setTimeout(o, i < 20 ? 2500 : 5000); });
+    if (!alive(s)) return;
+  }
+  drawResult(r, s);
+};
+function drawResult(r, s) {
+  if (!r.ok) { show('読み取りの結果', note('ng', r.error), true); return; }
+  if (r.state === 'wait') { show('読み取りの結果', note('warn', '読み取りに時間がかかっています。終わったら、最初の画面の「今日送った報告」に結果が出ます。'), true); return; }
+  var K = KINDS[r.kind], h = '';
+  if (r.cells) {
+    var ask = r.cells.filter(function (c) { return c.bad && c.known; }), lost = r.cells.filter(function (c) { return !c.known; }), ok = r.cells.filter(function (c) { return !c.bad && c.known; });
+    h += '<p><b>' + esc(r.title) + '</b>' + (r.date ? '<br><span class="sub">' + esc(r.date) + ' の分</span>' : '') + '</p>';
+    if (!r.readable) h += note('ng', '読めない所があります。' + (r.note || '') + '\n明るい所で、もう一度撮ってください。');
+    if (ask.length) h += note('warn', '読み取りに自信がない所が ' + ask.length + 'か所あります。紙に書いた数を入れてください。');
+    else if (r.readable && !lost.length) h += note('ok', ok.length ? '読み取りました。数が合っているか見てください。' : '＋−は書かれていませんでした。');
+    h += '<div id="msg"></div>';
+    var name = function (c) { return esc(c.location) + '<small>' + esc(c.product + rice(c.rice)) + '　予定 ' + c.printed + '</small>'; };
+    if (ask.length) h += '<div class="card">' + ask.map(function (c) { return '<div class="row"><div class="g">' + name(c) + '</div><input class="num" inputmode="numeric" id="c' + c.i + '" aria-label="' + esc(c.location + c.product) + 'の数" placeholder="数"><button class="pick" data-f="' + c.i + '">決定</button></div>' +
+      (c.cands.length > 1 ? '<div class="picks">' + c.cands.map(function (v) { return '<button class="pick" data-f="' + c.i + '" data-v="' + v + '">' + v + '個</button>'; }).join('') + '</div>' : ''); }).join('') + '</div>';
+    if (lost.length) h += note('ng', 'どこのマスか分からない書き込みが ' + lost.length + 'か所あります。\n' + lost.map(function (c) { return '・' + c.location + ' ' + c.product + rice(c.rice); }).join('\n') + '\nその部分がはっきり写るように、もう一度撮ってください。');
+    if (ok.length) h += '<div class="card">' + ok.map(function (c) { return '<div class="row" id="r' + c.i + '"><div class="g">' + name(c) + '</div><b class="r" style="font-size:20px">' + c.after + '</b><button class="pick" data-e="' + c.i + '">直す</button></div>'; }).join('') + '</div>';
+    if (lost.length || !r.readable) h += '<button class="btn" data-go="' + r.kind + '">撮り直す</button>';
+  } else {
+    var kind = r.state === 'ok' ? 'ok' : r.state === 'check' ? 'warn' : 'ng';
+    h += note(kind, ST[r.state] + (r.state === 'check' && r.why ? '\n' + r.why : '')) ;
+    if (r.vendor || r.total != null) h += '<div class="card"><div>' + esc(r.vendor || 'お店の名前が読めません') + '<br><span class="sub">' + esc(r.date || '日付が読めません') + (r.nItems ? '　' + r.nItems + '品' : '') + (r.account ? '　' + esc(r.account) : '') + '</span></div><div class="yen">' + (r.total == null ? '金額が読めません' : yen(r.total)) + '</div>' + (r.balAfter != null ? '<div class="sub">小口の残り ' + yen(r.balAfter) + '</div>' : '') + '</div>';
+    if (r.state === 'ng' && r.msgs.length) h += '<p style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(r.msgs[r.msgs.length - 1]) + '</p>';
+    h += '<div id="msg"></div>';
+    if (r.state === 'ng') h += '<button class="btn" data-go="' + r.kind + '">撮り直す</button>';
+    else h += r.wrong ? note('ok', '本部へ連絡しました：' + r.wrong) : '<details class="card"><summary>読み取りが違う時</summary><p class="sub" style="margin-top:10px">違う所を書いて送ると、本部が直します。</p><input class="num wide" id="wr" placeholder="例：金額は 1,280円"><button class="btn o" id="ws" style="margin-top:10px">本部へ知らせる</button></details>';
+  }
+  h += '<button class="btn o" id="hm">最初の画面へ</button>';
+  show(K ? K.t : '読み取りの結果', h, true); bindGo();
+  $('hm').onclick = function () { go('home'); };
+  var fix = async function (b, i, v) {
+    if (!/^\d{1,3}$/.test(String(v))) { $('msg').innerHTML = note('ng', '数を入れてください'); $('msg').scrollIntoView({ block: 'center' }); return; }
+    var q = await press(b, '送信中', function () { return api('fix', { id: r.id, i: i, v: Number(v) }); }); if (q.ok && alive(s)) drawResult(q, s);
+  };
+  var bindFix = function () { Array.prototype.forEach.call(document.querySelectorAll('[data-f]'), function (b) { b.onclick = function () { fix(b, Number(b.dataset.f), b.dataset.v || half($('c' + b.dataset.f).value)); }; }); };
+  bindFix();
+  Array.prototype.forEach.call(document.querySelectorAll('[data-e]'), function (b) {
+    b.onclick = function () { var i = b.dataset.e, c = r.cells[i], row = $('r' + i); row.innerHTML = '<div class="g">' + esc(c.location) + '<small>' + esc(c.product + rice(c.rice)) + '</small></div><input class="num" inputmode="numeric" id="c' + i + '" value="' + c.after + '" aria-label="正しい数"><button class="pick" data-f="' + i + '">決定</button>'; bindFix(); $('c' + i).select(); };
+  });
+  if ($('ws')) $('ws').onclick = async function () { var q = await press(this, '送信中', function () { return api('wrong', { id: r.id, text: $('wr').value }); }); if (q.ok) { r.wrong = $('wr').value; drawResult(r, s); } };
+}
+var half = function (v) { return String(v || '').replace(/[０-９]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 65248); }).replace(/[,，\s円個]/g, ''); };
+
+/* ---------- 白玄 ---------- */
+VIEWS.hakugen = async function (a, s) {
+  show('白米と玄米が予定と違う', loading('今日の商品を読み込んでいます'), true);
+  var r = await api('hklist'); if (!alive(s)) return;
+  if (!r.ok) { show('白米と玄米が予定と違う', note('ng', r.error), true); return; }
+  if (!r.prods.length) { show('白米と玄米が予定と違う', note('warn', '今日は、白米と玄米の両方を作る商品がありません。'), true); return; }
+  var on = {}; ((r.hakugen || {}).products || []).forEach(function (p) { on[p] = 1; });
+  show('白米と玄米が予定と違う', '<p>予定と違う商品を選んでください。数は入れなくて大丈夫です。</p><div class="picks">' + r.prods.map(function (p) { return '<button class="pick" aria-pressed="' + !!on[p] + '" data-p="' + esc(p) + '">' + esc(p) + '</button>'; }).join('') + '</div><div id="msg"></div><button class="btn" id="ok">この内容で印を付ける</button>' +
+    (r.hakugen ? '<button class="btn o" id="no">印を取り消す</button><p class="sub">付けた人：' + esc(r.hakugen.by + '（' + r.hakugen.at + '）') + '</p>' : ''), true);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-p]'), function (b) { b.onclick = function () { var v = !on[b.dataset.p]; on[b.dataset.p] = v; b.setAttribute('aria-pressed', v); }; });
+  var send = async function (b, p) { var q = await press(b, '送信中', function () { return api('hkset', p); }); if (q.ok) { me.hakugen = q.hakugen; history.back(); } };
+  $('ok').onclick = function () {
+    var ps = r.prods.filter(function (p) { return on[p]; });
+    if (!ps.length) { $('msg').innerHTML = note('ng', '商品を選んでください'); return; }
+    if (confirm('予定と違う商品：\n' + ps.join('・') + '\n\nこの内容で印を付けますか？')) send(this, { products: ps });
+  };
+  if ($('no')) $('no').onclick = function () { if (confirm('印を取り消しますか？')) send(this, { cancel: true }); };
+};
+
+/* ---------- スポットの紙 ---------- */
+VIEWS.spot = async function (a, s) {
+  show('スポットの紙', loading('今日のスポットの拠点を読み込んでいます'), true);
+  var r = await api('spotlist'); if (!alive(s)) return;
+  if (!r.ok) { show('スポットの紙', note('ng', r.error), true); return; }
+  if (!r.locs.length) { show('スポットの紙', note('warn', '今日は、スポットのバイトが入っている拠点がありません。'), true); return; }
+  if (r.locs.length === 1) { go('spot1', r.locs[0], true); return; }
+  show('スポットの紙', '<p>どの拠点の紙ですか？</p>' + r.locs.map(function (x, i) { return '<button class="tile" data-l="' + i + '"><div><b>' + esc(x.name) + '</b><span>' + esc(x.staff) + (x.done ? '　回収済み' : '') + '</span></div></button>'; }).join(''), true);
+  Array.prototype.forEach.call(document.querySelectorAll('[data-l]'), function (b) { b.onclick = function () { go('spot1', r.locs[b.dataset.l]); }; });
+};
+VIEWS.spot1 = async function (L, s) {
+  show(L.name, loading('持って行った数を読み込んでいます'), true);
+  var r = await api('spotopen', { loc: L.loc }); if (!alive(s)) return;
+  if (!r.ok) { show(L.name, note('ng', r.error), true); return; }
+  var val = {}, cash = '', coupon = r.paper ? r.paper.coupon : (r.done ? r.coupon : ''), pv = '';
+  if (r.done) r.items.forEach(function (x) { if (x.left != null) val[x.pid] = x.left; });
+  var keep = function () { r.items.forEach(function (x) { var e = $('i' + x.pid); if (e) val[x.pid] = half(e.value); }); if ($('cash')) { cash = half($('cash').value); coupon = half($('coupon').value); } };
+  /* 紙の数と「持って行った数 − 残り」をまとまりごとに比べる。紙は確かめるためだけに使う */
+  var check = function () {
+    if (!$('ck')) return; keep();
+    if (!r.paper) { $('ck').innerHTML = ''; return; }
+    var g = {}, full = true;
+    r.items.forEach(function (x) { var t = g[x.grp] = g[x.grp] || { d: 0, l: 0, ok: true }; t.d += x.deliv; if (/^\d+$/.test(String(val[x.pid]))) t.l += Number(val[x.pid]); else { t.ok = false; full = false; } });
+    Object.keys(r.paper.groups).forEach(function (k) { g[k] = g[k] || { d: 0, l: 0, ok: true }; });
+    var over = [], diff = [];
+    Object.keys(g).forEach(function (k) { var p = r.paper.groups[k] || { cash: 0, paypay: 0 }, n = p.cash + p.paypay, t = g[k];
+      if (n > t.d) over.push(k + '：紙は ' + n + '、持って行った数は ' + t.d);
+      else if (t.ok && n !== t.d - t.l) diff.push(k + '：紙は ' + n + '、残りから計算すると ' + (t.d - t.l)); });
+    $('ck').innerHTML = (over.length ? note('warn', '紙の数が、持って行った数より多くなっています。紙を見直してください。\n' + over.join('\n')) : '') + (diff.length ? note('warn', '紙の数と合わない商品があります。残りの数をもう一度見てください。\n' + diff.join('\n') + '\n合わないままでも送れます。') : '') +
+      (full && !over.length && !diff.length ? note('ok', '紙の数と、残りの数が合っています。') : '');
+    ctx.bad = over.concat(diff);
+  };
+  var draw = function () {
+    var P = r.paper;
+    show(L.name, (r.done ? note('warn', 'この拠点は、もう回収の記録があります。送ると上書きになります。') : '') +
+      '<h2>1　売れた数の紙</h2>' + (pv ? '<img class="pv" src="' + pv + '" alt="送った紙の写真">' : '') +
+      (P ? '<div class="card">' + (P.rows.length ? P.rows.map(function (x) { return '<div class="row"><div class="g">' + esc(x.product + rice(x.rice)) + (x.sure ? '' : '<span class="flag">　読み取りに自信なし</span>') + '</div><div class="r sub">現金 ' + x.cash + '<br>PayPay ' + x.paypay + '</div></div>'; }).join('') : '<p>売れた数は書かれていません。</p>') + '</div>' : '') +
+      '<div id="pm"></div><button class="btn' + (P ? ' o' : '') + '" id="sh">' + (P ? '撮り直す' : '紙の写真を撮る') + '</button>' +
+      '<h2>2　残っているお弁当</h2><div class="card">' + r.items.map(function (x) { return '<div class="row"><div class="g">' + esc(x.name) + '<small>持って行った数 ' + x.deliv + '</small></div><input class="num" inputmode="numeric" id="i' + x.pid + '" value="' + esc(val[x.pid]) + '" placeholder="残り" aria-label="' + esc(x.name) + 'の残り"></div>'; }).join('') + '</div><button class="btn o" id="z">空いている所を全部 0 にする</button><div id="ck"></div>' +
+      '<h2>3　クーポンと金庫の現金</h2><div class="card"><div class="row"><div class="g">使ったクーポン<small>' + r.couponYen + '円引き' + (P && !P.couponSure ? '・<span class="flag">紙を見直してください</span>' : '') + '</small></div><input class="num" inputmode="numeric" id="coupon" value="' + esc(coupon) + '" placeholder="枚" aria-label="クーポンの枚数"></div>' +
+      '<div class="row"><div class="g">金庫にある現金<small>おつり用の' + yen(r.start) + 'も入れて、全部の金額</small></div><input class="num" style="width:120px" inputmode="numeric" id="cash" value="' + esc(cash) + '" placeholder="円" aria-label="金庫にある現金"></div></div>' +
+      '<div id="msg"></div><button class="btn" id="ok">この内容で送る</button>', true);
+    check();
+    r.items.forEach(function (x) { $('i' + x.pid).oninput = check; });
+    $('z').onclick = function () { r.items.forEach(function (x) { var e = $('i' + x.pid); if (!e.value) e.value = 0; }); check(); };
+    $('sh').onclick = async function () {
+      var f = (await takePhoto())[0]; if (!f || !alive(s)) return; keep();
+      var b = $('sh'); b.disabled = true; b.textContent = '読み取っています（10秒ほど）';
+      var q = { ok: false, error: '写真が開けませんでした' }, img;
+      try { img = await toJpeg(f); q = await api('spotread', { loc: L.loc, img: img }); } catch (e) {}
+      if (!alive(s)) return; keep();
+      if (q.ok) { r.paper = q.paper; coupon = q.paper.coupon; pv = img; draw(); } else { b.disabled = false; b.textContent = 'もう一度撮る'; $('pm').innerHTML = note('ng', q.error); }
+    };
+    $('ok').onclick = async function () {
+      check();
+      var miss = r.items.filter(function (x) { return !/^\d+$/.test(String(val[x.pid])); });
+      var e = miss.length ? miss[0].name + ' の残りを入れてください（無ければ 0）' : !/^\d+$/.test(coupon) ? 'クーポンの枚数を入れてください（無ければ 0）' : !/^\d+$/.test(cash) ? '金庫にある現金を入れてください' : '';
+      if (e) { $('msg').innerHTML = note('ng', e); return; }
+      var tot = r.items.reduce(function (n, x) { return n + Number(val[x.pid]); }, 0);
+      if (!confirm(L.name + '\n残り ' + tot + '個・クーポン ' + coupon + '枚・現金 ' + yen(cash) + (r.paper ? '' : '\n\n紙の写真がまだです。') + (ctx.bad && ctx.bad.length ? '\n\n紙の数と合わない商品があります。' : '') + '\n\nこの内容で送りますか？')) return;
+      var q = await press(this, '送っています（30秒ほど）', function () { return api('spotsave', { loc: L.loc, name: L.name, left: val, cash: Number(cash), coupon: Number(coupon) }, 280000); });
+      if (!q.ok || !alive(s)) return;
+      var x = q.result, d = x.diff;
+      show(L.name, note('ok', '記録しました。回収済みになっています。') + '<div class="card"><div class="row"><div class="g">売上</div><div class="r">' + yen(x.sales) + '</div></div><div class="row"><div class="g">うち PayPay</div><div class="r">' + (x.payPayFound ? yen(x.payPay) : 'まだ届いていません') + '</div></div><div class="row"><div class="g">あるはずの現金<small>おつり用の' + yen(x.start) + 'を含む</small></div><div class="r">' + yen(x.expect) + '</div></div><div class="row"><div class="g">数えた現金</div><div class="r">' + yen(x.cash) + '</div></div></div>' +
+        (d == null ? '' : d === 0 ? note('ok', '現金は合っています。') : note('warn', '現金が ' + yen(Math.abs(d)) + (d > 0 ? ' 多い' : ' 足りない') + 'です。' + (x.payPayFound ? '' : 'PayPayの分がまだ届いていないので、後で変わることがあります。') + '\n残りの数と現金をもう一度見てください。')) +
+        (x.left ? note('warn', '残った ' + x.left + '個は、ドライバーアプリの［回収］で車に積んだ記録を付けてください。') : '') +
+        '<button class="btn" id="hm">最初の画面へ</button><button class="btn o" id="re">入力を直す</button>', true);
+      r.done = true;
+      $('hm').onclick = function () { go('home'); }; $('re').onclick = draw;
+    };
+  };
+  draw();
+};
+
+/* ---------- 立替（社員だけ） ---------- */
+VIEWS.tatekae = async function (a, s) {
+  var head = '<p>自分のお金で払ったレシートを送ってください。会社のカードや小口のお金で払った物は送らないでください。</p><div id="msg"></div><button class="btn" id="sh">写真を撮る・選ぶ</button><h2>送った立替</h2><div id="ls"></div>';
+  var bind = function () {
+    $('sh').onclick = async function () {
+      var f = (await takePhoto())[0]; if (!f || !alive(s)) return;
+      var b = $('sh'); b.disabled = true; b.textContent = '読み取っています（10秒ほど）';
+      var q = { ok: false, error: '写真が開けませんでした' };
+      try { var img = await toJpeg(f); q = await api('tksend', { img: img }); } catch (e) {}
+      if (!alive(s)) return; b.disabled = false; b.textContent = '写真を撮る・選ぶ';
+      var it = q.item || q, st = it.status || q.status, good = q.ok && (st === '記録済' || st === '要確認');
+      $('msg').innerHTML = note(!good ? 'ng' : st === '記録済' ? 'ok' : 'warn', !q.ok ? (q.net ? '返事が届きませんでした。下の一覧に出ていなければ、もう一度送ってください' : q.error) : (st === '記録済' ? '記録しました' : st === '要確認' ? '本部が確認します' : '記録していません') + (it.total ? '\n' + (it.vendor || '') + ' ' + yen(it.total) : '') + (it.why ? '\n' + it.why : ''));
+      list();
+    };
+  };
+  var list = async function () {
+    var r = await api('tklist'); if (!alive(s) || !$('ls')) return;
+    if (!r.ok) { $('ls').innerHTML = note('ng', r.error); return; }
+    $('ls').innerHTML = r.weeks.map(function (w) { return '<div class="card"><b>' + esc(w.label) + '</b>' + (w.items.length ? w.items.map(function (x) { return '<div class="row"><div class="g">' + esc(x.vendor || 'お店の名前なし') + '<small>' + esc((x.date || x.day || '') + '　' + (x.paid === '済' || x.paid === '待ち' ? '精算済み' : x.appr || x.status)) + '</small></div><div class="r">' + (x.total == null ? '—' : yen(x.total)) + '</div></div>'; }).join('') : '<p class="sub" style="margin:8px 0 0">まだありません</p>') + '</div>'; }).join('');
+  };
+  show('立替', head, true); $('ls').innerHTML = '<p class="sub">読み込み中</p>'; bind(); list();
+};
+
+/* ---------- ホーム画面に置く ---------- */
+VIEWS.pair = async function (a, s) {
+  var url = location.origin + location.pathname, ios = /iPhone|iPad/.test(navigator.userAgent);
+  show('ホーム画面に置く', '<div class="card"><h2 style="margin-top:0">1　番号を覚える</h2><div class="code" id="cd">…</div><p class="sub c" id="cm">番号を出しています</p></div><div class="card"><h2 style="margin-top:0">2　ホーム画面に置く</h2><ol>' +
+    (inLine ? '<li>下のボタンで、' + (ios ? 'Safari' : 'ブラウザ') + 'で開く</li>' : '') + (ios ? '<li>画面の共有ボタン（四角から上向きの矢印）を押す</li><li>「ホーム画面に追加」を選ぶ</li>' : '<li>右上の「︙」を押す</li><li>「ホーム画面に追加」を選ぶ</li>') + '</ol>' + (inLine ? '<button class="btn o" id="ex">' + (ios ? 'Safari' : 'ブラウザ') + 'で開く</button>' : '') + '</div><div class="card"><h2 style="margin-top:0">3　番号を入れる</h2><p>ホーム画面にできた「写真報告」を開いて、上の番号を入れてください。次からは番号なしで開けます。</p></div>', true);
+  if ($('ex')) $('ex').onclick = function () { if (window.liff && liff.openWindow) liff.openWindow({ url: url, external: true }); else location.href = url + '?openExternalBrowser=1'; };
+  var r = await api('paircode'); if (!alive(s)) return;
+  $('cd').textContent = r.ok ? r.code.slice(0, 4) + ' ' + r.code.slice(4) : '—'; $('cm').textContent = r.ok ? r.min + '分以内に、1回だけ使えます' : r.error;
+};
+
+/* ---------- ログイン ---------- */
+function loadScript(u) { return new Promise(function (ok, ng) { var s = document.createElement('script'); s.src = u; s.onload = ok; s.onerror = ng; document.head.appendChild(s); }); }
+async function sdk() {
+  if (window.firebase && firebase.auth) return;
+  await loadScript(FB_SDK + 'firebase-app-compat.js'); await loadScript(FB_SDK + 'firebase-auth-compat.js');
+  if (!firebase.apps.length) firebase.initializeApp(FB_CFG);
+}
+async function signIn(r) {
+  if (!r || !r.ok || !r.token) return { ok: false, error: r && r.net ? r.error : (r && r.error && /[ぁ-ん]/.test(r.error) ? r.error : r && r.error === 'pw' ? 'パスワードが違います' : 'ログインできませんでした') };
+  await firebase.auth().signInWithCustomToken(r.token);
+  return start();
+}
+async function start() {
+  var r = await api('me');
+  if (!r.ok) return r;
+  me = r; history.replaceState({ v: 'home' }, ''); run('home', 'fresh'); return r;
+}
+function loginView(msg) {
+  me = null; seq++; $('who').textContent = '';
+  show('写真報告', '<div id="msg">' + (msg ? note('ng', msg) : '') + '</div>' +
+    (standalone ? '' : '<div class="card"><button class="btn" id="ln" style="margin:0">LINEでログイン</button></div>') +
+    '<div class="card"><h2 style="margin-top:0">番号でログイン</h2><p class="sub">LINEの中で「写真報告」を開き、「ホーム画面に置く」を押すと番号が出ます。</p><input class="num wide" id="pc" inputmode="numeric" autocomplete="one-time-code" placeholder="8けたの番号" aria-label="8けたの番号"><button class="btn" id="pb" style="margin:10px 0 0">番号で入る</button></div>' +
+    '<details class="card"><summary>ドライバーアプリのパスワードで入る</summary><input class="num wide" style="margin-top:10px" id="pw" type="password" autocomplete="current-password" aria-label="パスワード"><button class="btn o" id="pwb" style="margin:10px 0 0">パスワードで入る</button></details><div class="ver">写真報告 v' + VER + '</div>');
+  if ($('ln')) $('ln').onclick = function () { try { sessionStorage.setItem('prLogin', '1'); if (liff.isLoggedIn()) liff.logout(); liff.login({ redirectUri: location.origin + location.pathname }); } catch (e) { $('msg').innerHTML = note('ng', 'LINEのログインが開けませんでした。番号で入ってください'); } };
+  $('pb').onclick = function () { var v = half($('pc').value); press(this, '確認中', async function () { return signIn(await post('photoReport', { mode: 'pair', code: v })); }); };
+  $('pwb').onclick = function () { var v = $('pw').value.trim(); press(this, '確認中', async function () { return v ? signIn(await post('auth', { mode: 'pw', password: v })) : { ok: false, error: 'パスワードを入れてください' }; }); };
+}
+async function lineLogin() {
+  if (standalone || !window.liff) return null;
+  try { await liff.init({ liffId: LIFF_ID }); } catch (e) { return null; }
+  if (!liff.isLoggedIn()) { if (inLine && !sessionStorage.getItem('prLogin')) { sessionStorage.setItem('prLogin', '1'); liff.login({ redirectUri: location.origin + location.pathname }); return 'leaving'; } return null; }
+  var id = liff.getIDToken(), at = liff.getAccessToken();
+  var r = id ? await post('auth', { idToken: id }) : null;                 // IDトークンは1時間で切れる → だめならアクセストークン
+  if ((!r || !r.ok) && at) r = await post('auth', { accessToken: at });
+  return r;
+}
+window.addEventListener('load', async function () {
+  try {
+    await sdk();
+    var u = await new Promise(function (ok) { var un = firebase.auth().onAuthStateChanged(function (x) { un(); ok(x); }); setTimeout(function () { ok(null); }, 5000); });
+    if (window.liff && !standalone && !u) {
+      var l = await lineLogin(); if (l === 'leaving') return;
+      if (l) { var x = await signIn(l); if (!x.ok) loginView(x.error); return; }
+    } else if (window.liff && !standalone) liff.init({ liffId: LIFF_ID }).catch(function () {});
+    if (!u) { loginView(); return; }
+    var r = await start();
+    if (!r.ok && r.net) { show('写真報告', note('ng', r.error) + '<button class="btn" onclick="location.reload()">もう一度開く</button>'); } else if (!r.ok) loginView(r.error);
+  } catch (e) { show('写真報告', note('ng', '開けませんでした。電波を確かめてください。') + '<button class="btn" onclick="location.reload()">もう一度開く</button>'); }
+});
+</script>
+</body>
+</html>

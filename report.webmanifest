@@ -1,0 +1,15 @@
+{
+  "name": "お江戸弁当 写真報告",
+  "short_name": "写真報告",
+  "start_url": "./report.html",
+  "id": "./report.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#FFFFFF",
+  "theme_color": "#FFFFFF",
+  "icons": [
+    { "src": "./report-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" },
+    { "src": "./report-icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
