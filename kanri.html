@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.67 (2026-12-17) 【メンチを拠点ごとに】社長「配分表にはメンチは普通に拠点毎で入れれるように、あさひめは車載に載せて」。★配分調整②のメンチの行は拠点のマスに数が出て手で直せる（合計は「拠点＋車載 / 総数」・合わない時だけ赤）。★配分表（新旧とも）はGASが返す拠点の数をそのまま出す。★あさひめ2品は今までどおり車載だけ。GAS v2026-12-17 とセット。 -->
 <!-- kanri.html v4.66 (2026-12-16) 【当日の仕込み表：目玉焼きをプレートの枚数で】社長「1枚のプレートで14個焼ける。プレート何枚プラス何個かを表示」→A案。★当日のスチコン前の紙の目玉焼き（SHK025）のカードを「6枚＋6個」＋小さく「1枚14個・卵 90個」に。割り切れる日は「6枚」だけ、14個未満は個数だけ。1枚の個数は S4_T_PLATE。翌日の紙・ほかの玉子は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.65 (2026-12-16) 【盛り出し時刻：配達は等級×米の6色】社長「等級で白米玄米を濃い色と薄い色で２色で表示」「配達は合計６色」「イで白米は白」。★配達は行全体を1色で塗る＝色の種類が等級（梅＝橙・竹＝緑・松＝紫）、濃さが米（白米＝薄い・玄米＝濃い）。等級なしは灰色の薄い／濃い。★拠点分は白米＝白地・玄米＝薄い茶（両方ある行は玄米の個数のマスだけ）。時刻・個数の計算は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.64 (2026-12-16) 【盛り出し時刻：白米・玄米の色分け】社長「白米・玄米での色分け、さらに配達でも白米・玄米の色を分けたい」→A案。★白米＝薄い青・玄米＝薄い茶で行を塗る（配分表の札と同じ色合い）。★配達は商品名のマスだけ等級の色（梅・竹・松）を残し、ほかのマスを米の色にする。★印刷は22品以上の日に2枚目へはみ出していたので、品数に合わせて縮めて1枚に収める。★1行に白米と玄米が両方ある行（後半・カツ重）は個数のマスだけ塗る。時刻・個数の計算は変更なし。GAS変更なし。 -->
@@ -2625,7 +2626,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.66'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.67'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -5092,6 +5093,7 @@ function renderSheet1(data) {
   // ★v4.37 エリア配分では赤坂・銀座の車載が赤坂計・銀座計の列に入っているので、それも車載の積み数として数える
   function s1VehLoaded(row) {
     if (!row || !row.byLocation) return 0;
+    if (row.isExternal && row.extLoaded !== undefined) return Number(row.extLoaded) || 0;   // ★v4.67 拠点＋車載（メンチは拠点に置く）
     return s1VehTotal(row) + s1AfterVehLocs.reduce((a, l) => a + (Number(row.byLocation[l.id]) || 0), 0);
   }
   function s1ExtHasVeh(row) { return !!(row && row.isExternal && s1VehLoaded(row) > 0); }
@@ -5188,7 +5190,7 @@ function renderSheet1(data) {
       }
       // ★v3.99 他社は合計＝納品総数。車載計と食い違う日は赤で「車載計 / 総数」
       if (s1ExtHasVeh(row) && s1VehLoaded(row) !== (Number(row.total) || 0)) {
-        html += `<td class="cell-tot" style="color:#c62828;" title="車載計と納品総数が合っていません">${s1VehLoaded(row)} / ${row.total}</td>`;
+        html += `<td class="cell-tot" style="color:#c62828;" title="拠点＋車載の数と納品総数が合っていません">${s1VehLoaded(row)} / ${row.total}</td>`;
       } else {
         html += `<td class="cell-tot">${row.total || ''}</td>`;
       }
@@ -7794,7 +7796,7 @@ function bmRenderRow(p) {
     const tot = (bmServerData.externalTotals && bmServerData.externalTotals[p.id]) || 0;
     let vehSum = 0, cells = '';
     bmVisibleLocs().forEach((loc, idx) => {
-      if (BM_VEH_AREA_[String(loc.id)]) {
+      if (p.extToLoc || BM_VEH_AREA_[String(loc.id)]) {   // ★v4.67 メンチは拠点のマスにも数を持つ
         vehSum += bmGetDisplaySales(p.id, loc.id);
         cells += bmRenderCell(p.id, loc.id, idx);
       } else {
@@ -7812,7 +7814,7 @@ function bmRenderRow(p) {
     return '<tr class="bm-ext-row"><td class="bm-product-cell"' + exTitle + '>' + bmEscape(exName)
       + '<span class="bm-ext-badge">総数 ' + tot + '</span></td>'
       + cells
-      + '<td class="bm-total-col' + mis + '" title="車載の合計 ／ 納品総数（外部SSから自動取込）">'
+      + '<td class="bm-total-col' + mis + '" title="' + (p.extToLoc ? '拠点＋車載' : '車載') + 'の合計 ／ 納品総数（外部SSから自動取込）">'
       + vehSum + ' / ' + tot + '</td></tr>';
   }
   const copyBtn = '<span class="bm-copy-btn" onclick="event.stopPropagation();bmCopyProductRow(\'' + p.id + '\')" title="この商品の行をコピー（推奨値）">⧉</span>';
@@ -7842,9 +7844,10 @@ function bmRenderCell(pid, lid, idx0) {
   // ★2026-09-10 車載セルの右は「そのエリアの増産数」（→ bmAreaPlusOf の上のコメント）
   const isVehCell = !!BM_VEH_AREA_[String(lid)];
   const areaPlus = isVehCell ? bmAreaPlusOf(lid, pid) : null;
-  const pro = isVehCell ? areaPlus.plus : (isShelfView ? bmDailyBase(c) : c.proposed);
+  const isExtLoc = isShelfView && !isVehCell && bmIsExtPid(pid);   // ★v4.67 他社は当日配分(L)を持たない＝増産の色も±も出さない
+  const pro = isVehCell ? areaPlus.plus : (isExtLoc ? sales : (isShelfView ? bmDailyBase(c) : c.proposed));
   const diff = pro - sales;
-  const shelfDelta = (isShelfView && !isVehCell) ? bmShelfDelta(c) : 0;
+  const shelfDelta = (isShelfView && !isVehCell && !isExtLoc) ? bmShelfDelta(c) : 0;
   const isLocC = bmIsLocConfirmed(lid);
   // v3.24/v3.25: 未来日付(isFallback)は反映元(直近同曜=先週)の完売、過去日・当日は表示日自身の完売。時刻は必ずHH:MMに整形
   const isFuture = !!c.isFallback;
