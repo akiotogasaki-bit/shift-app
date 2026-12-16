@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- 写真報告 report.html v1.1 (2026-12-17) ログインの置き場所を Cockpit・ドライバー・レジと分けた（同じ住所なので互いのログインを上書きしていた。社長の端末で初回 401）。残っているログインが使えない時は、LINE で自動的に入り直す。
+<!-- 写真報告 report.html v1.2 (2026-12-17) 色とアイコンをLINEメニューの紫のカメラにそろえた。
+     v1.1 (2026-12-17) ログインの置き場所を Cockpit・ドライバー・レジと分けた（同じ住所なので互いのログインを上書きしていた。社長の端末で初回 401）。残っているログインが使えない時は、LINE で自動的に入り直す。
      v1.0 (2026-12-17) 【新規】社長「作って」→ 設計: 40_ドキュメント/設計_写真報告アプリ_2026-12-17.md ／ 台帳: 10_システム/写真報告.md
      箱詰めの用紙・予定表の＋−・スポットの紙・納品書・立替・小口のレシートを写真で送る画面。受け口は Firebase の photoReport（functions/photoReport.js）1本。
      ★入口：LINE の中（liff.line.me/…ECOGmo94/report.html）とホーム画面。iPhone のホーム画面は LINE ログインが戻ってこないので、LINE で出した8けたの番号で入る。
@@ -16,12 +17,12 @@
 <link rel="manifest" href="report.webmanifest">
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js" defer></script>
 <style>
-:root{--ink:#1F2421;--sub:#626A65;--line:#DDE1DC;--bg:#F5F6F3;--card:#fff;--main:#1E5B43;--main-soft:#E5EFE9;--warn:#8A4B00;--warn-bg:#FFF2DC;--ng:#A32020;--ng-bg:#FCE9E7}
+:root{--ink:#1F2421;--sub:#626A65;--line:#DDE1DC;--bg:#F5F6F3;--card:#fff;--main:#6C3483;--main-soft:#F1E8F5;--warn:#8A4B00;--warn-bg:#FFF2DC;--ng:#A32020;--ng-bg:#FCE9E7}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 -apple-system,"Hiragino Sans","Noto Sans JP",sans-serif;-webkit-text-size-adjust:100%}
 button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer;touch-action:manipulation}
-:focus-visible{outline:3px solid #7DB79C;outline-offset:2px}
+:focus-visible{outline:3px solid #B58CC8;outline-offset:2px}
 header{position:sticky;top:0;z-index:5;background:var(--card);border-bottom:1px solid var(--line);padding:calc(env(safe-area-inset-top) + 8px) 16px 8px;display:flex;align-items:center;gap:8px;min-height:56px}
 header h1{font-size:18px;margin:0;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 header .who{font-size:13px;color:var(--sub);text-align:right;line-height:1.35}
@@ -38,7 +39,7 @@ p{margin:0 0 12px}.sub{color:var(--sub);font-size:14px}
 .btn.o{background:var(--card);color:var(--main);border:1.5px solid var(--main)}.btn.p{background:none;color:var(--sub);font-weight:500;font-size:15px}
 .btn[disabled]{opacity:.45}
 .note{border-radius:10px;padding:12px 14px;margin:0 0 12px;white-space:pre-wrap;overflow-wrap:anywhere}
-.note.ok{background:var(--main-soft)}.note.warn{background:var(--warn-bg);color:var(--warn)}.note.ng{background:var(--ng-bg);color:var(--ng)}
+.note.ok{background:#E5EFE9}.note.warn{background:var(--warn-bg);color:var(--warn)}.note.ng{background:var(--ng-bg);color:var(--ng)}
 .row{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.row:first-child{border-top:0}
 .row .g{flex:1;min-width:0}.row small{display:block;color:var(--sub);font-size:13px;line-height:1.5}
 .num{width:84px;font-size:20px;text-align:center;border:1.5px solid #AAB2AC;border-radius:8px;padding:8px 4px;background:#fff;min-height:48px;font-variant-numeric:tabular-nums}
@@ -63,7 +64,7 @@ img.pv{width:100%;max-height:220px;object-fit:contain;background:#eceeea;border-
 <main id="app" aria-live="polite"><div class="spin"></div><p class="c sub">開いています</p></main>
 <input type="file" id="cam" accept="image/*" hidden>
 <script>
-var VER = '1.1';
+var VER = '1.2';
 var LIFF_ID = '2009637457-ECOGmo94';
 var API = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/';
 var FB_CFG = { apiKey: 'AIzaSyA_BcnCo7yjc1KXVhCEOgFikNkKW3WmKcc', authDomain: 'oedo-bento.firebaseapp.com', projectId: 'oedo-bento', appId: '1:99139459025:web:13ec30058b25705fef32f0' };
