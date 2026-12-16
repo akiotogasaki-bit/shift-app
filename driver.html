@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.65 (2026-12-17) 【移動の二重登録を止める】社長決定A。12/16 京橋で、登録済みなのに通信が切れて「エラー」と出て送り直し→2件になった。★送信ごとに番号を付け、エラー後の送り直しは1件にまとめる（mvPost_）★10分以内の同じ内容は「もう1回登録しますか？」と聞く。対象＝置く・下げる・回収・2次に置く・通常の移動。要メインGAS v2026-12-17b。 -->
 <!-- driver v8.64 (2026-12-17) 【「本日の移動」をいつも見せる】12/16 銀座から「取り消せない」と連絡。車を持つ人の移動タブでは「本日の移動」（［取消］のある一覧）が［▼ 通常の拠点間移動をする］の中に畳まれていて見つけられなかった。★畳みの外に出した（当日分だけ・社長決定＝前日分は取り消せなくて良い）。 -->
 <!-- driver v8.63 (2026-12-16) 【ドライバーが2次の場所を開ける】社長決定A「セカンド設定していない拠点を、レジじゃなくてドライバーが開けるように。下げた弁当をレジを開くまで置けない」。★「🛒 2次に置く」に［＋ 他の場所を2次で開ける］＝1次のレジが開いている場所（パソナ・神谷町・Biz など）を選ぶとすぐ置ける（メインGAS getSecondOpen の openable・placeToSecond に open2nd:true）。1次の販売員がレジで「その場で続ける」を押すと、置いた数が納品に入る（レジの変更なし）。★1次を締めた場所は受け取るレジが無いので選べない。★置いたのにレジが2次で開いていない場所は、ボタンと移動タブの帯に「レジ未開始」と出し続ける。間違えた時は「本日の移動」の取消で車に戻る。 -->
 <!-- driver v8.62 (2026-12-16) 【文言だけ】社長「メインが多すぎると思ったら全部下げなくて大丈夫です、じゃない？」。★サテライトと銀座の3拠点（12:00からの目安・12:15からの押し引き）＝「メインが多すぎると思ったら、全部下げなくて大丈夫です。残しても後の回収で回ります。」★銀座以外のメイン＝「足りない目安◯個」か「足りています」だけ（「下げなくてよい」は出さない）。計算・ボタン・欄の動きは v8.61 と同じ。 -->
@@ -2796,7 +2797,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.64';
+var DRIVER_VER_ = '8.65';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -6014,9 +6015,7 @@ async function confirmCash(kind) {
           if (q > 0) mq[pid] = q;
         });
         if (Object.keys(mq).length) {
-          const res4 = await fetch(GAS_URL, {
-            method: 'POST',
-            body: JSON.stringify({
+          const j4 = await mvPost_({   // ★v8.65
               action:           'startMove',
               date:             getDateStrOffset_(0),
               driverUserId:     state.userId,
@@ -6028,10 +6027,7 @@ async function confirmCash(kind) {
               // ★2026-08-18 当日欠勤の振り分けはさらに分ける（後から「欠勤で何個回したか」を数えるため）
               origin:           noReg ? '欠勤振り分け' : '終了拠点振り分け',
               plannedTo:        planned,              // ★2026-08-07 回収時に選んだ行き先
-            }),
-            redirect: 'follow',
           });
-          const j4 = await res4.json();
           if (j4 && j4.ok) movedOk = true;
         }
       } catch (e) { console.warn('移動の登録に失敗:', e); }
@@ -6314,8 +6310,7 @@ async function openAbsenceMove() {
     const hV = m2wSend_('veh', pV);   // ★v8.40 M2 書きの並走
     let data;
     try {
-      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pV) });
-      data = await res.json();
+      data = await mvPost_(pV);   // ★v8.65
     } catch (eV) { m2wAck_(hV, false, null, eV); throw eV; }
     m2wAck_(hV, !!(data && data.ok), data);
     if (!data || !data.ok) throw new Error((data && data.error) || '登録に失敗しました');
@@ -8163,6 +8158,55 @@ function mvShowFromResidual_() {
 }
 document.addEventListener('change', e => { if (e.target && e.target.id === 'mv-from-location') mvShowFromResidual_(); });
 document.addEventListener('input', e => { if (e.target && e.target.closest && e.target.closest('#mv-products')) mvShowFromResidual_(); });
+/* ★v8.65 移動の登録はここを通す（二重登録を止める）。
+   ・送信番号 reqId を付ける。答えが返らなかった（通信切れ）時は番号を3分とっておき、同じ内容の送り直しに同じ番号を使う
+     → サーバーは前の登録をそのまま返すので2件にならない。開き直しても効くよう localStorage に置く。
+   ・10分以内に同じ内容が登録済みなら聞く。「キャンセル」＝前の1件だけ残す（登録済みとして扱う＝kept）。
+   ・hold＝登録できても番号を残す（「置く」の後の「下げる」が失敗した時、送り直しで「置く」を2件にしない）。最後に mvReqDone_ で消す。 */
+const MV_REQ_KEY_ = 'drv_mvreq_v1';
+function mvReqSig_(b) {
+  const q = b.qty || {};
+  return [b.action, b.date, b.driverUserId || b.driverName, b.fromLocationId || '', b.toLocationId || '',
+          (b.plannedTo || []).map(x => (x && x.id) || x).join('+'),
+          Object.keys(q).filter(k => Number(q[k]) > 0).sort().map(k => k + ':' + Number(q[k])).join(',')].join('|');
+}
+let mvReqMem_ = null;
+function mvReqAll_() {
+  let m = mvReqMem_;
+  if (!m) { try { m = JSON.parse(localStorage.getItem(MV_REQ_KEY_) || '{}') || {}; } catch (e) { m = {}; } }
+  Object.keys(m).forEach(k => { if (!m[k] || Date.now() - m[k].t > 3 * 60 * 1000) delete m[k]; });
+  return (mvReqMem_ = m);
+}
+function mvReqSave_(m) { mvReqMem_ = m; try { localStorage.setItem(MV_REQ_KEY_, JSON.stringify(m)); } catch (e) {} }
+function mvReqDone_(b) { const m = mvReqAll_(); delete m[mvReqSig_(b)]; mvReqSave_(m); }
+async function mvPost_(body, hold) {
+  const sig = mvReqSig_(body), m = mvReqAll_();
+  const id = (m[sig] && m[sig].id) || ('r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+  const keep = () => { const x = mvReqAll_(); x[sig] = { id: id, t: Date.now() }; mvReqSave_(x); };
+  keep();
+  const send = async extra => {
+    try {
+      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { reqId: id }, extra || {})), redirect: 'follow' });
+      return await res.json();
+    } catch (e) {
+      keep();   // 3分は、失敗が分かった時から数える
+      throw new Error('通信が切れました。同じ内容のままもう一度押してください（登録済みでも2件にはなりません）');
+    }
+  };
+  let d = await send();
+  if (d && d.needDupConfirm) {
+    if (confirm('⚠ ' + d.error + '。\n\nもう1回、同じ数を登録しますか？\n\n「OK」＝もう1回運んだので登録する\n「キャンセル」＝前の1件だけにする')) {
+      body.dupOk = true;   // この後の確認（車に残っていない数）で送り直す時も引き継ぐ
+      d = await send();
+    } else {
+      mvReqDone_(body);
+      return { ok: true, kept: true, skipped: true, moveId: d.moveId || '', added: 0 };
+    }
+  }
+  if (!(d && d.ok && hold) && !(d && d.needConfirm)) mvReqDone_(body);
+  return d;
+}
+
 async function submitDepart() {
   const fromId = document.getElementById('mv-from-location').value || '';
   if (!fromId) { showToast('出発拠点を選択してください', 'error'); return; }
@@ -8194,8 +8238,7 @@ async function _submitDepart2_(fromId, qty, plannedTo) {
       qty: qty,
       plannedTo: plannedTo || [],   // ★2026-08-07 行き先（拠点だけ・個数は到着登録で）
     };
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(payload) });
-    const data = await res.json();
+    const data = await mvPost_(payload);   // ★v8.65
     if (!data.ok) throw new Error(data.error || '登録に失敗しました');
     showToast((plannedTo && plannedTo.length)
       ? '出発を登録しました（行き先：' + plannedTo.map(x => x.name).join(' → ') + '）'
@@ -9349,21 +9392,23 @@ async function s2Submit_() {
       vehicleLocationId: veh.id, vehiclePicked: _svVehPicked_(),
       toLocationId: s2Loc, toLocationName: nm, qty: qty, open2nd: isNew,
     };
-    let d = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(body) }).then(r => r.json());
+    let d = await mvPost_(body);   // ★v8.65
     /* ★v8.41 車に残っていない数（さっき置いた分と二重かも）はサーバーが確認を返す。選んだ時だけ force で送り直す */
     if (d && !d.ok && d.needConfirm) {
       if (!confirm(d.error + '\n\nそれでも置きますか？')) {
+        mvReqDone_(body);
         showToast('置くのをやめました', '', 3000);
         if (btn) { btn.disabled = false; btn.textContent = orig; }
         await ptRefresh_(); s2Render_();
         return;
       }
-      d = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { force: true })) }).then(r => r.json());
+      d = await mvPost_(Object.assign({}, body, { force: true }));
     }
     if (!d || !d.ok) throw new Error((d && d.error) || '置けませんでした');
     ptOwnPostAt_ = Date.now();   // ★v8.41 置いた分が Firebase に届くまで車載は /exec で取り直す（古い数で「全部置く」を押し直させない）
     const _op = (s2Open.find(l => l.id === s2Loc) || {}).open;
-    showToast(nm + ' に ' + d.added + '個 置きました' + (_op ? '（2次の納品に入りました）' : isNew ? '（販売員に「その場で続ける」を押してもらってください）' : '（レジが開いた時に納品に入ります）'), 'success', 5000);
+    if (d.kept) showToast(nm + ' は、前の1件だけにしました（増やしていません）', 'success', 5000);
+    else showToast(nm + ' に ' + d.added + '個 置きました' + (_op ? '（2次の納品に入りました）' : isNew ? '（販売員に「その場で続ける」を押してもらってください）' : '（レジが開いた時に納品に入ります）'), 'success', 5000);
     // ★v8.63 一覧へすぐ反映（「レジ未開始」を出す）。次の取り直しでサーバーの値に置き換わる
     if (isNew) { const o = s2Openable.find(l => l.id === s2Loc); s2Openable = s2Openable.filter(l => l !== o); s2Open = s2Open.concat([Object.assign({}, o, { open: false, driverOpened: true, placed: 0 })]); s2NewOpen = false; }
     s2Open = s2Open.map(l => l.id === s2Loc ? Object.assign({}, l, { placed: (Number(l.placed) || 0) + (Number(d.added) || 0) }) : l);
@@ -9942,6 +9987,7 @@ async function ptSubmit() {
   }
   const name = _moveLocName_(ptPicked);
   const done = [];
+  let pPut = null;
   // ★v8.35 振替元（芝パーク②など）の終わり際は「下げる」を止める（残りはレジの振替で渡す）
   if (Object.keys(back).length) {
     const hoMsg = await hoCollectBlock_(ptPicked);
@@ -9953,13 +9999,13 @@ async function ptSubmit() {
   }
   try {
     if (Object.keys(put).length) {
-      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
+      pPut = {
         action: 'supplyFromVehicle', date: getDateStrOffset_(0),
         driverUserId: state.userId, driverName: state.userName,
         vehicleLocationId: veh ? veh.id : '', vehiclePicked: _svVehPicked_(),
         toLocationId: ptPicked, toLocationName: name, qty: put,
-      })});
-      const d = await res.json();
+      };
+      const d = await mvPost_(pPut, true);   // ★v8.65 番号は「下げる」まで通ってから消す
       ptOwnPostAt_ = Date.now();   // ★v8.10 Firebase に届くまで車載は /exec で取り直す
       if (!d.ok) throw new Error(d.error || '置く登録に失敗しました');
       done.push('置いた ' + _fmtQtyObj_(put));
@@ -9974,14 +10020,14 @@ async function ptSubmit() {
       const hB = m2wSend_('veh', pB);   // ★v8.40 M2 書きの並走
       let d;
       try {
-        const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pB) });
-        d = await res.json();
+        d = await mvPost_(pB);   // ★v8.65
       } catch (eB) { m2wAck_(hB, false, null, eB); throw eB; }
       m2wAck_(hB, !!(d && d.ok), d);
       ptOwnPostAt_ = Date.now();
       if (!d.ok) throw new Error(d.error || '下げる登録に失敗しました');
       done.push('下げた ' + _fmtQtyObj_(back));
     }
+    if (pPut) mvReqDone_(pPut);
     showToast(name + '：' + done.join(' / '), 'success', 4500);
     await ptSaveLog_(ptPicked, name, put, back);   // ★2026-08-15 検証用の記録（失敗しても止めない）
     ptPicked = '';
@@ -10770,7 +10816,7 @@ async function submitSupply() {
   try {
     const veh = _svVehicle_();
     if (!veh) throw new Error('どの車載から出すかを選んでください');
-    const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify({
+    const data = await mvPost_({   // ★v8.65
       action: 'supplyFromVehicle',
       date: getDateStrOffset_(0),
       driverUserId: state.userId,
@@ -10779,8 +10825,7 @@ async function submitSupply() {
       toLocationId: svPickedLoc,
       toLocationName: _moveLocName_(svPickedLoc),
       qty: qty,
-    })});
-    const data = await res.json();
+    });
     if (!data.ok) throw new Error(data.error || '登録に失敗しました');
     const left = (data.remaining && typeof data.remaining.total === 'number')
       ? '　車載の残り' + data.remaining.total + '個' : '';
@@ -10949,8 +10994,7 @@ async function submitCollect() {
     const hC = m2wSend_('veh', pC);   // ★v8.40 M2 書きの並走
     let data;
     try {
-      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pC) });
-      data = await res.json();
+      data = await mvPost_(pC);   // ★v8.65
     } catch (eC) { m2wAck_(hC, false, null, eC); throw eC; }
     m2wAck_(hC, !!(data && data.ok), data);
     if (!data.ok) throw new Error(data.error || '登録に失敗しました');
