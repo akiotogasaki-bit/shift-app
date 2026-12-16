@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.64 (2026-12-17) 【「本日の移動」をいつも見せる】12/16 銀座から「取り消せない」と連絡。車を持つ人の移動タブでは「本日の移動」（［取消］のある一覧）が［▼ 通常の拠点間移動をする］の中に畳まれていて見つけられなかった。★畳みの外に出した（当日分だけ・社長決定＝前日分は取り消せなくて良い）。 -->
 <!-- driver v8.63 (2026-12-16) 【ドライバーが2次の場所を開ける】社長決定A「セカンド設定していない拠点を、レジじゃなくてドライバーが開けるように。下げた弁当をレジを開くまで置けない」。★「🛒 2次に置く」に［＋ 他の場所を2次で開ける］＝1次のレジが開いている場所（パソナ・神谷町・Biz など）を選ぶとすぐ置ける（メインGAS getSecondOpen の openable・placeToSecond に open2nd:true）。1次の販売員がレジで「その場で続ける」を押すと、置いた数が納品に入る（レジの変更なし）。★1次を締めた場所は受け取るレジが無いので選べない。★置いたのにレジが2次で開いていない場所は、ボタンと移動タブの帯に「レジ未開始」と出し続ける。間違えた時は「本日の移動」の取消で車に戻る。 -->
 <!-- driver v8.62 (2026-12-16) 【文言だけ】社長「メインが多すぎると思ったら全部下げなくて大丈夫です、じゃない？」。★サテライトと銀座の3拠点（12:00からの目安・12:15からの押し引き）＝「メインが多すぎると思ったら、全部下げなくて大丈夫です。残しても後の回収で回ります。」★銀座以外のメイン＝「足りない目安◯個」か「足りています」だけ（「下げなくてよい」は出さない）。計算・ボタン・欄の動きは v8.61 と同じ。 -->
 <!-- driver v8.61 (2026-12-16) 【12:15より前に着いた時の「残す目安」】社長決定「今やる」（設計_12時15分の押し引き_2026-12-15）。★12:00〜12:15の計画ができるまで、全部の拠点で、拠点を選ぶと「残す目安／車へ積むのは最大◯個まで」を商品ごとに出す（getTail1215Need）。銀座以外のメインは「車へ」の代わりに「足りない目安」。★余っていても全部下げなくてよい（社長決定・全拠点）＝12:15からの画面の「全部車へ」「全部積んで」も「最大◯個まで」に直した（数と欄への入力は同じ）。★［余りを車に載せる］（社長決定B）＝押した時だけ「下げる」の欄に余り（棚−残す数）が入る。送るのは今までどおり［この内容で反映する］。先に触った欄は上書きしない。サテライトと銀座の3拠点だけ（銀座以外のメインと残数が届いていない拠点には出さない）。残す数は拠点を選んだ時刻（5分刻みで切り下げ）で計算。★巡回ログの備考に「［余りを車に載せる］12:05計算・最大◯個・送信◯個」を残す。★棚の残数が届いていない拠点は「車へ」を出さない。★計画ができたら今の押し引きに切り替えて目安は消す。口が pending・on:false・失敗の時は何も出さない。★拠点を選び直した時に前の拠点の12:15の数が一瞬残るのも直した。要: メインGAS getTail1215Need。 -->
@@ -2556,8 +2557,8 @@ body {
       <div class="mv-list-title">到着待ち（未完結）</div>
       <div id="mv-open-list"><p class="mv-empty">なし</p></div>
     </div>
-    <div class="mv-list">
-      <div class="mv-list-title">本日の移動</div>
+    <div class="mv-list" id="mv-today-box"><!-- ★v8.64 畳まない（ptApplyFold_ が飛ばす）。［取消］がここにある -->
+      <div class="mv-list-title">本日の移動（間違えた登録はここで取消）</div>
       <div id="mv-today-list"><p class="mv-empty">なし</p></div>
     </div>
   </div>
@@ -2795,7 +2796,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.63';
+var DRIVER_VER_ = '8.64';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -9897,7 +9898,7 @@ function ptApplyFold_() {
   let after = false;
   Array.from(panel.children).forEach(el => {
     if (el.id === 'pt-wrap')     { after = true; return; }
-    if (el.id === 'pt-fold-btn') return;
+    if (el.id === 'pt-fold-btn' || el.id === 'mv-today-box') return;   // ★v8.64 「本日の移動」は畳まない（取消が見つけられなかった）
     if (!after) return;                                   // 見出しより上は触らない
     el.style.display = (isPt && ptFolded) ? 'none' : '';
   });
