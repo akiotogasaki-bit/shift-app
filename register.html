@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.85 (2026-12-17) 【締め後の販売は返事が来るまで同じ売上番号で自動で送り直す】社長決定 A（12/15 六本木：1回目は GAS に書けたのに返事が落ち、「もう一度押してください」で押し直すと新しい売上番号になって900円が二重になった。12/14 森ビルも返事だけ落ちた同じ型の疑い）。①押した時に売上を端末に控え、GAS の返事が来るまで同じ番号で送り直す（GAS は同じ番号を二度足さない）②返事が来た時にだけ端末の数字と Firebase に足す ③返事待ちの間は完了画面に「⏳ 送っています」と出し、締め直し・報告の修正は待ってもらう ④日が変わったら送らない（GAS は届いた日の締めに足すため）⑤取消の返事が落ちて押し直した時も端末の数字と Firebase を戻す。GAS・Firebase は変更なし -->
 <!-- register v3.84 (2026-12-16) 【2次を締めた後に別の2次のレジへ進める】社長決定 A（12/14 神谷町→神谷町（2次）を締めた後、セカンド十番を開けなかった）。その場で2次に切り替えた端末は、締めた後に開き直しても元の「◯◯（2次）」へ戻り続け、拠点の選び直しもできなかった。★締めた後に開き直したら「別の2次販売のレジを開きますか？」と出す。OK＝二次販売のレジ／キャンセル＝今までどおり元のレジ。GAS変更なし。 -->
 <!-- register v3.83 (2026-12-15) 【締め後の販売を Firebase の返事を待って記録】社長決定 A（12/14 森ビル：締めの3分後の現金900円が GAS には入り Firebase に届かず M1 不合格）。①締め後の販売は GAS の次に Firebase へ送り、返事を最大8秒待ってから「記録しました」。届かなければ控えに残し「しばらく閉じずに」と出す ②控えを翌朝に捨てない（3日まで送る・受け口は送った日の締めに足す）③画面に戻った時にも送り直す。販売員のやることは変わらない＝告知なし。GAS・Firebase の変更なし。 -->
 <!-- register v3.82 (2026-12-14) 【M3：Firebase への送りを締めで揃える】社長決定 A案。①Firebase への写しの送り（shadowSend_）でログイン確認（getIdToken）を待つのは3秒まで＝待ちっぱなしで何も送られず、京橋（12/10 最後の販売・納品の打ち直し）とお茶の水（12/11 お茶の打ち直し）が Firebase に届かなかった。②締めの時に自分が打った販売数（交代なら自分の分だけ）と納品数を Firebase へもう一度送る（syncSales・syncDeliv）。端末の数が消えている時（販売0・納品なし）は送らない。★販売員のやることは変わらない＝告知なし。要: Firebase 2026-12-14（syncSales・syncDeliv の受け口）。 -->
@@ -4963,7 +4964,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.84';
+var REG_VER_ = 'v3.85';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6929,6 +6930,7 @@ function ppCheckUnavailable() {
 // 追加販売モード（NEW）
 // ═══════════════════════════════════════════════════════════════
 function resumeForAdditionalSales() {
+  if (acBlockIfPending_()) return;   // ★v3.85
   // state はメモリにそのまま残っている（submitFinalでclearSavedStateを呼ばないため）
   // localStorageにも再保存（万が一のため）
   saveState();
@@ -6944,7 +6946,7 @@ function resumeForAdditionalSales() {
 //   ・メインGAS afterCloseSale が、締めの報告と残数の行にその分を足し引きする
 //     （ドライバーの残数の既定値・金庫の差・PayPay突合がそのまま合う）。
 //   ・この端末の数字（売上・販売数・残数）にも足す＝あとで「＋ 追加販売する」から締め直しても二重にならない。
-//   ・送れなかった時は端末の数字を変えない（押し直してもらう）。同じ売上IDは二度足さない。
+//   ・返事が来るまで端末の数字を変えない（同じ売上番号で自動で送り直す・v3.85）。同じ売上IDは二度足さない。
 // ═══════════════════════════════════════════════════════════════
 let acQty = {};
 let acBusy = false;
@@ -7020,6 +7022,72 @@ function acApplyLocal_(sale, sign) {
   }
   saveState();
 }
+/* ★v3.85 締め後の販売の控え。GAS の返事が来るまで、同じ売上番号のまま送り直す。
+   返事だけ落ちた時に押し直してもらうと番号が変わり、GAS の重複よけが効かずに二重になっていた（12/15 六本木 900円）。 */
+const AC_PEND_KEY_ = 'reg_ac_unsure';
+var acSendBusy_ = false, acSendTimer_ = null, acSendWait_ = 3000;
+function acPendLoad_() { try { const a = JSON.parse(localStorage.getItem(AC_PEND_KEY_) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function acPendSave_(a) { try { if (a.length) localStorage.setItem(AC_PEND_KEY_, JSON.stringify(a)); else localStorage.removeItem(AC_PEND_KEY_); } catch (e) {} }
+function acPendDrop_(id) { acPendSave_(acPendLoad_().filter(r => r.sale.id !== id)); }
+function acPendHere_() { const d = fbJstYmd_(), l = (state.location && state.location.id) || ''; return acPendLoad_().filter(r => r.date === d && r.locationId === l); }
+function acYen_(sale) { return `${sale.method === 'cash' ? '現金' : 'PayPay'} ¥${sale.amount.toLocaleString()}`; }
+// GAS が受け取ったと分かった時に1回だけ：Firebase の控え → 端末の数字 → 記録済みの一覧 → 返事待ちから外す
+function acFinish_(rec) {
+  if (!acPendLoad_().some(r => r.sale.id === rec.sale.id)) return;
+  try { fbAcEnqueue_(rec.fb); } catch (e) {}
+  if (state.location && state.location.id === rec.locationId && rec.date === fbJstYmd_()) {
+    const list = acLoad_();
+    if (!list.some(x => x.id === rec.sale.id)) { acApplyLocal_(rec.sale, +1); list.push(rec.sale); acSave_(list); }
+  }
+  acPendDrop_(rec.sale.id);
+  try { renderAfterCloseList_(); } catch (e) {}
+}
+async function acFlushPend_() {
+  if (acSendBusy_) return;
+  acSendBusy_ = true;
+  if (acSendTimer_) { clearTimeout(acSendTimer_); acSendTimer_ = null; }
+  try {
+    for (;;) {
+      const rec = acPendLoad_()[0];
+      if (!rec) { acSendWait_ = 3000; return; }
+      if (rec.date !== fbJstYmd_()) {   // GAS は届いた日の締めに足す＝日をまたいだら送らない
+        acPendDrop_(rec.sale.id);
+        showToast(`⚠️ ${rec.date} の締め後の販売（${acYen_(rec.sale)}）は、届いたか確かめられませんでした。担当ドライバーに伝えてください`, 10000);
+        continue;
+      }
+      let j = null;
+      try {
+        j = await Promise.race([acPost_(rec.body), new Promise(function (_, ng) { setTimeout(function () { ng(new Error('timeout')); }, 60000); })]);
+      } catch (e) { j = null; }
+      // 返事が無い・混雑・締めの報告がまだ GAS に届いていない → 同じ番号であとで送り直す
+      if (!j || (!j.ok && /混み合|報告が見つかりません/.test(String(j.error || '')))) {
+        try { renderAfterCloseList_(); } catch (e) {}
+        acSendTimer_ = setTimeout(acFlushPend_, acSendWait_);
+        acSendWait_ = Math.min(acSendWait_ * 2, 30000);
+        return;
+      }
+      acSendWait_ = 3000;
+      if (j.ok) {
+        acFinish_(rec);
+        if (rec.sale.id !== acFrontId_) showToast(`記録しました（${acYen_(rec.sale)}）`, 4000);
+      } else {
+        acPendDrop_(rec.sale.id); acRejected_[rec.sale.id] = true;
+        try { renderAfterCloseList_(); } catch (e) {}
+        showToast(`⚠️ 記録できませんでした（${acYen_(rec.sale)}）：${j.error || '担当ドライバーに伝えてください'}`, 10000);
+      }
+    }
+  } finally { acSendBusy_ = false; }
+}
+var acFrontId_ = '', acRejected_ = {};
+// 返事待ちがある間は締め直し・修正をさせない（端末の数字にまだ入っていない分が抜けるため）
+function acBlockIfPending_() {
+  if (!acPendHere_().length) return false;
+  acSendWait_ = 3000; acFlushPend_();
+  showToast('⏳ 締めた後に売れた分を送っています。「記録しました」が出てから、もう一度押してください', 6000);
+  return true;
+}
+try { window.addEventListener('online', function () { acFlushPend_(); }); } catch (e) {}
+try { document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') acFlushPend_(); }); } catch (e) {}
 async function submitAfterClose_(method) {
   if (acBusy) return;
   const items = acProducts_().filter(p => (acQty[p.id] || 0) > 0)
@@ -7031,48 +7099,63 @@ async function submitAfterClose_(method) {
                  time: `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}` };
   acBusy = true; renderAfterCloseItems_();
   try {
-    const j = await acPost_({ action: 'afterCloseSale', saleId: sale.id, method, items,
-      locationId: state.location.id, locationName: state.location.name, userId: state.userId, userName: state.userName });
-    if (!j.ok) { showToast('⚠️ ' + (j.error || '記録できませんでした。もう一度押してください'), 6000); return; }
-    // ★v3.68 GAS が受けた分だけ Firebase にも送る（M1 締めの並走。12/04 は送っておらず、締めの答え合わせで3拠点が1個ずれた）
-    let fbOk = true;
-    try { const teaIds = (state.products || []).filter(p => p.name.includes('お茶')).map(p => p.id);
-          fbOk = await fbAcEnqueueWait_({ action: 'afterCloseSale', saleId: sale.id, method, date: fbJstYmd_(), locationId: state.location.id,
-            closingId: fbCloseIdLoad_(state.location.id),   // ★v3.75 どの締めに足す分か（遅れて届いても締め直し後の締めに足さない）
-            items: items.map(it => ({ productId: it.productId, qty: it.qty, price: it.price, tea: teaIds.includes(it.productId) })), regVer: REG_VER_ }, 8000); } catch (e) {}
-    acApplyLocal_(sale, +1);
-    const list = acLoad_(); list.push(sale); acSave_(list);
+    const teaIds = (state.products || []).filter(p => p.name.includes('お茶')).map(p => p.id);
+    const day = fbJstYmd_();
+    const rec = { sale, date: day, locationId: state.location.id,
+      body: { action: 'afterCloseSale', saleId: sale.id, method, items,
+              locationId: state.location.id, locationName: state.location.name, userId: state.userId, userName: state.userName },
+      // ★v3.68 GAS が受けた分だけ Firebase にも送る。★v3.75 closingId＝どの締めに足す分か（遅れて届いても締め直し後の締めに足さない）
+      fb: { action: 'afterCloseSale', saleId: sale.id, method, date: day, locationId: state.location.id, closingId: fbCloseIdLoad_(state.location.id),
+            items: items.map(it => ({ productId: it.productId, qty: it.qty, price: it.price, tea: teaIds.includes(it.productId) })), regVer: REG_VER_ } };
+    const a = acPendLoad_(); a.push(rec); acPendSave_(a);
+    acFrontId_ = sale.id;
+    acSendWait_ = 3000; acFlushPend_();
+    const gone = function () { return !acPendLoad_().some(r => r.sale.id === sale.id); };
+    const t0 = Date.now();
+    while (!gone() && Date.now() - t0 < 15000) await new Promise(function (ok) { setTimeout(ok, 300); });
     closeAfterClose_();
     renderAfterCloseList_();
-    if (fbOk) showToast(`記録しました（${method === 'cash' ? '現金' : 'PayPay'} ¥${amount.toLocaleString()}）`, 4000);
-    else showToast(`記録しました（${method === 'cash' ? '現金' : 'PayPay'} ¥${amount.toLocaleString()}）。電波が弱いので、しばらくアプリを閉じずにお待ちください`, 8000);
+    if (!gone()) { showToast(`⏳ ${acYen_(sale)} を送っています。自動で送り直すので、もう一度押さず、アプリを閉じずにお待ちください`, 8000); return; }
+    if (acRejected_[sale.id]) return;   // 理由は送り側が表示済み
+    // ★v3.83 Firebase の返事も最大8秒待つ
+    const inFb = function () { return fbAcLoad_().some(function (x) { return x && x.saleId === sale.id; }); };
+    const t1 = Date.now();
+    while (inFb() && Date.now() - t1 < 8000) await new Promise(function (ok) { setTimeout(ok, 300); });
+    if (!inFb()) showToast(`記録しました（${acYen_(sale)}）`, 4000);
+    else showToast(`記録しました（${acYen_(sale)}）。電波が弱いので、しばらくアプリを閉じずにお待ちください`, 8000);
   } catch (e) {
-    showToast('⚠️ 送れませんでした。電波を確かめてもう一度押してください', 6000);
-  } finally { acBusy = false; try { renderAfterCloseItems_(); } catch (e) {} }
+    showToast('⚠️ うまく送れませんでした。完了画面の一覧を確かめてください', 6000);
+  } finally { acFrontId_ = ''; acBusy = false; try { renderAfterCloseItems_(); } catch (e) {} }
 }
 async function cancelAfterClose_(id) {
-  const list = acLoad_();
-  const sale = list.find(s => s.id === id);
-  if (!sale || sale.cancelled) return;
-  if (!confirm(`${sale.time} ${sale.method === 'cash' ? '現金' : 'PayPay'} ¥${sale.amount.toLocaleString()} を取り消しますか？`)) return;
+  const sale0 = acLoad_().find(s => s.id === id);
+  if (!sale0 || sale0.cancelled) return;
+  if (!confirm(`${sale0.time} ${acYen_(sale0)} を取り消しますか？`)) return;
   try {
     const j = await acPost_({ action: 'afterCloseSale', cancel: id, locationId: state.location.id });
     if (!j.ok) { showToast('⚠️ ' + (j.error || '取り消せませんでした'), 6000); return; }
-    if (!j.already) { acApplyLocal_(sale, -1); try { fbAcEnqueue_({ action: 'afterCloseSale', cancel: id, date: fbJstYmd_(), locationId: state.location.id, regVer: REG_VER_ }); } catch (e) {} }
-    sale.cancelled = true; acSave_(list);
+    // ★v3.85 前の取消の返事だけ落ちていた時（already）も、端末と Firebase はまだ戻していないので戻す。二度戻さない印は端末の一覧
+    const list = acLoad_(), sale = list.find(s => s.id === id);
+    if (sale && !sale.cancelled) {
+      acApplyLocal_(sale, -1);
+      try { fbAcEnqueue_({ action: 'afterCloseSale', cancel: id, date: fbJstYmd_(), locationId: state.location.id, regVer: REG_VER_ }); } catch (e) {}
+      sale.cancelled = true; acSave_(list);
+    }
     renderAfterCloseList_();
     showToast('取り消しました');
-  } catch (e) { showToast('⚠️ 送れませんでした。もう一度押してください', 6000); }
+  } catch (e) { showToast('⚠️ 返事が来ませんでした。もう一度［取消］を押してください', 6000); }
 }
 function renderAfterCloseList_() {
   const el = document.getElementById('ac-list');
   if (!el) return;
-  const list = acLoad_().filter(s => !s.cancelled);
-  if (!list.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
+  const list = acLoad_().filter(s => !s.cancelled), wait = acPendHere_();
+  if (!list.length && !wait.length) { el.style.display = 'none'; el.innerHTML = ''; return; }
   const cash = list.filter(s => s.method === 'cash').reduce((a, s) => a + s.amount, 0);
   const pp   = list.filter(s => s.method !== 'cash').reduce((a, s) => a + s.amount, 0);
   el.style.display = 'block';
-  el.innerHTML = `<div style="font-weight:700;margin-bottom:4px;">締めた後に売れた分（記録済み）</div>`
+  const waitHtml = wait.map(r => `<div style="color:#F4C430;font-weight:700;">⏳ 送っています　${r.sale.time} ${r.sale.items.map(i => escapeAc_(i.name) + '×' + i.qty).join('・')}　${acYen_(r.sale)}<br><span style="font-weight:400;font-size:11px;">もう一度押さないでください</span></div>`).join('');
+  if (!list.length) { el.innerHTML = waitHtml; return; }
+  el.innerHTML = waitHtml + `<div style="font-weight:700;margin-bottom:4px;">締めた後に売れた分（記録済み）</div>`
     + list.map(s => `<div style="display:flex;align-items:center;gap:6px;">
         <span style="flex:1;">${s.time} ${s.items.map(i => escapeAc_(i.name) + '×' + i.qty).join('・')}　${s.method === 'cash' ? '現金' : 'PayPay'} ¥${s.amount.toLocaleString()}</span>
         <button onclick="cancelAfterClose_('${s.id}')" style="background:none;border:1px solid rgba(255,255,255,.5);color:#FFF;border-radius:8px;padding:2px 8px;font-size:11px;">取消</button></div>`).join('')
@@ -7269,6 +7352,7 @@ function backToRegisterFromFinal() {
 // EDIT REPORT
 // ═══════════════════════════════════════════════════════════════
 function goToEdit() {
+  if (acBlockIfPending_()) return;   // ★v3.85
   const now  = new Date();
   const canEdit = now.getHours() < 16;
   const container = document.getElementById('edit-delivery-inputs');
@@ -7429,6 +7513,7 @@ init().then(() => {
   // ★v3.77 締め（報告）の控えを先に送り、そのあと残数（残数は報告ログの販売数を読むため）
   try { rpFlushPending_(60000).then(function () { try { rcFlushPendingResidual_(); } catch (e) { console.warn(e); } }); } catch (e) { console.warn(e); }
   try { fbAcFlush_(); } catch (e) { console.warn(e); }   // ★v3.75 届いていない締め後の販売を Firebase へ
+  try { acFlushPend_(); } catch (e) { console.warn(e); }   // ★v3.85 返事が来ていない締め後の販売を同じ番号で GAS へ
 });
 </script>
 </body>
