@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- 写真報告 report.html v1.3 (2026-12-17) 立替：未精算の合計・履歴・精算のお願い・精算前なら消せる。
+<!-- 写真報告 report.html v1.4 (2026-12-17) 古い画面のまま使われないよう、開いた時に新しい版へ自動で入れ替える。
+     v1.3 (2026-12-17) 立替：未精算の合計・履歴・精算のお願い・精算前なら消せる。
      v1.2 (2026-12-17) 色とアイコンをLINEメニューの紫のカメラにそろえた。
      v1.1 (2026-12-17) ログインの置き場所を Cockpit・ドライバー・レジと分けた（同じ住所なので互いのログインを上書きしていた。社長の端末で初回 401）。残っているログインが使えない時は、LINE で自動的に入り直す。
      v1.0 (2026-12-17) 【新規】社長「作って」→ 設計: 40_ドキュメント/設計_写真報告アプリ_2026-12-17.md ／ 台帳: 10_システム/写真報告.md
@@ -66,7 +67,7 @@ img.pv{width:100%;max-height:220px;object-fit:contain;background:#eceeea;border-
 <main id="app" aria-live="polite"><div class="spin"></div><p class="c sub">開いています</p></main>
 <input type="file" id="cam" accept="image/*" hidden>
 <script>
-var VER = '1.3';
+var VER = '1.4';
 var LIFF_ID = '2009637457-ECOGmo94';
 var API = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/';
 var FB_CFG = { apiKey: 'AIzaSyA_BcnCo7yjc1KXVhCEOgFikNkKW3WmKcc', authDomain: 'oedo-bento.firebaseapp.com', projectId: 'oedo-bento', appId: '1:99139459025:web:13ec30058b25705fef32f0' };
@@ -378,7 +379,7 @@ VIEWS.tatekae = async function (a, s) {
   var items = {};
   var list = async function () {
     var r = await api('tklist'); if (!alive(s)) return;
-    if (!r.ok) { $('sum').innerHTML = note('ng', r.error); return; }
+    if (!r.ok || !r.open) { $('sum').innerHTML = note('ng', r.error || '合計を出せませんでした') + '<button class="btn o" id="re">もう一度読む</button>'; $('re').onclick = list; return; }
     r.open.concat(r.past).forEach(function (x) { items[x.id] = x; });
     $('sum').innerHTML = '<p class="sub" style="margin:0">まだ精算していない立替</p><div class="yen">' + yen(r.unsettled) + '</div>' +
       (r.held ? '<p class="flag" style="margin:4px 0 0">ほかに保留 ' + yen(r.heldAmt) + '（' + r.held + '件）</p>' : '') +
@@ -463,7 +464,19 @@ async function lineLogin() {
   if ((!r || !r.ok) && at) r = await post('auth', { accessToken: at });
   return r;
 }
+/* 古い画面のまま使われないようにする：開いた時と、最初の画面に戻ってきた時に、公開中の版と比べて違えば入れ替える（同じ版へは1回だけ） */
+async function fresh() {
+  try {
+    var ctl = new AbortController(); setTimeout(function () { ctl.abort(); }, 4000);
+    var t = await (await fetch(location.pathname + '?_v=' + Date.now(), { cache: 'no-store', signal: ctl.signal })).text();
+    var m = /var VER = '([\d.]+)'/.exec(t);
+    if (!m || m[1] === VER || sessionStorage.getItem('prVer') === m[1]) return false;
+    sessionStorage.setItem('prVer', m[1]); var n = new URL(location.href); n.searchParams.set('v', m[1]); location.replace(n.href); return true;   // LINE のログイン情報（? と # の後ろ）は残す
+  } catch (e) { return false; }
+}
+document.addEventListener('visibilitychange', function () { if (!document.hidden && me && (history.state || {}).v === 'home') fresh(); });
 window.addEventListener('load', async function () {
+  if (await fresh()) return;
   try {
     await sdk();
     var u = await new Promise(function (ok) { var un = fbA.onAuthStateChanged(function (x) { un(); ok(x); }); setTimeout(function () { ok(null); }, 5000); });
