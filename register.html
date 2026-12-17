@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.86 (2026-12-17) 【レジが初期状態に戻っても自分の売上を戻す】社長決定A（12/16 虎ノ門②：67個打った端末が空になり、入り直したら0個から数え始め、0個で自動確定）。★拠点を選んだ時、端末が0個で、本部（販売中ログ）に自分が今日ここで打った分があれば、数・現金・PayPay・クーポン・商品別を戻す。読めなかった時は締めの前に取り直す（resumeGateBeforeClose_）。★戻した分は会計履歴には出ない＝1件ずつの取消はできない。要 メインGAS v2026-12-17c（getTodayStart の mine）。 -->
 <!-- register v3.85 (2026-12-17) 【締め後の販売は返事が来るまで同じ売上番号で自動で送り直す】社長決定 A（12/15 六本木：1回目は GAS に書けたのに返事が落ち、「もう一度押してください」で押し直すと新しい売上番号になって900円が二重になった。12/14 森ビルも返事だけ落ちた同じ型の疑い）。①押した時に売上を端末に控え、GAS の返事が来るまで同じ番号で送り直す（GAS は同じ番号を二度足さない）②返事が来た時にだけ端末の数字と Firebase に足す ③返事待ちの間は完了画面に「⏳ 送っています」と出し、締め直し・報告の修正は待ってもらう ④日が変わったら送らない（GAS は届いた日の締めに足すため）⑤取消の返事が落ちて押し直した時も端末の数字と Firebase を戻す。GAS・Firebase は変更なし -->
 <!-- register v3.84 (2026-12-16) 【2次を締めた後に別の2次のレジへ進める】社長決定 A（12/14 神谷町→神谷町（2次）を締めた後、セカンド十番を開けなかった）。その場で2次に切り替えた端末は、締めた後に開き直しても元の「◯◯（2次）」へ戻り続け、拠点の選び直しもできなかった。★締めた後に開き直したら「別の2次販売のレジを開きますか？」と出す。OK＝二次販売のレジ／キャンセル＝今までどおり元のレジ。GAS変更なし。 -->
 <!-- register v3.83 (2026-12-15) 【締め後の販売を Firebase の返事を待って記録】社長決定 A（12/14 森ビル：締めの3分後の現金900円が GAS には入り Firebase に届かず M1 不合格）。①締め後の販売は GAS の次に Firebase へ送り、返事を最大8秒待ってから「記録しました」。届かなければ控えに残し「しばらく閉じずに」と出す ②控えを翌朝に捨てない（3日まで送る・受け口は送った日の締めに足す）③画面に戻った時にも送り直す。販売員のやることは変わらない＝告知なし。GAS・Firebase の変更なし。 -->
@@ -2837,6 +2838,7 @@ function otherStartedToday_(id) {
 
 async function selectLocation(id) {
   state.location = state.locations.find(l => l.id === id);
+  const _carrying = !!state.carryFrom;   // ★v3.86
   if (state.carryFrom) {
     if (state.carryFrom.id === id) state.carryFrom = null;   // 元の拠点を選び直した＝移さない
     else carrySalesTo_(state.location);
@@ -2852,8 +2854,17 @@ async function selectLocation(id) {
   document.getElementById('final-location-name').textContent = state.location.name;
 
   // ★ 引き継ぎモード：本日この拠点で既に納品入力済みかチェック
+  // ★v3.86 売上を戻した後に、レジを始めず別の拠点を選び直した時は、戻した分を持って行かない（「移す」を選んだ時は carrySalesTo_ が扱う）
+  if (_carrying) state.resumedLoc = '';
+  else if (state.resumedLoc && state.resumedLoc !== id) {
+    state.cashSales = 0; state.paypayCount = 0; state.paypayAmount = 0; state.paypayReceivedTotal = 0;
+    state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.history = []; state.resumeCoupon = 0; state.resumedLoc = '';
+  }
+  const _canResume = !(state.soldCount > 0) && !state.isSpot;   // ★v3.86
+  const _enterAt = jstHms_();
+  if (_canResume) { state.resumeCoupon = 0; state.resumePending = null; }
   try {
-    const url = `${state.GAS_URL}?action=getTodayStart&locationId=${encodeURIComponent(id)}`;
+    const url = `${state.GAS_URL}?action=getTodayStart&locationId=${encodeURIComponent(id)}&userId=${encodeURIComponent(state.userId || '')}&_cb=${Date.now()}`;
     const res = await fetch(url, { redirect: 'follow' });
     const data = await res.json();
     if (data && data.userName && data.deliveryCount && Object.keys(data.deliveryCount).length > 0) {
@@ -2868,6 +2879,11 @@ async function selectLocation(id) {
         showScreen('location');
         return;
       }
+      // ★v3.86 この端末が空（0個）で、自分が今日ここで打った売上が本部にあれば戻す（売上ごと移す時は端末の数が正）
+      if (_canResume) {
+        if (data && data.mine && data.mine.error) state.resumePending = { locationId: id, before: _enterAt };
+        else if (data && data.mine && data.mine.found) applyResume_(data.mine, true);
+      }
       const tsLabel = data.timestamp ? `（${data.timestamp}）` : '';
       const msg = isSameUser
         ? `すでにあなた自身が納品数を入力済みです${tsLabel}。\n\nOK : そのまま使う\nキャンセル : 入力し直す`
@@ -2881,7 +2897,7 @@ async function selectLocation(id) {
         state.takeoverFromUserName = data.userName;
         // ★v3.79 前の人が打った売上を引き継ぐ（交代を押さずに帰った時も本部の記録から拾う）。待たずに進め、取れなければ締めの前にもう一度
         if (!isSameUser) { try { takeoverInherit_(data.userId, data.userName); } catch (e) {} }
-        document.getElementById('reg-sales-count').textContent = '0個';
+        document.getElementById('reg-sales-count').textContent = `${state.soldCount || 0}個`;   // ★v3.86 戻した売上を出す
         renderCategoryTabs();
         renderProducts();
         renderCart();
@@ -2900,6 +2916,7 @@ async function selectLocation(id) {
     }
   } catch(e) {
     console.warn('getTodayStart check failed:', e);
+    if (_canResume) state.resumePending = { locationId: id, before: _enterAt };   // ★v3.86 締めの前に取り直す
     // エラー時は通常フローに進む
   }
 
@@ -4726,6 +4743,8 @@ function saveState() {
       ext2nd:          state.ext2nd          || {},   // ★v3.34 二次販売の他社弁当の残り
       sw2nd:           state.sw2nd           || null, // ★v3.38
       inherit:         state.inherit         || null, // ★v3.79 交代で引き継いだ前の人たちの売上
+      resumeCoupon:    state.resumeCoupon    || 0,    // ★v3.86 本部の記録から戻した売上のクーポン
+      resumePending:   state.resumePending   || null, // ★v3.86 まだ確かめていない自分の売上
       inheritPending:  state.inheritPending  || null, // ★v3.79 まだ読み込めていない引き継ぎ（締めの前に取りに行く）
       makanaiDetail:   state.makanaiDetail   || {},
       moveAdj:         state.moveAdj         || {},
@@ -4750,6 +4769,8 @@ function restoreState() {
     state.sw2nd          = save.sw2nd || null;
     state.inherit        = save.inherit || null;          // ★v3.79
     state.inheritPending = save.inheritPending || null;   // ★v3.79
+    state.resumeCoupon   = save.resumeCoupon || 0;        // ★v3.86
+    state.resumePending  = save.resumePending || null;    // ★v3.86
     state.location       = loc;
     state.baseGigSalary  = save.baseGigSalary;
     state.registerStart  = save.registerStart;
@@ -4808,7 +4829,7 @@ function switchLocation_() {
   } else {
     state.carryFrom = null;
     state.cashSales = 0; state.paypayCount = 0; state.paypayAmount = 0; state.paypayReceivedTotal = 0;
-    state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.soldOutMap = {}; state.history = [];
+    state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.soldOutMap = {}; state.history = []; state.resumeCoupon = 0; state.resumePending = null;
   }
   state.deliveryCount = {}; state.moveAdj = {}; state.movePending = {}; state.registerStart = 0;
   state.startReported = false; state.takeoverStartOnly = false;
@@ -4964,7 +4985,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.85';
+var REG_VER_ = 'v3.86';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5095,7 +5116,60 @@ function inh_() { return state.inherit || null; }
 function inhNonTea_() { const h = inh_(); return h ? (Number(h.sold) || 0) - (Number(h.tea) || 0) : 0; }
 function ownNonTea_() { return Math.max(0, state.soldCount - (state.teaSoldCount || 0) - inhNonTea_()); }
 // ★v3.79 クーポン：履歴（このスマホで打った分）＋引き継いだ前の人の分。同じスマホで交代した時は前の人の分も履歴に入っている（couponInHist）
-function histCoupon_() { return (state.history || []).filter(h => h.status === 'active').reduce((s, h) => s + (Number(h.couponAmount) || 0), 0); }
+//   ★v3.86 本部の記録から戻した自分の売上のクーポン（resumeCoupon）も足す＝戻した分は履歴に無い
+function histCoupon_() { return (Number(state.resumeCoupon) || 0) + (state.history || []).filter(h => h.status === 'active').reduce((s, h) => s + (Number(h.couponAmount) || 0), 0); }
+/* ★v3.86 (2026-12-17)【レジが初期状態に戻った時に、自分の売上を本部の記録から戻す】社長決定A（12/16 虎ノ門② 67個→0個）。
+   売上の累計は端末の中にしか無く、端末が空になって同じ人が入り直すと0から数え直していた（別の人の交代だけ引き継いでいた）。 */
+function jstHms_() { return new Date().toLocaleTimeString('en-GB', { timeZone: 'Asia/Tokyo', hour12: false }); }
+function applyResume_(m, tell) {
+  state.resumePending = null;
+  state.resumedLoc = (state.location && state.location.id) || '';
+  const sold = Number(m && m.sold) || 0;
+  if (!m || !m.found || sold <= 0) { saveState(); return; }
+  const ps = Object.assign({}, state.productSales || {});
+  let tea = 0;
+  Object.keys(m.productSales || {}).forEach(pid => {
+    const n = Number(m.productSales[pid]) || 0;
+    if (!n) return;
+    ps[pid] = (Number(ps[pid]) || 0) + n;
+    const p = (state.products || []).find(x => String(x.id) === String(pid));
+    if (p && String(p.name || '').indexOf('お茶') >= 0) tea += n;
+  });
+  state.productSales = ps;
+  state.soldCount    = (state.soldCount || 0) + sold;
+  state.teaSoldCount = (state.teaSoldCount || 0) + tea;
+  state.cashSales    = (state.cashSales || 0) + (Number(m.cash) || 0);
+  state.paypayAmount = (state.paypayAmount || 0) + (Number(m.paypay) || 0);
+  state.paypayReceivedTotal = (state.paypayReceivedTotal || 0) + (Number(m.paypay) || 0);
+  state.paypayCount  = (state.paypayCount || 0) + (Number(m.ppCount) || 0);
+  state.resumeCoupon = (Number(state.resumeCoupon) || 0) + (Number(m.coupon) || 0);
+  saveState();
+  try { document.getElementById('reg-sales-count').textContent = `${state.soldCount}個`; } catch (e) {}
+  if (tell) alert(`📋 あなたが今日ここで打った売上 ${sold}個（¥${((Number(m.cash) || 0) + (Number(m.paypay) || 0)).toLocaleString()}）を戻しました。\n\nこのまま続きを売ってください。`);
+}
+// 入り直した時に読めなかった分を、締めの前に取り直す（取れなければ止める。2回続けてダメなら選ばせる）
+let resumeGateFails = 0;
+async function resumeGateBeforeClose_() {
+  const pend = state.resumePending;
+  if (!pend) return true;
+  if (!state.location || pend.locationId !== state.location.id) { state.resumePending = null; saveState(); return true; }
+  showToast('今日打った売上を確かめています…', 4000);
+  for (let i = 0; i < 3; i++) {
+    try {
+      const u = `${state.GAS_URL}?action=getTodayStart&locationId=${encodeURIComponent(pend.locationId)}&userId=${encodeURIComponent(state.userId || '')}&before=${encodeURIComponent(pend.before)}&_cb=${Date.now()}`;
+      const d = await (await fetch(u, { redirect: 'follow' })).json();
+      if (state.resumePending !== pend) return true;   // 連打で二重に足さない
+      if (d && !(d.mine && d.mine.error)) { resumeGateFails = 0; applyResume_(d.mine, true); try { renderProducts(); } catch (e) {} return true; }
+    } catch (e) { console.warn('resumeGate:', e); }
+    await new Promise(r => setTimeout(r, 1500 * (i + 1)));
+  }
+  resumeGateFails++;
+  if (resumeGateFails >= 2 && confirm('今日打った売上を確かめられません。\n\n途中でレジが最初の画面に戻っていた場合、その前の売上が抜けたまま締めることになります。\n\nOK : このまま締める\nキャンセル : 電波の良い所でもう一度')) {
+    state.resumePending = null; saveState(); return true;
+  }
+  alert('今日打った売上を確かめられませんでした。電波の良い所で、もう一度「締める」を押してください。');
+  return false;
+}
 function couponAll_() { const h = inh_(); return histCoupon_() + ((h && !h.couponInHist) ? (Number(h.coupon) || 0) : 0); }
 function couponOwn_() { const h = inh_(); return Math.max(0, couponAll_() - (h ? (Number(h.coupon) || 0) : 0)); }
 function ownSales_() {
@@ -5450,7 +5524,7 @@ async function confirmSw2nd_() {
   state.deliveryCount = Object.assign({}, stock2);
   state.cart = [];
   state.cashSales = 0; state.paypayCount = 0; state.paypayAmount = 0; state.paypayReceivedTotal = 0;
-  state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.soldOutMap = {}; state.history = [];
+  state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.soldOutMap = {}; state.history = []; state.resumeCoupon = 0; state.resumePending = null;
   state.residualDetail = {}; state.residualTouched = {}; state.makanaiDetail = {};
   state.moveAdj = {}; state.movePending = {};
   state.activeCategory = null;
@@ -7244,6 +7318,7 @@ setInterval(() => { try { if (sd2ndActive_() && document.visibilityState === 'vi
 
 async function enterFinalScreen() {
   if (!(await hoGateBeforeClose_())) return;   // ★v3.39 必ず取り直してから下の判定をする
+  if (!(await resumeGateBeforeClose_())) return;   // ★v3.86 入り直した時に自分の売上を読めていなければ先に取る
   if (!(await inheritGateBeforeClose_())) return;   // ★v3.79 交代の引き継ぎが読み込めていなければ先に取る
   if (!(await sd2ndGateBeforeClose_())) return;   // ★v3.58 二次販売・切り替えた2次：置いた分を必ず取り直す（取れなければ止める）
   /* ★2026-08-20 v3.27【拠点振替】受け取っていない振替があれば締めさせない。
