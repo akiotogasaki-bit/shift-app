@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.87 (2026-12-17) 【別の拠点の人も「◯◯（2次）」を開ける／ドライバーが開けたレジはお金と在庫を確かめてから売る】社長決定A（12/16 平河町の販売員が浜松町2次に入れなかった・お茶の水は金庫も在庫も確かめずに交代した）。★① 二次販売レジの一覧に、今日1次を開けた拠点の「◯◯（2次）」（L0xx_2）を足した。同じ場所にセカンドがある拠点は出さない。締め済み・1次の販売員がその場で続けている2次は選べない。ギャラはセカンドと同じ額。1次が締めたら残りの受け取りが出る。★② 社員・ドライバーが開けたレジに販売員が入ったら、お金と商品ごとの残りを確かめるまで販売画面に進めない（openTkCheck_）。まだ売れていなければ開始金を、売れた後なら差だけを記録。在庫は納品数で合わせる。要 メインGAS v2026-12-17d（getSecondOpen の by/switched・takeoverCheck）。 -->
 <!-- register v3.86 (2026-12-17) 【レジが初期状態に戻っても自分の売上を戻す】社長決定A（12/16 虎ノ門②：67個打った端末が空になり、入り直したら0個から数え始め、0個で自動確定）。★拠点を選んだ時、端末が0個で、本部（販売中ログ）に自分が今日ここで打った分があれば、数・現金・PayPay・クーポン・商品別を戻す。読めなかった時は締めの前に取り直す（resumeGateBeforeClose_）。★戻した分は会計履歴には出ない＝1件ずつの取消はできない。要 メインGAS v2026-12-17c（getTodayStart の mine）。 -->
 <!-- register v3.85 (2026-12-17) 【締め後の販売は返事が来るまで同じ売上番号で自動で送り直す】社長決定 A（12/15 六本木：1回目は GAS に書けたのに返事が落ち、「もう一度押してください」で押し直すと新しい売上番号になって900円が二重になった。12/14 森ビルも返事だけ落ちた同じ型の疑い）。①押した時に売上を端末に控え、GAS の返事が来るまで同じ番号で送り直す（GAS は同じ番号を二度足さない）②返事が来た時にだけ端末の数字と Firebase に足す ③返事待ちの間は完了画面に「⏳ 送っています」と出し、締め直し・報告の修正は待ってもらう ④日が変わったら送らない（GAS は届いた日の締めに足すため）⑤取消の返事が落ちて押し直した時も端末の数字と Firebase を戻す。GAS・Firebase は変更なし -->
 <!-- register v3.84 (2026-12-16) 【2次を締めた後に別の2次のレジへ進める】社長決定 A（12/14 神谷町→神谷町（2次）を締めた後、セカンド十番を開けなかった）。その場で2次に切り替えた端末は、締めた後に開き直しても元の「◯◯（2次）」へ戻り続け、拠点の選び直しもできなかった。★締めた後に開き直したら「別の2次販売のレジを開きますか？」と出す。OK＝二次販売のレジ／キャンセル＝今までどおり元のレジ。GAS変更なし。 -->
@@ -1100,6 +1101,7 @@ html, body { overscroll-behavior-y: contain; }
     <select id="location-select" style="width:100%;padding:14px 16px;font-size:16px;font-family:inherit;background:var(--white);border:1.5px solid var(--border);border-radius:12px;color:var(--ink);appearance:none;-webkit-appearance:none;background-image:url('data:image/svg+xml;utf8,<svg xmlns=%22http://www.w3.org/2000/svg%22 width=%2224%22 height=%2224%22 viewBox=%220 0 24 24%22><path fill=%22%239A9A9A%22 d=%22M7 10l5 5 5-5z%22/></svg>');background-repeat:no-repeat;background-position:right 12px center;">
       <option value="">拠点を選択してください</option>
     </select>
+    <div id="loc-2nd-hint" style="display:none;margin-top:8px;font-size:13px;color:var(--ink-soft);"></div>
     <div id="loc-shift-hint" style="display:none;margin-top:8px;font-size:13px;color:var(--ink-soft);"></div>
     <button onclick="confirmLocation()" style="width:100%;margin-top:12px;padding:16px;background:var(--red);color:#fff;border:none;border-radius:12px;font-size:16px;font-weight:700;font-family:inherit;cursor:pointer;">選択する</button>
     <!-- ★2026-10-26 v3.37 もう一方のレジへの入口（社員用・兼任の調理面のメニューに二次販売ボタンが無いため） -->
@@ -1806,6 +1808,15 @@ html, body { overscroll-behavior-y: contain; }
   </div>
 </div>
 
+<!-- ★v3.87 社員・ドライバーが開けたレジのお金と在庫の確認（閉じるボタンは置かない） -->
+<div class="modal-overlay" id="tkc-modal">
+  <div class="modal-sheet">
+    <div class="modal-handle"></div>
+    <div class="modal-title">🔎 始める前の確認</div>
+    <div id="tkc-body" style="color:#FFF;"></div>
+  </div>
+</div>
+
 <!-- ★v3.79 2次：同じ場所の1次の残りを受け取る -->
 <div class="modal-overlay" id="hs2-modal">
   <div class="modal-sheet">
@@ -1914,6 +1925,63 @@ function applySw2ndProducts_() {
 //   車載 … 8/13 に足した仮想拠点（芝エリアの巡回補充テスト用）。**レジは置いていない**のに
 //          一覧に「車載（芝）」として並んでおり、販売員が選ぶと車載の在庫が販売拠点として
 //          動いてしまう（本番で実際に並んでいるのを確認）。driver の実況では既に除外済み。
+/* ★v3.87 (2026-12-17)【二次販売レジから「◯◯（2次）」を開ける】1次の拠点ごとに、拠点マスタには無い L0xx_2 を作る。
+   同じ場所にセカンド（拠点マスタ「同じ場所の1次」）がある拠点は作らない＝同じ場所のレジが2つにならない。
+   一覧に出すのは今日1次を開けた拠点だけ（renderLocations・メインGAS getSecondOpen）。ギャラはセカンドと同じ。 */
+function here2ndLocs_(all) {
+  const seconds = all.filter(is2ndLoc_);
+  const hasSecond = {};
+  seconds.forEach(l => { if (l.samePlace1st) hasSecond[String(l.samePlace1st).trim()] = true; });
+  const gig = Number((seconds.find(l => Number(l.baseGigSalary) > 0) || {}).baseGigSalary) || 1500;
+  return all.filter(l => !is2ndLoc_(l) && !isRegisterHiddenLoc_(l) && /^L\d{3}$/.test(String(l.id)) && !hasSecond[String(l.id)])
+            .map(l => ({ id: l.id + '_2', name: l.name + '（2次）', area: SECOND_TAG, baseGigSalary: gig, here2nd: true }));
+}
+let so2 = { data: null, at: 0, busy: null, failed: false };
+// 今日の2次の場所（メインGAS getSecondOpen・読むだけ）。取れなければ null
+function load2ndOpen_(fresh) {
+  if (!fresh && so2.data && Date.now() - so2.at < 30000) return Promise.resolve(so2.data);
+  if (so2.busy) return so2.busy;
+  so2.busy = (async () => {
+    for (let i = 0; i < 3; i++) {
+      try {
+        const u = `${state.GAS_URL}?action=getSecondOpen&_cb=${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
+        const j = await Promise.race([fetch(u, { redirect: 'follow' }).then(r => r.json()), new Promise(res => setTimeout(() => res(null), 15000))]);
+        if (j && j.ok && Array.isArray(j.openable)) { so2.data = j; so2.at = Date.now(); so2.failed = false; return j; }
+      } catch (e) { console.warn('load2ndOpen_', e); }
+      await new Promise(r => setTimeout(r, 1200 * (i + 1)));
+    }
+    so2.failed = true;
+    return null;
+  })().finally(() => { so2.busy = null; });
+  return so2.busy;
+}
+/* 「◯◯（2次）」のいまの状態。null＝今日は1次が開いていない（一覧に出さない）。ng＝選べない理由 */
+function here2ndState_(id, d) {
+  if (!d) return null;
+  const c = (d.closedLocs || []).find(x => x.id === id);
+  if (c) return { note: '締め済み', ng: 'この2次は、もう締めの報告が済んでいます。' };
+  const o = (d.locs || []).find(x => x.id === id);
+  if (o && o.switched) return { note: `${o.by ? o.by + 'さん' : '1次の人'}が続けて販売中`,
+    ng: `${o.by ? o.by + 'さん' : '1次の販売員'}が、1次から続けて自分のレジで売っています。\n\n続きはその人の普通のレジで売ってください。` };
+  if (o && o.open) return { note: `${o.by ? o.by + 'さんが' : ''}販売中` };
+  if (o) return { note: '' };
+  const p = (d.openable || []).find(x => x.id === id);
+  return p ? { note: p.firstClosed ? '' : '1次が販売中' } : null;
+}
+async function refresh2ndPlaces_(fresh) {
+  const hint = document.getElementById('loc-2nd-hint');
+  if (!IS_2ND || !hint) return;
+  if (!so2.data) { hint.style.display = ''; hint.textContent = '今日の「◯◯（2次）」を読み込み中…'; }
+  const d = await load2ndOpen_(fresh);
+  if (!d && !so2.data) {
+    hint.style.display = '';
+    hint.innerHTML = '⚠️ 「◯◯（2次）」を読み込めませんでした。<button onclick="refresh2ndPlaces_(true)" style="margin-left:6px;padding:6px 12px;border:1px solid #E07B00;border-radius:8px;background:transparent;color:#E07B00;font-weight:700;">もう一度読み込む</button>';
+    return;
+  }
+  hint.style.display = 'none';
+  renderLocations();
+}
+
 const REGISTER_HIDDEN_AREAS = ['車載'];
 function isRegisterHiddenLoc_(l) {
   return REGISTER_HIDDEN_AREAS.indexOf(String((l && l.area) || '').trim()) >= 0;
@@ -2120,7 +2188,11 @@ async function init() {
     //   → **今のモードの拠点一覧に無い拠点の報告は、別レジのものとして無視する**。
     //     state.locations は既にモードで絞ってあるので、これだけで判定できる。
     const _lastReport = todayReport;   // ★v3.84 下で無視に差し替える前の、自分の最新の報告
-    if (todayReport && !(state.locations || []).some(l => l.id === todayReport.locationId)) {
+    // ★v3.87 「◯◯（2次）」の報告は、この二次販売レジで打った時だけ自分のものとして扱う（普通のレジで切り替えて締めた分は別レジ）
+    const _here2ndOther = !!todayReport && IS_2ND && /_2$/.test(String(todayReport.locationId)) && (() => {
+      try { return (JSON.parse(localStorage.getItem(STATE_KEY) || 'null') || {}).locationId !== todayReport.locationId; } catch (e) { return true; }
+    })();
+    if (todayReport && (_here2ndOther || !(state.locations || []).some(l => l.id === todayReport.locationId))) {
       console.log('[報告] 別レジの拠点の報告なので無視:', todayReport.locationName);
       todayReport = null;
     }
@@ -2195,6 +2267,8 @@ async function init() {
             state.inheritPending = null;
             saveState();
             takeShiftCall_(restored.savedUserId || '', otherName).catch(() => {});
+            // ★v3.87 同じ端末で社員・ドライバーから引き継いだ時も確かめる（売上は端末の数＝読み込み済み）
+            if (isCrew_(restored.savedUserId) && !isCrew_(state.userId)) { state.tkCheck = { prevUserId: restored.savedUserId, prevUserName: otherName, loaded: true }; saveState(); }
           } catch (e) {}
           document.getElementById('start-location-name').textContent  = loc.name;
           document.getElementById('start-user-name').textContent      = state.userName;
@@ -2377,6 +2451,7 @@ function applyMasterToState(data) {
   //   あわせて、レジを置いていない仮想拠点（車載）は通常レジからも外す。
   state.locations     = (data.locations || []).filter(l =>
     IS_2ND ? is2ndLoc_(l) : (!is2ndLoc_(l) && !isRegisterHiddenLoc_(l)));
+  if (IS_2ND) state.locations = state.locations.concat(here2ndLocs_(data.locations || []));   // ★v3.87
   state.secondLocs    = (data.locations || []).filter(is2ndLoc_);   // ★v3.38 切り替えの移る先
   // ★v3.40 拠点ID → PayPay QR のURL（全拠点から作る＝2次販売中でも1次の拠点を引ける）
   state.paypayQrById  = {};
@@ -2729,6 +2804,8 @@ function showScreen(name) {
   //   入口が7か所（通常フロー・引き継ぎ・復元・締めから戻る…）あるので、
   //   個別に呼ぶと必ずどれか付け忘れる。ここ1か所に集約する（60秒スロットル）。
   if (name === 'register') { try { loadHandover_(false); } catch (e) {} try { loadMoveConfirms_(false); } catch (e) {} }
+  if (name === 'location' && IS_2ND) { try { refresh2ndPlaces_(false); } catch (e) {} }   // ★v3.87
+  if (name === 'register' && state.tkCheck) { setTimeout(() => { try { openTkCheck_(); } catch (e) { console.error(e); } }, 0); }   // ★v3.87 お金と在庫の確認
   if (name === 'register' && IS_2ND) { setTimeout(() => { try { hs2Check_(); } catch (e) {} }, 1500); }   // ★v3.79 1次の残りの受け取り
   if (name === 'complete') { try { renderAfterCloseList_(); } catch (e) {} }   // ★v3.64
 }
@@ -2745,6 +2822,16 @@ function renderLocations() {
     select.innerHTML = '<option value="">二次販売の拠点が登録されていません</option>';
     const sub = document.querySelector('#screen-location .header-sub');
     if (sub) sub.textContent = '🛒 二次販売 ／ 拠点マスタの「エリア」列に 二次販売 と入れてください';
+    return;
+  }
+  if (IS_2ND) {   // ★v3.87 セカンド＋今日1次を開けた拠点の2次
+    const keep = select.value;
+    const here = locs.filter(l => l.here2nd).map(l => ({ l, st: here2ndState_(l.id, so2.data) })).filter(x => x.st);
+    select.innerHTML = '<option value="">拠点を選択してください</option>'
+      + `<optgroup label="セカンド">${locs.filter(l => !l.here2nd).map(l => `<option value="${l.id}">${l.name}</option>`).join('')}</optgroup>`
+      + (here.length ? `<optgroup label="今日の拠点の2次">${here.map(x =>
+          `<option value="${x.l.id}"${x.st.ng ? ' disabled' : ''}>${x.l.name}${x.st.note ? '・' + x.st.note : ''}</option>`).join('')}</optgroup>` : '');
+    if (keep && [...select.options].some(o => o.value === keep && !o.disabled)) select.value = keep;
     return;
   }
   const mine = myShiftLocIds_();
@@ -2837,6 +2924,15 @@ function otherStartedToday_(id) {
 }
 
 async function selectLocation(id) {
+  // ★v3.87 「◯◯（2次）」は開く直前にもう一度見る（一覧を出した後に1次の人が切り替えた・締めた）
+  if (IS_2ND && (state.locations.find(l => l.id === id) || {}).here2nd) {
+    showToast('2次の場所を確かめています…', 4000);
+    const d = await load2ndOpen_(true);
+    if (!d) { alert('2次の場所を確かめられませんでした。\n電波の良い所で、もう一度「選択する」を押してください。'); return; }
+    const st = here2ndState_(id, d);
+    if (!st || st.ng) { alert(st ? st.ng : '今日この拠点は1次のレジが開いていません。'); renderLocations(); return; }
+  }
+  state.tkCheck = null; state.tkCut = {};
   state.location = state.locations.find(l => l.id === id);
   const _carrying = !!state.carryFrom;   // ★v3.86
   if (state.carryFrom) {
@@ -2895,8 +2991,11 @@ async function selectLocation(id) {
         state.startReported = true;   // ★v3.1 引き継ぎ元の開始ログ行が既に存在
         state.takeoverFromUserId   = data.userId;
         state.takeoverFromUserName = data.userName;
+        // ★v3.87 社員・ドライバーが開けたレジ＝売上を読み込んでから、お金と在庫の確認を出す（openTkCheck_ が引き継ぎも行う）
+        const _tk = !isSameUser && isCrew_(data.userId) && !isCrew_(state.userId);
+        if (_tk) state.tkCheck = { prevUserId: data.userId, prevUserName: data.userName || '' };
         // ★v3.79 前の人が打った売上を引き継ぐ（交代を押さずに帰った時も本部の記録から拾う）。待たずに進め、取れなければ締めの前にもう一度
-        if (!isSameUser) { try { takeoverInherit_(data.userId, data.userName); } catch (e) {} }
+        if (!isSameUser && !_tk) { try { takeoverInherit_(data.userId, data.userName); } catch (e) {} }
         document.getElementById('reg-sales-count').textContent = `${state.soldCount || 0}個`;   // ★v3.86 戻した売上を出す
         renderCategoryTabs();
         renderProducts();
@@ -2906,7 +3005,7 @@ async function selectLocation(id) {
         //   前の人が0のまま開始していると0が引き継がれ、その日ずっと直せなかった
         //   （8/3は19拠点中7拠点が開始金0。PayPay突合で約60,000円のズレとして出た）。
         //   → 開始金が未入力(0)の時だけ、開始金の入力を1枚はさむ。
-        if (!state.registerStart) {
+        if (!state.registerStart && !_tk) {
           enterTakeoverStartCash(data.userName || '');
           return;
         }
@@ -4246,7 +4345,7 @@ async function refreshMoveAdj_(opts) {
     if (!locId) { state.moveAdj = {}; return; }
     if (opts && opts.fb) {
       const f = await moveAdjFromFb_(locId);
-      if (f) { state.moveAdj = f.adj; state.movePending = f.pending; return; }
+      if (f) { state.moveAdj = f.adj; state.movePending = f.pending; return true; }
     }
     const res  = await fetch(`${state.GAS_URL}?action=getMoveAdjByLoc`, { method: 'GET', redirect: 'follow' });
     const json = await res.json();
@@ -4256,6 +4355,7 @@ async function refreshMoveAdj_(opts) {
        古いGASは pending を返さない → {} になり、従来どおりの挙動に倒れる（壊れない）。 */
     const pend = (json && json.pending) ? json.pending : {};
     state.movePending = pend[locId] || {};
+    return !!(json && json.adj);   // ★v3.87
   } catch (e) {
     console.error('refreshMoveAdj_', e);
     // 取得失敗時は前回値を保持（0扱いにして残数を誤らせない）
@@ -4745,6 +4845,8 @@ function saveState() {
       inherit:         state.inherit         || null, // ★v3.79 交代で引き継いだ前の人たちの売上
       resumeCoupon:    state.resumeCoupon    || 0,    // ★v3.86 本部の記録から戻した売上のクーポン
       resumePending:   state.resumePending   || null, // ★v3.86 まだ確かめていない自分の売上
+      tkCheck:         state.tkCheck         || null, // ★v3.87 まだ済んでいないお金と在庫の確認
+      tkCut:           state.tkCut           || {},   // ★v3.87 確認で減らした納品数（2次の足し込みで戻さない）
       inheritPending:  state.inheritPending  || null, // ★v3.79 まだ読み込めていない引き継ぎ（締めの前に取りに行く）
       makanaiDetail:   state.makanaiDetail   || {},
       moveAdj:         state.moveAdj         || {},
@@ -4769,6 +4871,8 @@ function restoreState() {
     state.sw2nd          = save.sw2nd || null;
     state.inherit        = save.inherit || null;          // ★v3.79
     state.inheritPending = save.inheritPending || null;   // ★v3.79
+    state.tkCheck        = save.tkCheck || null;          // ★v3.87
+    state.tkCut          = save.tkCut || {};
     state.resumeCoupon   = save.resumeCoupon || 0;        // ★v3.86
     state.resumePending  = save.resumePending || null;    // ★v3.86
     state.location       = loc;
@@ -4833,7 +4937,7 @@ function switchLocation_() {
   }
   state.deliveryCount = {}; state.moveAdj = {}; state.movePending = {}; state.registerStart = 0;
   state.startReported = false; state.takeoverStartOnly = false;
-  state.takeoverFromUserId = ''; state.takeoverFromUserName = '';
+  state.takeoverFromUserId = ''; state.takeoverFromUserName = ''; state.tkCheck = null; state.tkCut = {};
   state.residualDetail = {}; state.residualTouched = {}; state.makanaiDetail = {};
   clearSavedState();
   try { document.getElementById('reg-sales-count').textContent = `${state.soldCount}個`; } catch (e) {}
@@ -4985,7 +5089,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.86';
+var REG_VER_ = 'v3.87';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5225,7 +5329,7 @@ async function takeShiftCall_(prevUserId, prevUserName) {
   }
   return null;
 }
-async function takeoverInherit_(prevUserId, prevUserName) {
+async function takeoverInherit_(prevUserId, prevUserName, quiet) {
   state.inheritPending = { prevUserId: prevUserId || '', prevUserName: prevUserName || '' };
   saveState();
   const tk = await takeShiftCall_(prevUserId, prevUserName);
@@ -5235,7 +5339,7 @@ async function takeoverInherit_(prevUserId, prevUserName) {
   }
   applyInherit_(tk.baseline);
   const ppl = (tk.baseline.people || []).map(p => p.name).filter(Boolean);
-  if ((Number(tk.baseline.sold) || 0) > 0) {
+  if (!quiet && (Number(tk.baseline.sold) || 0) > 0) {
     alert(`🔁 ${ppl.length ? ppl.join('・') + 'さん' : '前の人'}が打った売上 ${tk.baseline.sold}個を引き継ぎました。\n\n`
         + `このまま続きを売ってください。締めはあなたが1日ぶんを1回だけ出します。`);
   }
@@ -5255,6 +5359,148 @@ async function inheritGateBeforeClose_() {
   }
   alert('前の人の売上を読み込めませんでした。電波の良い所で、もう一度「締める」を押してください。');
   return false;
+}
+
+/* ★v3.87 (2026-12-17)【社員・ドライバーが開けたレジに販売員が入った時：お金と在庫を確かめるまで売らせない】社長決定。
+   12/16 お茶の水：開始金が入っていたので確認なしで販売画面へ進み、交代ログのお金は空だった。
+   ・あるはずのお金＝開始金＋現金売上−PayPayのお釣り／あるはずの残り＝納品＋移動−販売（前の人の売上を読み込んだ後の数）
+   ・まだ0個＝数えたお金を開始金にする／売れた後＝開始金は変えず差だけ記録（開始金が未入力だった時は逆算して入れる）
+   ・在庫の違いは納品数で合わせる。記録とドライバーへの知らせは メインGAS takeoverCheck。 */
+function isCrew_(uid) {
+  const s = (state.staffList || []).find(x => x.userId === uid);
+  return !!s && (s.role === '社員' || s.role === 'ドライバー');
+}
+let tkc = { busy: false, ready: false, fails: 0, qty: {}, all: false, oldStart: 0 };
+function tkBox_(html) { document.getElementById('tkc-body').innerHTML = html; document.getElementById('tkc-modal').classList.add('show'); }
+function tkClose_() { document.getElementById('tkc-modal').classList.remove('show'); }
+async function openTkCheck_() {
+  const t = state.tkCheck;
+  if (!t || tkc.busy || document.getElementById('tkc-modal').classList.contains('show')) return;
+  tkc = { busy: true, ready: false, fails: tkc.fails, qty: {}, all: false, oldStart: Number(state.registerStart) || 0 };
+  tkBox_('<div style="padding:24px 0;text-align:center;">前の人の売上と弁当の数を読み込み中…</div>');
+  let ok = true;
+  try {
+    if (!t.loaded) {
+      ok = await takeoverInherit_(t.prevUserId, t.prevUserName, true);
+      if (ok) {
+        t.loaded = true;
+        // 間にもう販売員が入って確かめている（社員 → 販売員 → 自分）＝確認は要らない
+        const ppl = (state.inherit && state.inherit.people) || [];
+        const last = ppl[ppl.length - 1];
+        if (last && last.uid && last.uid !== state.userId && !isCrew_(last.uid)) {
+          state.tkCheck = null; saveState(); tkClose_();
+          if (!state.registerStart) enterTakeoverStartCash(last.name || '');   // 開始金が空なら今まで通り聞く
+          return;
+        }
+        saveState();
+      }
+    }
+    if (ok) ok = (await refreshMoveAdj_()) === true;
+  } catch (e) { console.error('openTkCheck_', e); ok = false; }
+  finally { tkc.busy = false; }
+  if (!ok) {
+    tkc.fails++;
+    tkBox_(`<div style="line-height:1.8;">⚠️ 読み込めませんでした。電波の良い所でもう一度押してください。</div>
+      <button class="modal-confirm-btn" onclick="tkClose_();openTkCheck_()" style="margin-top:14px;">🔄 もう一度読み込む</button>`
+      + (tkc.fails >= 2 ? `<button onclick="tkClose_()" style="width:100%;margin-top:8px;padding:12px;border-radius:10px;border:2px solid #888;background:transparent;color:#FFF;font-weight:700;font-size:14px;">先に販売を始める（あとでまた出ます）</button>` : ''));
+    return;
+  }
+  tkc.fails = 0; tkc.ready = true;
+  renderTkCheck_();
+}
+function tkExpStock_(pid) {
+  const n = (o) => Number((o || {})[pid]) || 0;
+  return n(state.deliveryCount) + n(state.moveAdj) - n(state.productSales);
+}
+function tkProducts_() {
+  const n = (o, pid) => Number((o || {})[pid]) || 0;
+  return (state.products || []).filter(p => tkc.all || n(state.deliveryCount, p.id) || n(state.moveAdj, p.id) || n(state.productSales, p.id) || tkc.qty[p.id] !== undefined);
+}
+function tkVal_(pid) { if (tkc.qty[pid] !== undefined) return tkc.qty[pid]; const e = tkExpStock_(pid); return e < 0 ? '' : e; }
+function renderTkCheck_() {
+  const t = state.tkCheck; if (!t) return;
+  const cashEl = document.getElementById('tkc-cash'), cash = cashEl ? cashEl.value : '';
+  const start = Number(state.registerStart) || 0;
+  const yen = n => '¥' + Number(n).toLocaleString();
+  const btn = (pid, d, c) => `<button onclick="tkStep_('${pid}',${d})" style="width:38px;height:38px;border:none;border-radius:8px;background:#444;color:#FFF;font-size:20px;font-weight:700;">${c}</button>`;
+  const rows = tkProducts_().map(p => {
+    const e = tkExpStock_(p.id), pend = Number((state.movePending || {})[p.id]) || 0;
+    return `<div style="padding:8px 0;border-top:1px solid rgba(255,255,255,.15);">
+      <div style="font-size:13px;font-weight:700;">${escHo_(p.name)}</div>
+      <div style="display:flex;align-items:center;gap:8px;margin-top:4px;">
+        <span style="flex:1;font-size:12px;opacity:.85;">あるはず <b>${e < 0 ? '不明' : e + '個'}</b>${pend ? `<br>🚚 運んでいる途中 ${pend}個（数えないでください）` : ''}</span>
+        ${btn(p.id, -1, '−')}<input type="number" inputmode="numeric" min="0" id="tkc-q-${p.id}" value="${tkVal_(p.id)}" oninput="tkSet_('${p.id}',this.value)" style="width:62px;height:38px;text-align:center;font-size:17px;font-weight:700;border-radius:8px;border:2px solid #5D6D7E;background:#1b2631;color:#F4C430;box-sizing:border-box;">${btn(p.id, 1, '＋')}
+      </div></div>`;
+  }).join('');
+  tkBox_(`<div style="font-size:13px;line-height:1.7;">このレジは <b>${escHo_(t.prevUserName || '社員')}</b>さんが開けました${state.soldCount > 0 ? `（これまで ${state.soldCount}個 販売）` : ''}。<br>売り始める前に、お金と弁当の数を確かめてください。</div>
+    <div style="font-weight:700;margin:14px 0 4px;">① レジのお金</div>
+    <div style="font-size:14px;">あるはずのお金：<b>${start > 0 ? yen(shiftExpectedCash_()) : '開始金が未入力です'}</b></div>
+    <input type="number" inputmode="numeric" id="tkc-cash" value="${escHo_(cash)}" placeholder="数えた金額を入れる" style="width:100%;box-sizing:border-box;margin-top:6px;padding:12px;font-size:20px;border-radius:8px;border:2px solid #5D6D7E;background:#1b2631;color:#FFF;">
+    <div style="font-weight:700;margin:16px 0 4px;">② 弁当の残り（違う所だけ直す）</div>
+    ${rows || '<div style="font-size:13px;opacity:.8;">納品がまだ入っていません</div>'}
+    ${tkc.all ? '' : '<button onclick="tkc.all=true;renderTkCheck_()" style="width:100%;margin-top:8px;padding:10px;border:1px dashed #888;border-radius:8px;background:transparent;color:#FFF;font-size:13px;">＋ 一覧に無い商品がある</button>'}
+    <button class="modal-confirm-btn" id="tkc-ok" onclick="submitTkCheck_()" style="margin-top:16px;">確かめました。販売を始める</button>`);
+}
+function tkSet_(pid, v) { tkc.qty[pid] = v === '' ? '' : Math.max(0, parseInt(v) || 0); }
+function tkStep_(pid, d) {
+  tkc.qty[pid] = Math.max(0, (Number(tkVal_(pid)) || 0) + d);
+  const el = document.getElementById('tkc-q-' + pid); if (el) el.value = tkc.qty[pid];
+}
+/* 数えたお金と在庫から、直す中身を決める（送らない） */
+function tkPlan_(counted) {
+  const start = tkc.oldStart, expected = shiftExpectedCash_() - (Number(state.registerStart) || 0) + start;
+  let newStart = start, diff = counted - expected;
+  if (!(state.soldCount > 0)) { newStart = counted; diff = 0; }
+  else if (!(start > 0)) { newStart = Math.max(0, counted - expected); diff = counted - expected - newStart; }   // 未入力だった＝数えたお金から逆算
+  const stock = tkProducts_().map(p => {
+    const e = tkExpStock_(p.id), c = Number(tkVal_(p.id)) || 0;
+    const cur = Number((state.deliveryCount || {})[p.id]) || 0;
+    return { pid: p.id, name: p.name, expected: e, counted: c, cur, next: Math.max(0, cur + c - e) };
+  }).filter(x => x.counted !== x.expected);
+  return { expected, counted, newStart, diff, startFixed: start > 0 && newStart !== start, stock };
+}
+async function submitTkCheck_() {
+  if (tkc.busy || !tkc.ready) return;
+  const v = String(document.getElementById('tkc-cash').value || '').trim();
+  if (v === '' || !(Number(v) >= 0)) { showToast('レジのお金を数えて入れてください'); document.getElementById('tkc-cash').focus(); return; }
+  const blank = tkProducts_().find(p => tkVal_(p.id) === '');
+  if (blank) { showToast(`${blank.name} の残りを入れてください`); return; }
+  const plan = tkPlan_(Math.round(Number(v)));
+  const yen = n => '¥' + Math.abs(n).toLocaleString();
+  const lines = [];
+  if (plan.startFixed) lines.push(`開始金：${yen(tkc.oldStart)} → ${yen(plan.newStart)}`);
+  if (plan.diff) lines.push(`お金の差：${plan.diff > 0 ? '+' : '−'}${yen(plan.diff)}`);
+  plan.stock.forEach(x => lines.push(`${x.name}：${x.expected} → ${x.counted}個`));
+  if (lines.length && !confirm(`違うところがあります。この内容で記録しますか？\n\n${lines.join('\n')}\n\n担当ドライバーにも知らせます。`)) return;
+  tkc.busy = true;
+  const ok = document.getElementById('tkc-ok'); ok.disabled = true; ok.textContent = '送っています…';
+  const fail = msg => { tkc.busy = false; ok.disabled = false; ok.textContent = '確かめました。販売を始める'; showToast(msg, 6000); };
+  try {
+    if (plan.newStart !== (Number(state.registerStart) || 0)) {
+      const r = await postJson({ action: 'updateRegisterStart', locationId: state.location.id, registerStart: plan.newStart, userId: state.userId, userName: state.userName }, 2);
+      if (!r.ok || !r.data || !r.data.success) { fail('開始金を送れませんでした。もう一度押してください'); return; }
+      state.registerStart = plan.newStart; saveState();
+    }
+    const t = state.tkCheck;
+    const r2 = await postJson({ action: 'takeoverCheck', locationId: state.location.id, locationName: state.location.name,
+      prevUserId: t.prevUserId, prevUserName: t.prevUserName, userId: state.userId, userName: state.userName,
+      expectedCash: plan.expected, countedCash: plan.counted, diff: plan.diff, startFixed: plan.startFixed, registerStart: plan.newStart,
+      stock: plan.stock.map(x => ({ name: x.name, expected: x.expected, counted: x.counted })) }, 2);
+    if (!r2.ok || !r2.data || !r2.data.ok) { fail((r2.data && r2.data.error) || '送れませんでした。もう一度押してください'); return; }
+  } catch (e) { fail('送れませんでした。もう一度押してください'); return; }
+  const ch = plan.stock.filter(x => x.next !== x.cur);
+  state.tkCut = state.tkCut || {};
+  ch.forEach(x => {
+    state.deliveryCount[x.pid] = x.next;
+    if (sd2ndActive_() && x.next < x.cur) state.tkCut[x.pid] = (Number(state.tkCut[x.pid]) || 0) + (x.cur - x.next);
+    if (state.soldOutMap && x.counted > 0) delete state.soldOutMap[x.pid];
+  });
+  state.tkCheck = null; tkc.busy = false; tkc.ready = false;
+  saveState(); tkClose_();
+  try { filterStoppedProducts(); renderCategoryTabs(); renderProducts(); renderCashboxSummary(); } catch (e) { console.warn(e); }
+  showToast('✅ 確認を記録しました。販売を始めてください', 4000);
+  if (IS_2ND) setTimeout(() => { try { hs2Check_(); } catch (e) {} }, 1500);
+  for (const x of ch) { try { await sendDeliveryUpdate(x.pid, x.next); } catch (e) { console.warn(e); } }   // 失敗は「再送」の帯に残る
 }
 
 // ── 交代する（途中で帰る時）──────────────────
@@ -5314,7 +5560,7 @@ async function hs2Check_() {
   if (!IS_2ND || !state.location || !state.location.id || !state.startReported) return;
   const key = ppToday() + ':' + state.location.id;
   if (hs2.busy || hs2.done === key) return;
-  if (document.getElementById('hs2-modal').classList.contains('show')) return;
+  if (state.tkCheck || document.getElementById('hs2-modal').classList.contains('show')) return;   // ★v3.87 先にお金と在庫の確認
   hs2.busy = true;
   try {
     const url = `${state.GAS_URL}?action=get2ndHandover&loc=${encodeURIComponent(state.location.id)}&_cb=${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
@@ -7269,7 +7515,7 @@ async function sd2ndTopUp_() {
     const base = (!IS_2ND && state.sw2nd && state.sw2nd.base) || {};
     const up = [];
     Object.keys(plan).forEach(pid => {
-      const want = (Number(base[pid]) || 0) + (Number(plan[pid]) || 0);
+      const want = (Number(base[pid]) || 0) + (Number(plan[pid]) || 0) - (Number((state.tkCut || {})[pid]) || 0);   // ★v3.87
       const cur  = Number((state.deliveryCount || {})[pid]) || 0;
       if (want > cur) up.push({ pid, want, cur });
     });
