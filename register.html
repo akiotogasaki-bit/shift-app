@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.88 (2026-12-18) 【レジの記録の送り先を Firebase に（M3 の切り替え・スイッチ regRelay）】社長「Firebaseへの移行は進めていい。販売員が入力しなくするのはまだいい」。★開始・納品数・販売・取消を Firebase が先に受け、シート（GAS）へは Firebase が順番に写す（1〜2秒で返事・混雑で落ちても Firebase が送り直す）。★スイッチが切の時・Firebase が受けられない時は今までどおりレジが GAS に直接送る（同じ番号を付けるので両方届いても1回だけ）。★届かなかった販売は端末に控えて当日中は送り直す（今までは投げっぱなしだった）。★画面・入力・締めは変わらない＝告知なし。要: メインGAS v2026-12-18（fbRelayBatch）・Firebase 2026-12-18（relay.js）。 -->
 <!-- register v3.87 (2026-12-17) 【別の拠点の人も「◯◯（2次）」を開ける／ドライバーが開けたレジはお金と在庫を確かめてから売る】社長決定A（12/16 平河町の販売員が浜松町2次に入れなかった・お茶の水は金庫も在庫も確かめずに交代した）。★① 二次販売レジの一覧に、今日1次を開けた拠点の「◯◯（2次）」（L0xx_2）を足した。同じ場所にセカンドがある拠点は出さない。締め済み・1次の販売員がその場で続けている2次は選べない。ギャラはセカンドと同じ額。1次が締めたら残りの受け取りが出る。★② 社員・ドライバーが開けたレジに販売員が入ったら、お金と商品ごとの残りを確かめるまで販売画面に進めない（openTkCheck_）。まだ売れていなければ開始金を、売れた後なら差だけを記録。在庫は納品数で合わせる。要 メインGAS v2026-12-17d（getSecondOpen の by/switched・takeoverCheck）。 -->
 <!-- register v3.86 (2026-12-17) 【レジが初期状態に戻っても自分の売上を戻す】社長決定A（12/16 虎ノ門②：67個打った端末が空になり、入り直したら0個から数え始め、0個で自動確定）。★拠点を選んだ時、端末が0個で、本部（販売中ログ）に自分が今日ここで打った分があれば、数・現金・PayPay・クーポン・商品別を戻す。読めなかった時は締めの前に取り直す（resumeGateBeforeClose_）。★戻した分は会計履歴には出ない＝1件ずつの取消はできない。要 メインGAS v2026-12-17c（getTodayStart の mine）。 -->
 <!-- register v3.85 (2026-12-17) 【締め後の販売は返事が来るまで同じ売上番号で自動で送り直す】社長決定 A（12/15 六本木：1回目は GAS に書けたのに返事が落ち、「もう一度押してください」で押し直すと新しい売上番号になって900円が二重になった。12/14 森ビルも返事だけ落ちた同じ型の疑い）。①押した時に売上を端末に控え、GAS の返事が来るまで同じ番号で送り直す（GAS は同じ番号を二度足さない）②返事が来た時にだけ端末の数字と Firebase に足す ③返事待ちの間は完了画面に「⏳ 送っています」と出し、締め直し・報告の修正は待ってもらう ④日が変わったら送らない（GAS は届いた日の締めに足すため）⑤取消の返事が落ちて押し直した時も端末の数字と Firebase を戻す。GAS・Firebase は変更なし -->
@@ -3531,9 +3532,10 @@ async function sendStartReport() {
   };
   // ★v3.34 Firebase へは GAS の返事を待たずに先に送る。開店直後は GAS が遅く、返事の前に LINE を閉じると
   //   GAS には届いたのに Firebase へ送られない拠点が毎日2〜3あった（10/14 浜松町スクエア・Bizタワー）。
-  shadowSend_(payload);
+  const _rl = rlOn_();   // ★v3.88
+  if (!_rl) shadowSend_(payload);
   markStartedToday_(payload.locationId, payload.locationName);   // ★v3.35 送れたかどうかに関係なく「開始した」を残す
-  const r = await postJson(payload);
+  const r = _rl ? await rlSend_(payload) : await postJson(payload);
   if (r.ok) {
     state.startReported = true;
     saveState();
@@ -4477,8 +4479,9 @@ async function sendDeliveryUpdate(productId, newCount) {
   // 在庫の打ち直しは開始ログ行が前提。未報告なら先に開始報告を通す
   const okStart = await ensureStartReported();
   if (!okStart) { enqueueFailed(payload, '在庫の打ち直し'); return; }
-  shadowSend_(payload);   // ★v3.34 GAS の返事を待たずに先に送る（→ sendStartReport の同じ箇所）
-  const r = await postJson(payload);
+  const _rl = rlOn_();   // ★v3.88
+  if (!_rl) shadowSend_(payload);   // ★v3.34 GAS の返事を待たずに先に送る（→ sendStartReport の同じ箇所）
+  const r = _rl ? await rlSend_(payload) : await postJson(payload);
   if (!r.ok) { enqueueFailed(payload, '在庫の打ち直し'); return; }
   hideSendErrorIfEmpty();
 }
@@ -4745,6 +4748,7 @@ function sendCancellation(sale) {
     timestamp:    new Date().toISOString(),
   };
   if (inh_()) { const o = ownSales_(); payload.soldCount = o.soldCount; payload.cashSales = o.cashSales; payload.paypayAmount = o.paypayAmount; payload.productSales = o.productSales; }   // ★v3.79
+  if (rlOn_()) { rlSend_(payload); return; }   // ★v3.88
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload) })
     .catch(e => console.warn('cancel sync error:', e));
   shadowSend_(payload);   // ★v3.78 M3：取消も Firebase へ（送っていなかったので Firebase の販売数だけ+1のまま残った）
@@ -4957,6 +4961,7 @@ async function carrySalesTo_(toLoc) {
   shadowSend_(Object.assign({}, base, { locationId: toLoc.id, locationName: toLoc.name,
     soldCount: state.soldCount, cashSales: state.cashSales, paypayAmount: state.paypayAmount,
     paypayReceivedTotal: state.paypayReceivedTotal || 0, productSales: state.productSales }));
+  await rlSettle_(from.id, 25000);   // ★v3.88 元の拠点の販売がシートに写り切ってから付け替える（後から写ると元の拠点に残る）
   try {
     const r = await postJson({ action: 'moveMySales', userId: state.userId, from: from.id, to: toLoc.id });
     const d = (r && r.data) || {};
@@ -4990,6 +4995,82 @@ function shadowSend_(p) {
   } catch (e) {}
   go(null);
 }
+
+/* ★v3.88 (2026-12-18) M3 の切り替え：開始・納品数・販売・取消は Firebase に預け、シートへは Firebase が順番に写す。
+   ・スイッチ（config/flags.regRelay）は受け口 relayState に聞く（開いた時・画面に戻った時・3分おき）。聞けない時は切＝今までどおり。
+   ・送りごとに番号 relayId。Firebase が受けられない時は同じ番号で GAS に直接送る＝両方届いても GAS は1回しか書かない。
+   ・Firebase の返事が来るまで端末に控え、当日中は送り直す（番号が同じなので増えない）。 */
+const RL_KEY_ = 'reg_relay_pending';
+var rlState_ = { on: false, at: 0 }, rlTimer_ = null, rlWait_ = 5000, rlBusy_ = false;
+function rlOn_() { return !!(SHADOW_URL && rlState_.on); }
+function rlLoad_() { try { const a = JSON.parse(localStorage.getItem(RL_KEY_) || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
+function rlSave_(a) { try { if (a.length) localStorage.setItem(RL_KEY_, JSON.stringify(a)); else localStorage.removeItem(RL_KEY_); } catch (e) {} }
+function rlDrop_(id) { rlSave_(rlLoad_().filter(function (x) { return x && x.relayId !== id; })); }
+async function rlPost_(p, ms) {
+  const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+  const t = setTimeout(function () { try { if (ac) ac.abort(); } catch (e) {} }, ms);
+  try {
+    const tok = await Promise.race([fbAcIdToken_(), new Promise(function (ok) { setTimeout(function () { ok(null); }, 1500); })]);
+    const opt = { method: 'POST', body: JSON.stringify(tok ? Object.assign({}, p, { fbIdToken: tok }) : p), keepalive: true };
+    if (ac) opt.signal = ac.signal;
+    const res = await fetch(SHADOW_URL, opt);
+    return await res.json();
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+async function rlCheck_(force) {
+  if (!SHADOW_URL || (!force && Date.now() - rlState_.at < 60000)) return;
+  const r = await rlPost_({ action: 'relayState' }, 8000);
+  if (r && r.ok) rlState_ = { on: !!r.relayOn, at: Date.now() };
+  if (rlLoad_().length) rlFlush_();
+}
+/* 1件送る。戻り値は postJson と同じ形。Firebase が預かれば ok（シートへの写しは Firebase が受け持つ） */
+async function rlSend_(payload) {
+  if (!payload.relayId) payload.relayId = 'r' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  rlSave_(rlLoad_().concat([payload]));
+  let noRelay = false;
+  for (let i = 0; i < 2; i++) {
+    const r = await rlPost_(payload, 8000);
+    if (r && r.relay) { rlDrop_(payload.relayId); return { ok: true, data: { success: true } }; }
+    if (r && (r.ok || r.error)) { noRelay = true; if (r.relayOn === false) rlState_ = { on: false, at: Date.now() }; break; }
+  }
+  // Firebase が預かれなかった：今までどおり GAS へ直接（番号は同じ）
+  const g = await postJson(payload);
+  if (noRelay && g.ok) rlDrop_(payload.relayId);   // Firebase には写しが入っている・シートにも書けた
+  else rlLater_();
+  return g;
+}
+function rlLater_() { if (!rlTimer_) { rlTimer_ = setTimeout(function () { rlTimer_ = null; rlFlush_(); }, rlWait_); rlWait_ = Math.min(rlWait_ * 2, 60000); } }
+async function rlFlush_() {
+  if (rlBusy_) return;
+  rlBusy_ = true;
+  try {
+    const today = fbJstYmd_();   // 日をまたいだ控えは送らない（シートは届いた日の行に書くため）
+    const keep = rlLoad_().filter(function (x) { return x && x.relayId && new Date(Date.parse(x.timestamp) + 9 * 3600 * 1000).toISOString().slice(0, 10) === today; });
+    rlSave_(keep);
+    for (const p of keep) {
+      const r = await rlPost_(p, 8000);
+      if (r && r.relay) { rlDrop_(p.relayId); continue; }
+      if (r && (r.ok || r.error)) { const g = await postJson(p, 0); if (g.ok) { rlDrop_(p.relayId); continue; } }
+      rlLater_(); return;
+    }
+    rlWait_ = 5000;
+  } finally { rlBusy_ = false; }
+}
+/* その拠点の記録がシートに写り切るまで待つ（最大 ms）。スイッチが切なら待たない */
+async function rlSettle_(locId, ms) {
+  if (!rlOn_() || !locId) return;
+  const t0 = Date.now();
+  while (Date.now() - t0 < ms) {
+    if (!rlLoad_().length) { const r = await rlPost_({ action: 'relayState', locationId: locId }, 6000); if (r && r.ok && !r.pending) return; }
+    await new Promise(function (ok) { setTimeout(ok, 1500); });
+  }
+}
+try {
+  setTimeout(function () { rlCheck_(true); }, 300);
+  setInterval(function () { if (document.visibilityState === 'visible') rlCheck_(); }, 180000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { rlCheck_(); if (rlLoad_().length) rlFlush_(); } });
+  window.addEventListener('online', function () { if (rlLoad_().length) rlFlush_(); });
+} catch (e) {}
 
 /* ★v3.75 締め後の販売を Firebase へ確実に送る（12/08 神保町（2次）で 10件中3件が届かなかった）。
    shadowSend_ は投げっぱなし＝落ちても誰も気づかない。締め後の販売と取消だけは端末に控え（日付つき）、
@@ -5089,7 +5170,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.87';
+var REG_VER_ = 'v3.88';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5319,6 +5400,7 @@ function applyInherit_(b) {
 }
 // 次の人が引き継いだ時に本部へ知らせ、前の人たちの売上（baseline）をもらう
 async function takeShiftCall_(prevUserId, prevUserName) {
+  await rlSettle_(state.location && state.location.id, 10000);   // ★v3.88 前の人の最後の販売が写るのを待つ
   const payload = { action: 'takeShift', locationId: state.location.id, locationName: state.location.name,
                     prevUserId: prevUserId || '', prevUserName: prevUserName || '',
                     userId: state.userId, userName: state.userName };
@@ -5810,6 +5892,7 @@ function sendIntermediateSale(method, amount, items, paypayReceived) {
   };
   // ★v3.79 交代で引き継いだ分は前の人の行にある＝ここでは自分が打った分だけ送る（実況の販売員ごとの合計で二重にしない）
   if (inh_()) { const o = ownSales_(); payload.soldCount = o.soldCount; payload.cashSales = o.cashSales; payload.paypayAmount = o.paypayAmount; payload.productSales = o.productSales; }
+  if (rlOn_()) { rlSend_(payload); return; }   // ★v3.88
   fetch(state.GAS_URL, { method: 'POST', body: JSON.stringify(payload) })
     .catch(e => console.warn('intermediate sale sync error:', e));
   shadowSend_(payload);
