@@ -144,6 +144,11 @@
   .hide { display: none !important; }
   .place-head { display: flex; justify-content: space-between; align-items: center; margin: 14px 12px 4px; padding: 7px 12px; background: var(--navy); color: #fff; font-size: 14px; font-weight: 800; border-radius: 9px; }
   .place-head span { font-size: 12px; font-weight: 700; opacity: .85; }
+  .shop-sent { margin: 10px 12px 0; padding: 12px 14px; border-radius: 12px; font-size: 14px; font-weight: 700; line-height: 1.6; }
+  .shop-sent b { display: block; font-size: 16px; font-weight: 900; }
+  .shop-sent.ng { background: #FDEDEC; color: #C0392B; border: 2px solid #C0392B; }
+  .shop-sent.ok { background: var(--green-l); color: var(--green); border: 1.5px solid var(--green); }
+  .shop-sent.unk { background: #eef1f4; color: #5a6a7a; }
   .place-head.unset { background: #8a96a3; }
   .item-meta { display: block; font-size: 11px; font-weight: 600; color: #8a96a3; margin-top: 2px; }
 </style>
@@ -169,6 +174,8 @@
 <script>
 // ════════════════════════════════════════════
 //  ★v5.9 (2026-11-25) 注文単位（例 数える＝箱・頼む＝ケース）。発注点の表示と発注の数の単位に使う。
+//  ★v6.2 (2026-12-17) 社長決定A「買い物がまだ届いていません」の表示。12/16、在庫入力だけ保存され買い物タブは0件＝焼きそばがドライバーに出なかった。
+//       ①買い物タブの一番上に「まだ届いていません／◯時◯分に届いています（中身）」を常に出す ②在庫入力を保存した後、買い物が未送信なら案内を出して買い物タブへ送る。
 //  ★v6.1 (2026-12-11) 社長「定期以外の買い物は毎日チェックできるように」→ 買い物タブ①は毎日全品（GAS側で曜日を外した）。
 //       読み込めなかった時、①が空欄のまま黙っていた（12/10「リストが出なかった」）→「読み込み中…」と「読み込めませんでした［もう一度読む］」を出す。
 //  ★v6.0 (2026-12-07) 「まとめて保存」を1回の通信に（GAS saveConstantOrderInputBatch）＋買い物タブは送る前に買い物リストの確認画面
@@ -266,6 +273,7 @@ function panelInner(t) {
   }
   if (t.type === 'shop') {   // ★v5.2 臨時の買い物 → ドライバーの買い物リストへ
     return `
+      <div id="shopSent"></div>
       <div class="hint">①の在庫は<b>毎日</b>数えられます。数えて保存すると、足りない分が<b class="c-shop">自動で</b>今日のドライバーの買い物リストに届きます（毎回買う品目は水曜・日曜）。<br>
         ②③は追加で頼みたい物。「ドライバーに頼む」を押すと、<b>今日の</b>買い物リストに入ります（毎日頼めます）。</div>
       <div class="status" id="${sId}"></div>
@@ -614,9 +622,80 @@ async function copyList(key) {
 }
 
 // ── ★v5.4 買い物タブ①：買い物品目の在庫チェック（当日分） ──
+// ── ★v6.2 今日の買い物がドライバーに届いているか ──
+let SHOP_ST = null;   // { date, at, counted, buy:['焼きそば2キロ'], extra:[…] }／null＝まだ読めていない
+function shopStFrom_(sc) {
+  if (!sc || !sc.sent || !sc.sent.extra) return null;
+  return { date: sc.date, at: sc.sent.at || '', counted: sc.sent.counted || 0,
+           buy: (sc.items || []).filter(x => Number(x.currentOrderQty) > 0).map(x => x.name + x.currentOrderQty + (x.orderUnit || x.unit || '')),
+           extra: sc.sent.extra.map(x => x.name + x.qty + (x.unit || '')) };
+}
+function shopStNow_() { return SHOP_ST && SHOP_ST.date === jstTodayStr() ? SHOP_ST : null; }   // 開いたまま日をまたいだら使わない
+function shopIsSent_(s) { return s.counted > 0 || s.extra.length > 0; }
+function hhmm_() { return new Date(Date.now() + 9*3600*1000).toISOString().slice(11, 16); }
+function shopBanner_() {
+  const el = document.getElementById('shopSent');
+  if (!el) return;
+  const s = shopStNow_(), n = unsavedIn_('shopchk-shopping').length;
+  const left = n ? '入れた数が ' + n + '品 まだ送られていません。下の「💾 まとめて保存」→「これで頼む」まで押してください' : '';
+  if (!s) { el.innerHTML = '<div class="shop-sent unk">今日の買い物が届いているか、確認できていません。' + (left ? '<br>⚠ ' + left : '') + '<br><button type="button" class="add-row" style="margin-top:8px" onclick="this.disabled=true;this.textContent=\'確認中…\';shopFetchSt_()">🔄 もう一度確認する</button></div>'; return; }
+  if (!shopIsSent_(s)) {
+    el.innerHTML = '<div class="shop-sent ng"><b>⚠ 今日の買い物はまだ届いていません</b>' + (left || '買う物がある時は、数を入れて「💾 まとめて保存」→「これで頼む」まで押してください') + '</div>';
+    return;
+  }
+  const list = s.buy.concat(s.extra);
+  el.innerHTML = '<div class="shop-sent ok"><b>✅ ' + escHtml(s.at) + ' にドライバーへ届いています</b>' + (list.length ? escHtml(list.join('、')) : '買う物なし（全部 在庫あり）') + '</div>'
+    + (left ? '<div class="shop-sent ng">⚠ ' + left + '</div>' : '');
+}
+// 買い物タブで保存できた後：画面の行から届いた中身を作り直す
+function shopSavedLocal_() {
+  const rows = Array.from(document.querySelectorAll('#shopchk-shopping input.stock')).filter(i => i.dataset.savedOrder !== '' && i.dataset.savedOrder !== undefined);
+  const s = shopStNow_() || { extra: [] };
+  SHOP_ST = { date: jstTodayStr(), at: hhmm_(), counted: rows.length, extra: s.extra,
+              buy: rows.filter(i => Number(i.dataset.savedOrder) > 0).map(i => rowInfo_(i).name + i.dataset.savedOrder + rowInfo_(i).unit) };
+}
+// 届いたかだけを取り直す（入れかけの数は消さない）
+async function shopFetchSt_() {
+  const sel = document.getElementById('dateSel');
+  for (let k = 0; k < 2; k++) {
+    try {
+      const r = await fetch(GAS_URL + '?action=getStockCheckForStaff&date=' + encodeURIComponent(sel ? sel.value : jstTodayStr()) + '&_cb=' + Date.now(), { redirect: 'follow' });
+      const d = await r.json(), st = d && d.ok ? shopStFrom_(d.shopCheck) : null;
+      if (st) { SHOP_ST = st; break; }
+    } catch (e) { await new Promise(r => setTimeout(r, 1500)); }
+  }
+  shopBanner_();
+}
+// 在庫入力を保存した後：別の人が送っているかもしれないので今の状態を取り直し、未送信なら案内を出す
+async function shopRemind_() {
+  await shopFetchSt_();
+  const s = shopStNow_(), n = unsavedIn_('shopchk-shopping').length;
+  if (s && shopIsSent_(s) && !n) return;
+  const title = !s ? '🛒 買い物が届いているか確認できませんでした'
+    : n ? '🛒 買い物の数がまだ送られていません' : '🛒 今日の買い物がまだ届いていません';
+  const body = !s ? '通信が混み合っています。買い物タブを開いて確かめてください。'
+    : n ? '買い物タブに入れた ' + n + '品 が、まだドライバーに届いていません。'
+    : '在庫入力は保存できました。焼きそば・もやしなどの買い物は「買い物」タブで別に送ります。';
+  const bg = document.createElement('div');
+  bg.id = 'shopRemind';
+  bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
+  bg.innerHTML = '<div style="background:#fff;width:100%;max-width:420px;border-radius:16px;padding:20px 18px">'
+    + '<div style="font-size:18px;font-weight:900;color:#C0392B;margin-bottom:8px">' + title + '</div>'
+    + '<div style="font-size:15px;line-height:1.7;margin-bottom:16px">' + body + '</div>'
+    + '<button type="button" data-a="1" style="width:100%;padding:15px;border-radius:12px;border:none;background:#E67E22;color:#fff;font-size:16px;font-weight:900">買い物タブを開く</button>'
+    + '<button type="button" data-a="0" style="width:100%;margin-top:10px;padding:13px;border-radius:12px;border:1px solid #ccc;background:#fff;font-size:15px;font-weight:700">' + (!s ? '閉じる' : n ? 'あとで送る' : '今日は買う物なし') + '</button></div>';
+  bg.addEventListener('click', e => {
+    const a = e.target.dataset && e.target.dataset.a; if (a === undefined) return;
+    bg.remove();
+    if (a === '1') { switchTab('shopping'); window.scrollTo(0, 0); }
+  });
+  document.body.appendChild(bg);
+}
+
 function renderShopCheck_(sc) {
   const el = document.getElementById('shopchk-shopping');
   if (!el || !sc) return;
+  SHOP_ST = shopStFrom_(sc); shopBanner_();   // ★v6.2
   const items = sc.items || [];
   if (!items.length) {
     el.innerHTML = '<div class="plabel c-shop" style="margin:10px 12px 0">① 在庫チェック（' + escHtml(sc.dateLabel) + '分）</div>'
@@ -648,8 +727,10 @@ function stockDirty_() {
     const btn = document.getElementById('saveBtn-' + id); if (!btn) return;
     const n = unsavedIn_(id).length;
     btn.disabled = n === 0;
-    btn.textContent = n ? '💾 まとめて保存（' + n + '品）' + (id === 'shopchk-shopping' ? '・ドライバーに届く' : '') : '✓ 保存済み';
+    btn.textContent = n ? '💾 まとめて保存（' + n + '品）' + (id === 'shopchk-shopping' ? '・ドライバーに届く' : '')
+      : (Array.from(document.querySelectorAll('#' + id + ' input.stock')).some(i => i.dataset.savedStock !== '') ? '✓ 保存済み' : '数を入れてください');   // ★v6.2 1品も保存していないのに「保存済み」と出さない
   });
+  shopBanner_();   // ★v6.2
 }
 // ★v6.0 (2026-12-07) まとめて保存＝1回の通信で全品を送る（saveConstantOrderInputBatch）。
 //   12/6 井上さんの入力が枝豆までしか届かず、焼きそば・もやし・デミグラスがドライバーに出なかった（1品ずつ送る途中で止まった）。
@@ -715,7 +796,9 @@ async function saveAllIn_(rootId) {
   msg.textContent = ng ? (ng + '品 保存できませんでした。もう一度押してください') : (rows.length + '品を保存しました' + (rootId === 'shopchk-shopping' ? '（ドライバーに届きました）' : ''));
   msg.className = 'status' + (ng ? ' err' : '');
   if (!ng) showToast(rows.length + '品を保存しました');
+  if (rootId === 'shopchk-shopping' && ng < rows.length) shopSavedLocal_();   // ★v6.2
   stockDirty_();
+  if (rootId === 'items-stock' && !ng) shopRemind_();   // ★v6.2 在庫入力だけ保存して買い物を送り忘れるのを止める
 }
 window.addEventListener('beforeunload', function (e) {
   if (SAVE_ROOTS_.some(id => unsavedIn_(id).length)) { e.preventDefault(); e.returnValue = ''; }
@@ -757,6 +840,9 @@ async function sendExtraShop(key) {
   }
   if (json && json.success) {
     showToast(json.dateLabel + ' の買い物に入れました');
+    const cur_ = shopStNow_();   // ★v6.2（読めていない時は「未確認」のまま）
+    if (cur_) { cur_.at = hhmm_(); cur_.extra = cur_.extra.concat(items.map(x => x.name + x.qty + (x.unit || ''))); }
+    shopBanner_();
     const panel = document.getElementById('panel-' + key);
     panel.querySelectorAll('.free-qty, .qty-input').forEach(i => i.value = '');
     panel.querySelectorAll('.free-name').forEach(i => i.value = '');
