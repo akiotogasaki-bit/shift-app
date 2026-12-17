@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.66 (2026-12-17) 【エリア別マトリクスの拠点の並び／メイン拠点の表】社長指示。★並び＝お茶の水：神保町・神田スク・お茶・茶2・茶3／赤坂：Biz が最初でパソナ・パソナ②が最後／神谷：神谷町・森ビル・虎②〜／芝：芝パーク・芝②〜／銀座はそのまま。拠点マスタの「表示順」は配分表・シフトにも効くので触らず、この画面の中だけで並べ替える（AREA_MATRIX_ORDER_）。★戸賀崎智信さんだけ、自分のエリアのすぐ下に「メイン拠点」（他エリアのレベル1）を1枚で出す（決定A案）。GAS変更なし。 -->
 <!-- driver v8.65 (2026-12-17) 【移動の二重登録を止める】社長決定A。12/16 京橋で、登録済みなのに通信が切れて「エラー」と出て送り直し→2件になった。★送信ごとに番号を付け、エラー後の送り直しは1件にまとめる（mvPost_）★10分以内の同じ内容は「もう1回登録しますか？」と聞く。対象＝置く・下げる・回収・2次に置く・通常の移動。要メインGAS v2026-12-17b。 -->
 <!-- driver v8.64 (2026-12-17) 【「本日の移動」をいつも見せる】12/16 銀座から「取り消せない」と連絡。車を持つ人の移動タブでは「本日の移動」（［取消］のある一覧）が［▼ 通常の拠点間移動をする］の中に畳まれていて見つけられなかった。★畳みの外に出した（当日分だけ・社長決定＝前日分は取り消せなくて良い）。 -->
 <!-- driver v8.63 (2026-12-16) 【ドライバーが2次の場所を開ける】社長決定A「セカンド設定していない拠点を、レジじゃなくてドライバーが開けるように。下げた弁当をレジを開くまで置けない」。★「🛒 2次に置く」に［＋ 他の場所を2次で開ける］＝1次のレジが開いている場所（パソナ・神谷町・Biz など）を選ぶとすぐ置ける（メインGAS getSecondOpen の openable・placeToSecond に open2nd:true）。1次の販売員がレジで「その場で続ける」を押すと、置いた数が納品に入る（レジの変更なし）。★1次を締めた場所は受け取るレジが無いので選べない。★置いたのにレジが2次で開いていない場所は、ボタンと移動タブの帯に「レジ未開始」と出し続ける。間違えた時は「本日の移動」の取消で車に戻る。 -->
@@ -1997,6 +1998,16 @@ body {
   #tab-realtime .matrix-total-cell {
     color: var(--ink-soft); font-weight: 700;
   }
+  /* ★v8.66 メイン拠点の表だけ、スマホの幅に5拠点が収まるように詰める（商品名は折り返す） */
+  #tab-realtime .main-locs { padding-left: 8px; padding-right: 8px; }
+  #tab-realtime .main-locs .matrix-table { width: 100%; min-width: 0; table-layout: fixed; }
+  #tab-realtime .main-locs .matrix-table th, #tab-realtime .main-locs .matrix-table td { padding: 7px 2px; font-size: 12px; min-width: 0; }
+  #tab-realtime .main-locs .matrix-table thead th:first-child, #tab-realtime .main-locs .matrix-table tbody th:first-child {
+    width: 27%; min-width: 0; max-width: none; padding-left: 6px; font-size: 11px; white-space: normal; line-height: 1.3;
+  }
+  #tab-realtime .main-locs .matrix-table td.matrix-total-cell { font-size: 10px; padding-left: 0; padding-right: 0; letter-spacing: -.02em; }
+  #tab-realtime .main-locs .matrix-loc-name { font-size: 11px; }
+  #tab-realtime .main-locs .matrix-loc-seller { max-width: 100%; }
   #tab-realtime .matrix-empty {
     padding: 20px; text-align: center; color: var(--ink-mute); font-size: 13px;
   }
@@ -2797,7 +2808,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.65';
+var DRIVER_VER_ = '8.66';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -12292,6 +12303,33 @@ function _rtSellerName_(lid, r) {
   return rtSellerNameById_.map[lid] || '';
 }
 
+/* ★v8.66 (2026-12-17)【社長指示】マトリクスの中だけの拠点の並び。first＝先頭から／last＝最後に置く。
+   書いていない拠点は、その間に拠点マスタの表示順のまま入る（新しい拠点が消えることは無い）。 */
+const AREA_MATRIX_ORDER_ = {
+  'お茶の水': { first: ['L006', 'L017', 'L021', 'L034', 'L029'] },      // 神保町・神田スク・お茶・茶2・茶3
+  '赤坂':     { first: ['L008'], last: ['L024', 'L031'] },              // Biz 〜 パソナ・パソナ②
+  '神谷':     { first: ['L013', 'L005', 'L004'] },                      // 神谷町・森ビル・虎②
+  '芝バーク': { first: ['L001', 'L019'] }                               // 芝パーク・芝②（エリア名は「バーク」表記）
+};
+function _rtMatrixLocs_(area, locs) {
+  const o = AREA_MATRIX_ORDER_[area];
+  if (!o) return locs;
+  const first = o.first || [], last = o.last || [];
+  const rank = l => {
+    const id = String(l.id).trim(), f = first.indexOf(id), e = last.indexOf(id);
+    return f >= 0 ? f : (e >= 0 ? 2000 + e : 1000);
+  };
+  return locs.map((l, i) => ({ l, i })).sort((a, b) => (rank(a.l) - rank(b.l)) || (a.i - b.i)).map(x => x.l);
+}
+/* ★v8.66 「メイン拠点」の表を出す人。名前はスタッフ設定の名前（スペースは無視）で見る。 */
+const MAIN_MATRIX_USERS_ = ['戸賀崎智信'];
+function _rtShowMainMatrix_() {
+  const uid = String(state.userId || '');
+  if (!uid) return false;
+  const s = (rtMasterData.staffList || state.staffList || []).find(x => String(x.userId || '') === uid);
+  return !!s && MAIN_MATRIX_USERS_.indexOf(String(s.name || '').replace(/[\s　]/g, '')) >= 0;
+}
+
 function renderAreaMatrix() {
   const wrap = document.getElementById('area-matrix-wrap');
   if (!wrap) return;
@@ -12338,11 +12376,8 @@ function renderAreaMatrix() {
   const paceByArea = {};       // ★v7.2 売れ行き。ブロックを回しながら貯めて、最後に上のカードにする
   let html = '';
 
-  areaNames.forEach(area => {
-    const key  = _areaKey_(area);
-    areaNameByKey[key] = area;
-    const locs = areaMap[area].locs; // 表示順済み
-
+  // 拠点の並び（locs）から表の中身を作る。エリアの表と「メイン拠点」の表で同じものを使う（★v8.66）
+  const buildTable = (locs) => {
     // 各拠点の納品/販売を解析
     const perLoc = locs.map(loc => {
       const r = dataById[loc.id];
@@ -12427,6 +12462,41 @@ function renderAreaMatrix() {
       });
       body += `<tr class="matrix-total-row">${totRow}</tr>`;
     }
+    return { perLoc, head, body };
+  };
+
+  /* ★v8.66【社長決定A案】他エリアのメイン拠点（レベル1）を1枚にした表。売れ行き棒は各エリアの数字なので付けない。 */
+  const mainBlock = () => {
+    if (!_rtShowMainMatrix_()) return '';
+    const locs = [];
+    areaNames.forEach(a => {
+      if (a === myArea) return;
+      _rtMatrixLocs_(a, areaMap[a].locs).forEach(l => { if (Number(l.level) === 1) locs.push(l); });
+    });
+    if (!locs.length) return '';
+    const { head, body } = buildTable(locs);
+    return `
+      <div class="area-block main-locs" id="area-block-main">
+        <div class="area-block-head">
+          <span class="area-name">⭐ メイン拠点</span>
+          <span class="area-loc-count">${locs.length}拠点</span>
+          <span class="area-updated" id="area-stamp-main"></span>
+          <button class="area-refresh-btn" id="area-btn-main" onclick="rtRefreshArea('main')">🔄 更新</button>
+        </div>
+        <div class="matrix-scroll">
+          <table class="matrix-table">
+            <thead><tr>${head}</tr></thead>
+            <tbody>${body}</tbody>
+          </table>
+        </div>
+      </div>`;
+  };
+  if (!myArea) html += mainBlock();   // 担当エリアが取れない日は一番上に出す
+
+  areaNames.forEach(area => {
+    const key  = _areaKey_(area);
+    areaNameByKey[key] = area;
+    const { perLoc, head, body } = buildTable(_rtMatrixLocs_(area, areaMap[area].locs));
 
     /* ★2026-09-13 v7.2 このエリアの売れ行き。カード（画面の一番上）とここの両方に出す。
        ⚠ ブロックの中まで来た人がカードまでスクロールを戻さなくて済むように、見出しにも出す。 */
@@ -12453,6 +12523,7 @@ function renderAreaMatrix() {
           </table>
         </div>
       </div>`;
+    if (area === myArea) html += mainBlock();
   });
 
   window._areaNameByKey = areaNameByKey;
