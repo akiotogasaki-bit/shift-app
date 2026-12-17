@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- 写真報告 report.html v1.4 (2026-12-17) 古い画面のまま使われないよう、開いた時に新しい版へ自動で入れ替える。
+<!-- 写真報告 report.html v1.5 (2026-12-17) 【銀座の下げた数】社長「銀座エリアの人（戸賀崎智信さん）の写真報告に、回収メモの写真から神谷町・虎ノ門②・芝パークの箱詰め数を出す機能を」→ 項目「銀座の下げた数」。出す人は受け口の me.can.ginza。計算は画面の中だけで、どこにも送らない。
+     v1.4 (2026-12-17) 古い画面のまま使われないよう、開いた時に新しい版へ自動で入れ替える。
      v1.3 (2026-12-17) 立替：未精算の合計・履歴・精算のお願い・精算前なら消せる。
      v1.2 (2026-12-17) 色とアイコンをLINEメニューの紫のカメラにそろえた。
      v1.1 (2026-12-17) ログインの置き場所を Cockpit・ドライバー・レジと分けた（同じ住所なので互いのログインを上書きしていた。社長の端末で初回 401）。残っているログインが使えない時は、LINE で自動的に入り直す。
@@ -67,7 +68,7 @@ img.pv{width:100%;max-height:220px;object-fit:contain;background:#eceeea;border-
 <main id="app" aria-live="polite"><div class="spin"></div><p class="c sub">開いています</p></main>
 <input type="file" id="cam" accept="image/*" hidden>
 <script>
-var VER = '1.4';
+var VER = '1.5';
 var LIFF_ID = '2009637457-ECOGmo94';
 var API = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/';
 var FB_CFG = { apiKey: 'AIzaSyA_BcnCo7yjc1KXVhCEOgFikNkKW3WmKcc', authDomain: 'oedo-bento.firebaseapp.com', projectId: 'oedo-bento', appId: '1:99139459025:web:13ec30058b25705fef32f0' };
@@ -151,6 +152,7 @@ var KINDS = {
   spot: { t: 'スポットの紙', s: '売れた数の紙・残り・現金', i: '<rect x="5" y="3" width="14" height="18" rx="1.5"/><path d="M9 8h6M12 8v8M9 12h3M8 16h8"/>' },
   nohin: { t: '納品書', s: '調理場に届いた納品書', i: '<path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 12h7M9 16h7"/>', how: '1枚に1つの納品書が入るように撮ってください。何枚かまとめて選べます。', multi: true },
   tatekae: { t: '立替', s: '自分のお金で払ったレシート', i: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.6"/><path d="M6.5 9.5v0M17.5 14.5v0"/>' },
+  ginza: { t: '銀座の下げた数', s: '回収メモから箱詰め数を出す', i: '<path d="M4 4h16v16H4z"/><path d="M8 9h8M8 13h8M8 17h5"/>' },
   koguchi: { t: '小口現金のレシート', s: '小口のお金で払ったレシート', i: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>', how: '小口のお金（現金）で払ったレシートだけです。カードやPayPayで払った物は送らないでください。', multi: true }
 };
 var ST = { wait: '読み取り中', ok: '記録しました', check: '本部が確認します', ask: '確かめる所があります', ng: '記録していません' };
@@ -158,7 +160,7 @@ function tile(k, small) { return '<button class="tile' + (small ? ' s' : '') + '
 function bindGo() { Array.prototype.forEach.call(document.querySelectorAll('[data-go]'), function (b) { b.onclick = function () { go(b.dataset.go, b.dataset.a); }; }); }
 VIEWS.home = async function (a, s) {
   var draw = function () {
-    var all = ['start', 'plan', 'spot', 'nohin', 'tatekae', 'koguchi'].filter(function (k) { return me.can[k]; });
+    var all = ['ginza', 'start', 'plan', 'spot', 'nohin', 'tatekae', 'koguchi'].filter(function (k) { return me.can[k]; });
     var first = me.first, rest = all.filter(function (k) { return first.indexOf(k) < 0; });
     $('who').innerHTML = esc(me.name) + '<br>' + esc(Number(me.day.slice(5, 7)) + '月' + Number(me.day.slice(8)) + '日');
     show('写真報告',
@@ -219,6 +221,107 @@ async function planExtra(s) {
   draw(await api('planlist'));
 }
 ['start', 'plan', 'nohin', 'koguchi'].forEach(function (k) { VIEWS[k] = photoView(k); });
+
+/* ---------- ★v1.5 銀座の下げた数（戸賀崎智信さんだけ。me.can.ginza） ----------
+   回収メモ（銀座・京橋・ダイビルで12:10〜12:15に下げた数）を撮る → 数を確かめて直す →「箱詰め数を出す」で
+   神谷町・虎ノ門②・芝パークごとに何を何個入れるかを出す。計算はこの画面の中だけ。どこにも送らない。
+   受け口：mode 'ginzaopen'（今日の商品・12:15計画）／'ginzaread'（メモの写真を読む）。
+   決め方：1) 12:15計画の「銀座からほしい数」(O列)を、足りない数が大きい拠点から1個ずつ埋める
+          2) 残りは 見込み(P列) ÷（棚F＋置くI＋ここで配った数＋1）が大きい拠点へ1個ずつ。その商品の見込みが全拠点0なら拠点の見込み合計÷10 */
+var GZ_COLS = [['ginza', '銀座'], ['kyobashi', '京橋'], ['daibiru', 'ダイビル']];
+function gzAllocate(plan, targets, pool) {
+  var S = {}, out = {}, siteEst = {};
+  plan.forEach(function (r) { if (targets.indexOf(r.loc) < 0) return; (S[r.loc] = S[r.loc] || {})[r.pid] = r; });
+  targets.forEach(function (t) { out[t] = {}; siteEst[t] = Object.keys(S[t] || {}).reduce(function (a, p) { return a + (Number(S[t][p].est) || 0); }, 0); });
+  var info = function (t, p) { var x = (S[t] || {})[p] || {}; return { want: Number(x.want) || 0, shelf: Number(x.shelf) || 0, put: Number(x.put) || 0, est: Number(x.est) || 0 }; };
+  var g = function (t, p) { return out[t][p] = out[t][p] || { a: 0, b: 0 }; };
+  Object.keys(pool).forEach(function (p) {
+    var n = pool[p] | 0;
+    while (n > 0) {                                   // 1) 足りない分
+      var best = null, bv = 0, be = -1;
+      targets.forEach(function (t) { var i = info(t, p), w = i.want - ((out[t][p] || {}).a || 0); if (w > bv || (w === bv && w > 0 && i.est > be)) { best = t; bv = w; be = i.est; } });
+      if (!best || bv <= 0) break; g(best, p).a++; n--;
+    }
+    var zero = targets.every(function (t) { return info(t, p).est <= 0; });
+    while (n > 0) {                                   // 2) 売れ行き
+      var bt = null, bs = -1;
+      targets.forEach(function (t) { var i = info(t, p), o = out[t][p] || { a: 0, b: 0 }, e = zero ? siteEst[t] / 10 : i.est, sc = e / (i.shelf + i.put + o.a + o.b + 1); if (sc > bs) { bs = sc; bt = t; } });
+      g(bt, p).b++; n--;
+    }
+  });
+  return out;
+}
+VIEWS.ginza = async function (a, s) {
+  var T = '銀座の下げた数';
+  show(T, loading('今日の商品を読み込んでいます'), true);
+  var r = await api('ginzaopen'); if (!alive(s)) return;
+  if (!r.ok) { show(T, note('ng', r.error) + '<button class="btn o" id="hm">最初の画面へ</button>', true); $('hm').onclick = function () { history.back(); }; return; }
+  var items = r.items.map(function (x) { return { pid: x.pid, name: x.name, rice: x.rice, v: { ginza: '', kyobashi: '', daibiru: '' }, total: null, unsure: false }; });
+  var byPid = {}; items.forEach(function (x) { byPid[x.pid] = x; });
+  var on = {}; r.sites.forEach(function (x) { on[x.loc] = !!x.on; });
+  var pv = '', extra = [], readMsg = '', result = '';
+  var keep = function () { items.forEach(function (x, i) { GZ_COLS.forEach(function (c) { var e = $('g' + i + c[0]); if (e) x.v[c[0]] = half(e.value); }); }); };
+  var num = function (v) { return /^\d{1,3}$/.test(String(v)) ? Number(v) : 0; };
+  var draw = function () {
+    var h = '<p class="sub">' + esc(r.dayLabel) + '　' + (r.planAt ? '12:15計画（' + esc(r.planAt) + '）を使います' : '') + '</p>';
+    if (!r.planAt) h += note('warn', '今日の12:15計画がまだできていません。数は入れられますが、箱詰め数は12:15計画ができてから出せます。');
+    h += '<h2>1　回収メモを撮る</h2>' + (pv ? '<img class="pv" src="' + pv + '" alt="回収メモの写真">' : '') +
+      '<p class="sub">紙の全体と四隅の■が入るように、真上から撮ってください。写真が無くても、下に数を入れれば出せます。</p>' +
+      '<div id="rm">' + readMsg + '</div><button class="btn' + (pv ? ' o' : '') + '" id="sh">' + (pv ? '撮り直す' : '回収メモを撮る') + '</button>';
+    h += '<h2>2　下げた数を確かめる</h2><div class="card">' + items.map(function (x, i) {
+      var sum = GZ_COLS.reduce(function (t, c) { return t + num(x.v[c[0]]); }, 0);
+      var bad = x.total != null && x.total !== sum;
+      return '<div class="row" style="display:block"><div class="g"><b>' + esc(x.name) + '</b>' + esc(rice(x.rice)) + '　<span class="sub">計 ' + sum + '</span>' +
+        (x.unsure ? '<small class="flag">読み取りに自信がありません。紙を見て直してください</small>' : '') +
+        (bad ? '<small class="flag">紙の合計は ' + x.total + '。数を見直してください</small>' : '') + '</div>' +
+        '<div style="display:flex;gap:8px;margin-top:6px">' + GZ_COLS.map(function (c) {
+          return '<label style="flex:1;text-align:center;font-size:13px;color:var(--sub)">' + c[1] + '<input class="num" style="width:100%" inputmode="numeric" id="g' + i + c[0] + '" value="' + esc(x.v[c[0]]) + '" aria-label="' + esc(x.name + rice(x.rice) + ' ' + c[1]) + '"></label>'; }).join('') + '</div></div>'; }).join('') + '</div>';
+    if (extra.length) h += note('warn', '「その他」の行に書かれていた物（計算には入りません）：\n' + extra.join('\n'));
+    h += '<h2>3　配る先</h2><div class="picks">' + r.sites.map(function (x) { return '<button class="pick" aria-pressed="' + !!on[x.loc] + '" data-s="' + esc(x.loc) + '">' + esc(x.name) + '</button>'; }).join('') + '</div>';
+    h += '<div id="msg"></div><button class="btn" id="go"' + (r.planAt ? '' : ' disabled') + '>箱詰め数を出す</button><div id="res">' + result + '</div>';
+    h += '<details class="card"><summary>決め方</summary><p class="sub" style="margin-top:10px">① 12:15計画の「銀座からほしい数」を、足りない数が大きい拠点から埋めます。<br>② 残りは、売れる見込みに対して棚の数が少ない拠点から配ります。<br>この画面は計算だけで、どこにも送りません。</p></details>';
+    show(T, h, true);
+    items.forEach(function (x, i) { GZ_COLS.forEach(function (c) { $('g' + i + c[0]).onchange = function () { keep(); }; }); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (b) { b.onclick = function () { on[b.dataset.s] = !on[b.dataset.s]; b.setAttribute('aria-pressed', on[b.dataset.s]); }; });
+    $('sh').onclick = shoot; $('go').onclick = calc;
+  };
+  var shoot = async function () {
+    keep();
+    var fs = await takePhoto(false); if (!fs.length || !alive(s)) return;
+    $('rm').innerHTML = loading('回収メモを読んでいます。30秒ほどかかります'); $('sh').disabled = true; $('go').disabled = true;
+    var q = { ok: false, error: '写真が開けませんでした' };
+    try { var img = await toJpeg(fs[0]); pv = img; q = await api('ginzaread', { img: img }, 150000); } catch (e) {}
+    if (!alive(s)) return;
+    if (!q.ok) { readMsg = note('ng', (q.error || '読めませんでした') + '\nもう一度撮るか、下に数を入れてください。'); draw(); return; }
+    var uns = {}; (q.unsure || []).forEach(function (n) { uns[n] = 1; }); extra = [];
+    (q.rows || []).forEach(function (w) {
+      var x = w.pid && byPid[w.pid];
+      var v = GZ_COLS.map(function (c) { return w[c[0]] == null ? '' : String(w[c[0]]); });
+      if (!x) { if (v.some(function (y) { return y !== ''; })) extra.push('・' + (w.name || w.pid || '名前なし') + '　' + v.map(function (y) { return y || '-'; }).join(' / ')); return; }
+      GZ_COLS.forEach(function (c, k) { x.v[c[0]] = v[k]; });
+      x.total = w.total == null ? null : Number(w.total); x.unsure = !!uns[w.no];
+    });
+    var nu = items.filter(function (x) { return x.unsure; }).length;
+    readMsg = nu ? note('warn', '読み取りに自信がない所が ' + nu + '行あります。紙を見て直してください。') : note('ok', '読み取りました。数が合っているか見てください。');
+    result = ''; draw();
+  };
+  var calc = function () {
+    keep();
+    var targets = r.sites.filter(function (x) { return on[x.loc]; }).map(function (x) { return x.loc; });
+    if (!targets.length) { $('msg').innerHTML = note('ng', '配る先を選んでください'); return; }
+    var pool = {}, n = 0; items.forEach(function (x) { var t = GZ_COLS.reduce(function (a, c) { return a + num(x.v[c[0]]); }, 0); if (t) { pool[x.pid] = t; n += t; } });
+    if (!n) { $('msg').innerHTML = note('ng', '下げた数が入っていません'); return; }
+    var out = gzAllocate(r.plan, targets, pool), sn = {}; r.sites.forEach(function (x) { sn[x.loc] = x.name; });
+    result = '<h2>箱詰め数（全部で ' + n + '個）</h2>' + targets.map(function (t) {
+      var ls = items.filter(function (x) { var o = out[t][x.pid]; return o && (o.a + o.b); });
+      var tot = ls.reduce(function (a, x) { var o = out[t][x.pid]; return a + o.a + o.b; }, 0);
+      return '<div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><b style="font-size:18px">' + esc(sn[t]) + '</b><span class="yen" style="font-size:24px">' + tot + '個</span></div>' +
+        (ls.length ? ls.map(function (x) { var o = out[t][x.pid]; return '<div class="row"><div class="g">' + esc(x.name) + esc(rice(x.rice)) + '<small>' + (o.a ? '足りない分 ' + o.a : '') + (o.a && o.b ? '・' : '') + (o.b ? '売れ行き ' + o.b : '') + '</small></div><b class="r" style="font-size:20px">' + (o.a + o.b) + '</b></div>'; }).join('') : '<p class="sub" style="margin:8px 0 0">入れる物はありません</p>') + '</div>'; }).join('') +
+      '<p class="sub c">この数は計算だけです。どこにも送っていません。</p>';
+    $('msg').innerHTML = ''; draw(); $('res').scrollIntoView({ block: 'start' });
+  };
+  draw();
+};
 
 /* ---------- 読み取りの結果 ---------- */
 VIEWS.result = async function (id, s) {
