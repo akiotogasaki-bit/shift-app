@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.67 (2026-12-18) 【移動・補充・回収の一覧で、今日の献立に無い弁当を「その他」にしまう】社長決定（アラート対応・案1）。12/18 に満腹ミックス→「満腹メンチ」（元赤坂・佐藤）、特製メンチカツ→「満腹メンチ」（六本木・大串）の押し間違いで現金差異が続いた。満腹メンチは今日作っていない弁当。★レジ v3.26 と同じ献立連動（getMenuSelections＋getMenuMeta・海苔弁系と満腹系だけ・定番は畳まない・献立不明/全滅なら畳まない・数が入っている商品は畳まない）。畳んだ物は「その他」を開けば入れられ、黄色の注意書きが出る。GAS変更なし。 -->
 <!-- driver v8.66 (2026-12-17) 【エリア別マトリクスの拠点の並び／メイン拠点の表】社長指示。★並び＝お茶の水：神保町・神田スク・お茶・茶2・茶3／赤坂：Biz が最初でパソナ・パソナ②が最後／神谷：神谷町・森ビル・虎②〜／芝：芝パーク・芝②〜／銀座はそのまま。拠点マスタの「表示順」は配分表・シフトにも効くので触らず、この画面の中だけで並べ替える（AREA_MATRIX_ORDER_）。★戸賀崎智信さんだけ、自分のエリアのすぐ下に「メイン拠点」（他エリアのレベル1）を1枚で出す（決定A案）。GAS変更なし。 -->
 <!-- driver v8.65 (2026-12-17) 【移動の二重登録を止める】社長決定A。12/16 京橋で、登録済みなのに通信が切れて「エラー」と出て送り直し→2件になった。★送信ごとに番号を付け、エラー後の送り直しは1件にまとめる（mvPost_）★10分以内の同じ内容は「もう1回登録しますか？」と聞く。対象＝置く・下げる・回収・2次に置く・通常の移動。要メインGAS v2026-12-17b。 -->
 <!-- driver v8.64 (2026-12-17) 【「本日の移動」をいつも見せる】12/16 銀座から「取り消せない」と連絡。車を持つ人の移動タブでは「本日の移動」（［取消］のある一覧）が［▼ 通常の拠点間移動をする］の中に畳まれていて見つけられなかった。★畳みの外に出した（当日分だけ・社長決定＝前日分は取り消せなくて良い）。 -->
@@ -2808,7 +2809,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.66';
+var DRIVER_VER_ = '8.67';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3718,6 +3719,7 @@ async function init() {
     const driverStateRes  = collectionRes.driverStateRes || { collected: [], inactive: [] };
     state.locations = masterRes.locations || [];
     state.products  = sortProductsForDisplay_(masterRes.products  || []);
+    drvLoadMenu_().catch(() => {});                            // ★v8.67 今日の献立（移動の一覧を絞る・待たない）
     state.staffList = masterRes.staffList || [];               // ★ NEW
     state.driverColors = colorsRes || {};                      // ★ NEW
     state.todayAssignment = {};                                // ★ NEW
@@ -8058,13 +8060,46 @@ function populateMoveLocations_(selectEl, opts) {
     .map(l => `<option value="${_esc(l.id)}">${_esc(l.name)}</option>`)
     .join('');
 }
+/* ★2026-12-18 v8.67【今日の献立に無い弁当を「その他」にしまう】社長決定（アラート対応・案1）。
+   12/18 に名前の似た弁当の押し間違いが続いた：元赤坂へ満腹ミックスを置いたのに「満腹メンチ」で登録（佐藤）／
+   六本木の回収で特製メンチカツを「満腹メンチ」で登録（大串）。満腹メンチは今日作っていない弁当だった。
+   移動・補充・回収の一覧がマスタの全商品（約38品）をそのまま並べていたため、隣の行に指が落ちた。
+   ★レジ（register v3.26）と同じ材料・同じ判定：献立表（getMenuSelections＋getMenuMeta）で
+     日替わり2カテゴリー（海苔弁系・満腹系）のうち、今日の献立にも定番にも無い物だけを畳む。
+     全六・他社・お茶は献立の管理外なので畳まない（全六の肉は現場で決める運用）。
+   ★隠す側に倒れない：献立が取れない日は何も畳まない／日替わりが全滅する時も畳まない／
+     既に数が入っている商品（到着の登録など）は畳まない。畳んだ物も「その他」を開けば入れられる。 */
+const DRV_MENU_CATS_ = ['海苔弁系', '満腹系'];
+let drvMenu_ = { date: '', active: null, teiban: [] };
+async function drvLoadMenu_() {
+  const date = getDateStrOffset_(0);
+  if (drvMenu_.date === date && Array.isArray(drvMenu_.active)) return;
+  const getJson = url => fetch(url + '&_cb=' + Date.now(), { redirect: 'follow' }).then(r => r.json()).catch(() => null);
+  const [sel, meta] = await Promise.all([
+    getJson(`${GAS_URL}?action=getMenuSelections&date=${encodeURIComponent(date)}`),
+    getJson(`${GAS_URL}?action=getMenuMeta`),
+  ]);
+  const teiban = (meta && meta.ok && Array.isArray(meta.teibanProductIds)) ? meta.teibanProductIds.map(String) : [];
+  const active = (sel && sel.ok !== false && Array.isArray(sel.active) && sel.active.length) ? sel.active.map(String) : null;
+  drvMenu_ = { date: date, active: active, teiban: teiban };
+}
+function _moveOffMenuSet_() {
+  const off = new Set();
+  if (drvMenu_.date !== getDateStrOffset_(0) || !Array.isArray(drvMenu_.active)) return off;
+  const keep = new Set(drvMenu_.active.concat(drvMenu_.teiban));
+  const managed = _moveNonTeaProducts_().filter(p => DRV_MENU_CATS_.indexOf(String(p.category || '').trim()) >= 0);
+  managed.forEach(p => { if (!keep.has(String(p.id))) off.add(String(p.id)); });
+  if (managed.length > 0 && off.size >= managed.length) return new Set();   // 全滅ガード
+  return off;
+}
 function renderMoveProducts_(containerId, presetQtys) {
   const box = document.getElementById(containerId);
   if (!box) return;
   const preset = presetQtys || {};
   const list = _moveNonTeaProducts_();
   if (list.length === 0) { box.innerHTML = '<p class="mv-empty">商品がありません</p>'; return; }
-  box.innerHTML = list.map(p => {
+  const off = _moveOffMenuSet_();
+  const row = p => {
     const v = preset[p.id] ? String(preset[p.id]) : '';
     return `
       <div class="mv-prod-row">
@@ -8073,7 +8108,19 @@ function renderMoveProducts_(containerId, presetQtys) {
                data-pid="${_esc(p.id)}" value="${v}"
                oninput="this.classList.toggle('filled',(parseInt(this.value,10)||0)>0)">
       </div>`;
-  }).join('');
+  };
+  const isOff = p => off.has(String(p.id)) && !(Number(preset[p.id]) > 0);
+  const main = list.filter(p => !isOff(p));
+  const rest = list.filter(isOff);
+  box.innerHTML = main.map(row).join('')
+    + (rest.length ? `
+      <details class="mv-offmenu" style="margin-top:8px;">
+        <summary style="padding:8px 2px;color:#888;font-size:13px;cursor:pointer;">その他（今日の献立に無い弁当 ${rest.length}品）</summary>
+        <div style="background:#FFF8E1;border-radius:6px;padding:2px 6px;">
+          <p style="margin:6px 2px;font-size:12px;color:#B26A00;">⚠ 今日は作っていない弁当です。名前の似た弁当と間違えていないか確かめてください。</p>
+          ${rest.map(row).join('')}
+        </div>
+      </details>` : '');
 }
 function collectMoveQtys_(containerId) {
   const m = {};
