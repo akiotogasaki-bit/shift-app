@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.68 (2026-12-18) 【配分表の後半に平河町】社長「配分表（盛り出し順の前半・後半の2枚）の後半に、平河町を入れて」。★平河町を赤坂計から外し、後半（②）に1列で出す（HB_SOLO2_）。表示だけの修正。 -->
 <!-- kanri.html v4.67 (2026-12-17) 【メンチを拠点ごとに】社長「配分表にはメンチは普通に拠点毎で入れれるように、あさひめは車載に載せて」。★配分調整②のメンチの行は拠点のマスに数が出て手で直せる（合計は「拠点＋車載 / 総数」・合わない時だけ赤）。★配分表（新旧とも）はGASが返す拠点の数をそのまま出す。★あさひめ2品は今までどおり車載だけ。GAS v2026-12-17 とセット。 -->
 <!-- kanri.html v4.66 (2026-12-16) 【当日の仕込み表：目玉焼きをプレートの枚数で】社長「1枚のプレートで14個焼ける。プレート何枚プラス何個かを表示」→A案。★当日のスチコン前の紙の目玉焼き（SHK025）のカードを「6枚＋6個」＋小さく「1枚14個・卵 90個」に。割り切れる日は「6枚」だけ、14個未満は個数だけ。1枚の個数は S4_T_PLATE。翌日の紙・ほかの玉子は変更なし。GAS変更なし。 -->
 <!-- kanri.html v4.65 (2026-12-16) 【盛り出し時刻：配達は等級×米の6色】社長「等級で白米玄米を濃い色と薄い色で２色で表示」「配達は合計６色」「イで白米は白」。★配達は行全体を1色で塗る＝色の種類が等級（梅＝橙・竹＝緑・松＝紫）、濃さが米（白米＝薄い・玄米＝濃い）。等級なしは灰色の薄い／濃い。★拠点分は白米＝白地・玄米＝薄い茶（両方ある行は玄米の個数のマスだけ）。時刻・個数の計算は変更なし。GAS変更なし。 -->
@@ -2626,7 +2627,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.67'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.68'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -5690,6 +5691,7 @@ const HB_HUE_ = ['#e8590c','#1971c2','#2f9e44','#c2255c','#7048e8','#e67700','#0
 const HB_RICE_COLOR_ = { '白': { bg: '#e3f2fd', bar: '#1e88e5' }, '玄': { bg: '#f1e3d3', bar: '#8a5a2b' } };
 const HB_NOCOLOR_ = /カツ重|かつ重/;
 const HB_KEEP_ = ['Bizタワー', 'パソナ', '銀座'];   // エリア計に入れず前半に1列（古い配分表 AR_KEEP_LOCS_ と同じ）
+const HB_SOLO2_ = ['平河町'];   // ★v4.68 エリア計に入れず後半（②）に1列（社長 2026-12-18「配分表の後半に平河町を入れて」）
 const HB_VEH_ = ['L901', 'L904', 'L905'];           // 1枚目に出す車（芝・神谷・お茶）。赤坂・銀座の車はエリア計に入る
 const HB_ORDER_ = ['満腹','メンチカツ','鯖から','カキフライ','カキハン','エビハン','生姜焼き','茄子味噌','全六鮭'];
 
@@ -5742,7 +5744,7 @@ function hbBuildHTML(d, s2, colorMap) {
   const fold = l => {
     if (l.id === 'L903') return '赤坂';
     if (l.id === 'L902') return '銀座';
-    if (HB_KEEP_.indexOf(l.name) >= 0 || l.isOkiben || /^L[89]/.test(l.id)) return '';
+    if (HB_KEEP_.indexOf(l.name) >= 0 || HB_SOLO2_.indexOf(l.name) >= 0 || l.isOkiben || /^L[89]/.test(l.id)) return '';
     return (l.area === '赤坂' || l.area === '銀座') ? l.area : '';
   };
   const members = { '赤坂': [], '銀座': [] };
