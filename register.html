@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.89 (2026-12-18) 【移動の確認帯に商品名が出ない（P009×1 と番号で出た）】社長「商品名が出てない」。12/18 元赤坂で、佐藤さんが満腹ミックスを「満腹メンチ」で補充登録→満腹メンチは今日の一覧から外れているので名前が引けず番号のまま出た。★名前は売り止め・献立で絞る前の原本（allProducts）から引く★白米・玄米を（白）（玄）で付ける★今日の一覧に無い商品は赤字「（今日の献立に無い）」＋「名前の似た弁当の間違いかもしれません。違えば［違う］」の注意。表示だけ・GAS変更なし＝告知なし。 -->
 <!-- register v3.88 (2026-12-18) 【レジの記録の送り先を Firebase に（M3 の切り替え・スイッチ regRelay）】社長「Firebaseへの移行は進めていい。販売員が入力しなくするのはまだいい」。★開始・納品数・販売・取消を Firebase が先に受け、シート（GAS）へは Firebase が順番に写す（1〜2秒で返事・混雑で落ちても Firebase が送り直す）。★スイッチが切の時・Firebase が受けられない時は今までどおりレジが GAS に直接送る（同じ番号を付けるので両方届いても1回だけ）。★届かなかった販売は端末に控えて当日中は送り直す（今までは投げっぱなしだった）。★画面・入力・締めは変わらない＝告知なし。要: メインGAS v2026-12-18（fbRelayBatch）・Firebase 2026-12-18（relay.js）。 -->
 <!-- register v3.87 (2026-12-17) 【別の拠点の人も「◯◯（2次）」を開ける／ドライバーが開けたレジはお金と在庫を確かめてから売る】社長決定A（12/16 平河町の販売員が浜松町2次に入れなかった・お茶の水は金庫も在庫も確かめずに交代した）。★① 二次販売レジの一覧に、今日1次を開けた拠点の「◯◯（2次）」（L0xx_2）を足した。同じ場所にセカンドがある拠点は出さない。締め済み・1次の販売員がその場で続けている2次は選べない。ギャラはセカンドと同じ額。1次が締めたら残りの受け取りが出る。★② 社員・ドライバーが開けたレジに販売員が入ったら、お金と商品ごとの残りを確かめるまで販売画面に進めない（openTkCheck_）。まだ売れていなければ開始金を、売れた後なら差だけを記録。在庫は納品数で合わせる。要 メインGAS v2026-12-17d（getSecondOpen の by/switched・takeoverCheck）。 -->
 <!-- register v3.86 (2026-12-17) 【レジが初期状態に戻っても自分の売上を戻す】社長決定A（12/16 虎ノ門②：67個打った端末が空になり、入り直したら0個から数え始め、0個で自動確定）。★拠点を選んだ時、端末が0個で、本部（販売中ログ）に自分が今日ここで打った分があれば、数・現金・PayPay・クーポン・商品別を戻す。読めなかった時は締めの前に取り直す（resumeGateBeforeClose_）。★戻した分は会計履歴には出ない＝1件ずつの取消はできない。要 メインGAS v2026-12-17c（getTodayStart の mine）。 -->
@@ -4114,11 +4115,30 @@ async function loadMoveConfirms_(force) {
     renderMoveConfirmBanner_();
   } catch (e) { console.warn('移動の確認の取得に失敗:', e); }
 }
+/* ★2026-12-18 v3.89 名前は売り止め・献立で絞る前の原本（allProducts）から引く。
+   12/18 元赤坂で「P009×1・P019×1」と番号で出た＝満腹メンチは今日の一覧から外れていたため。
+   今日の一覧に無い商品は赤字で「（今日の献立に無い）」を付け、帯の上にも注意を出す（renderMoveConfirmBanner_）。
+   白米・玄米の区別も付ける（表示名は「銀しゃけ」だけでどちらの米か分からなかった）。 */
+function mvcProdLabel_(p) {
+  const full = String(p.name || '');
+  const short = p.displayName || full;
+  const rice = full.indexOf('玄米') >= 0 ? '玄' : (full.indexOf('白米') >= 0 ? '白' : '');
+  return rice && short.indexOf(rice + '米') < 0 ? `${short}（${rice}）` : short;
+}
+function mvcOffMenuIds_(qty) {
+  if (IS_2ND) return [];   // 二次販売レジは300円・500円の2品だけ＝弁当のIDで届く移動を全部「無い」と言ってしまう
+  if (!(state.products || []).length) return [];   // 一覧がまだ無い時は何も言わない
+  const on = new Set((state.products || []).map(p => String(p.id)));
+  return Object.keys(qty || {}).filter(k => Number(qty[k]) > 0 && !on.has(String(k)));
+}
 function mvcQtyText_(qty) {
   const names = {};
-  (state.products || []).forEach(p => { names[p.id] = p.displayName || p.name; });
+  (state.allProducts || []).concat(state.products || []).forEach(p => { names[p.id] = mvcProdLabel_(p); });
+  const off = new Set(mvcOffMenuIds_(qty));
   return Object.keys(qty || {}).filter(k => Number(qty[k]) > 0)
-    .map(k => `${escHo_(names[k] || k)}×${Number(qty[k])}`).join('・');
+    .map(k => off.has(String(k))
+      ? `<b style="color:#C0392B;">${escHo_(names[k] || k)}×${Number(qty[k])}（今日の献立に無い）</b>`
+      : `${escHo_(names[k] || k)}×${Number(qty[k])}`).join('・');
 }
 function renderMoveConfirmBanner_() {
   const box = document.getElementById('mvc-banner');
@@ -4136,6 +4156,9 @@ function renderMoveConfirmBanner_() {
         return `<div style="background:#FFF6D5;color:#222;padding:8px 14px;font-size:13px;border-bottom:1px solid #E8D58A;`
           + `display:flex;align-items:center;justify-content:space-between;gap:8px;">`
           + `<span style="line-height:1.4;">${head}<br><span style="font-size:12px;">${mvcQtyText_(it.qty)}</span>`
+          + (mvcOffMenuIds_(it.qty).length
+              ? `<br><span style="font-size:12px;color:#C0392B;font-weight:700;">⚠ 今日作っていない弁当が入っています。名前の似た弁当の間違いかもしれません。実物を見て、違えば［違う］を押してください。</span>`
+              : '')
           + (it.driver ? `<span style="font-size:11px;opacity:.7;">（${escHo_(it.driver)}）</span>` : '') + `</span>`
           + `<span style="display:flex;gap:6px;flex-shrink:0;">`
           + (mvcSending[mvcKey_(it)]
@@ -5170,7 +5193,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.88';
+var REG_VER_ = 'v3.89';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
