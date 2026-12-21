@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68 (2026-12-22) 【今日どこにも予定の無い弁当も「その他」にしまう】社長決定A（アラート対応 12/21：エビフライ・ハンバーグをカキフライ・ハンバーグと取り違え）。移動・補充・回収・到着の一覧で、献立に無い物（v8.67）に加えて、配分（G列・車載含む）に今日1個も無い弁当も畳む。材料はメインGAS getPlannedDelivery の anyPlanPids/keepPids（v2026-12-22）。お茶・他社・配分外は畳まない／予定が取れない日・全滅する時は畳まない／数が入っている物は畳まない。車載の積込は元から「配分表に無い商品」を閉じているので変更なし。 -->
 <!-- driver v8.67 (2026-12-18) 【移動・補充・回収の一覧で、今日の献立に無い弁当を「その他」にしまう】社長決定（アラート対応・案1）。12/18 に満腹ミックス→「満腹メンチ」（元赤坂・佐藤）、特製メンチカツ→「満腹メンチ」（六本木・大串）の押し間違いで現金差異が続いた。満腹メンチは今日作っていない弁当。★レジ v3.26 と同じ献立連動（getMenuSelections＋getMenuMeta・海苔弁系と満腹系だけ・定番は畳まない・献立不明/全滅なら畳まない・数が入っている商品は畳まない）。畳んだ物は「その他」を開けば入れられ、黄色の注意書きが出る。GAS変更なし。 -->
 <!-- driver v8.66 (2026-12-17) 【エリア別マトリクスの拠点の並び／メイン拠点の表】社長指示。★並び＝お茶の水：神保町・神田スク・お茶・茶2・茶3／赤坂：Biz が最初でパソナ・パソナ②が最後／神谷：神谷町・森ビル・虎②〜／芝：芝パーク・芝②〜／銀座はそのまま。拠点マスタの「表示順」は配分表・シフトにも効くので触らず、この画面の中だけで並べ替える（AREA_MATRIX_ORDER_）。★戸賀崎智信さんだけ、自分のエリアのすぐ下に「メイン拠点」（他エリアのレベル1）を1枚で出す（決定A案）。GAS変更なし。 -->
 <!-- driver v8.65 (2026-12-17) 【移動の二重登録を止める】社長決定A。12/16 京橋で、登録済みなのに通信が切れて「エラー」と出て送り直し→2件になった。★送信ごとに番号を付け、エラー後の送り直しは1件にまとめる（mvPost_）★10分以内の同じ内容は「もう1回登録しますか？」と聞く。対象＝置く・下げる・回収・2次に置く・通常の移動。要メインGAS v2026-12-17b。 -->
@@ -2809,7 +2810,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.67';
+var DRIVER_VER_ = '8.68';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -8082,6 +8083,27 @@ async function drvLoadMenu_() {
   const teiban = (meta && meta.ok && Array.isArray(meta.teibanProductIds)) ? meta.teibanProductIds.map(String) : [];
   const active = (sel && sel.ok !== false && Array.isArray(sel.active) && sel.active.length) ? sel.active.map(String) : null;
   drvMenu_ = { date: date, active: active, teiban: teiban };
+  // ★2026-12-22 v8.68 今日どこかに予定がある商品（anyPlanPids は拠点に関係なく全拠点の集計＝loc は何でもよい）
+  try {
+    const pd = await getJson(`${GAS_URL}?action=getPlannedDelivery&date=${encodeURIComponent(date)}&loc=L001`);
+    if (pd && pd.ok && Array.isArray(pd.anyPlanPids) && pd.anyPlanPids.length) {
+      drvPlanAny_ = { date: date, any: pd.anyPlanPids.map(String), keep: (pd.keepPids || []).map(String) };
+    }
+  } catch (e) {}
+}
+/* ★2026-12-22 v8.68【今日どこにも予定の無い弁当も「その他」にしまう】社長決定A（アラート対応 12/21：
+   エビフライ・ハンバーグを芝パーク②・茶3・お茶の水がカキフライ・ハンバーグと取り違えた。どの拠点にも予定が無かった）。
+   献立では「作る」扱いでも、配分（G列・車載含む）に1個も無い弁当は今日は存在しない。
+   お茶・他社・配分外（keepPids）は拠点の数を決めない商品なので畳まない。予定が取れない日・全滅する時は畳まない。 */
+let drvPlanAny_ = { date: '', any: null, keep: [] };
+function _moveNoPlanSet_() {
+  const off = new Set();
+  if (drvPlanAny_.date !== getDateStrOffset_(0) || !Array.isArray(drvPlanAny_.any)) return off;
+  const any = new Set(drvPlanAny_.any), keep = new Set(drvPlanAny_.keep);
+  const list = _moveNonTeaProducts_();
+  list.forEach(p => { const id = String(p.id); if (!any.has(id) && !keep.has(id)) off.add(id); });
+  if (list.length > 0 && off.size >= list.length) return new Set();   // 全滅ガード
+  return off;
 }
 function _moveOffMenuSet_() {
   const off = new Set();
@@ -8099,6 +8121,7 @@ function renderMoveProducts_(containerId, presetQtys) {
   const list = _moveNonTeaProducts_();
   if (list.length === 0) { box.innerHTML = '<p class="mv-empty">商品がありません</p>'; return; }
   const off = _moveOffMenuSet_();
+  _moveNoPlanSet_().forEach(id => off.add(id));   // ★v8.68 今日どこにも予定の無い弁当
   const row = p => {
     const v = preset[p.id] ? String(preset[p.id]) : '';
     return `
@@ -8115,9 +8138,9 @@ function renderMoveProducts_(containerId, presetQtys) {
   box.innerHTML = main.map(row).join('')
     + (rest.length ? `
       <details class="mv-offmenu" style="margin-top:8px;">
-        <summary style="padding:8px 2px;color:#888;font-size:13px;cursor:pointer;">その他（今日の献立に無い弁当 ${rest.length}品）</summary>
+        <summary style="padding:8px 2px;color:#888;font-size:13px;cursor:pointer;">その他（今日の献立・予定に無い弁当 ${rest.length}品）</summary>
         <div style="background:#FFF8E1;border-radius:6px;padding:2px 6px;">
-          <p style="margin:6px 2px;font-size:12px;color:#B26A00;">⚠ 今日は作っていない弁当です。名前の似た弁当と間違えていないか確かめてください。</p>
+          <p style="margin:6px 2px;font-size:12px;color:#B26A00;">⚠ 今日は作っていない・どこにも予定の無い弁当です。名前の似た弁当と間違えていないか確かめてください。</p>
           ${rest.map(row).join('')}
         </div>
       </details>` : '');
