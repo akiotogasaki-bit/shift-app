@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.90 (2026-12-22) 【今日どこにも予定の無い弁当を「その他」にたたむ】社長決定A（アラート対応 12/21：エビフライ・ハンバーグを芝パーク②・茶3・お茶の水がカキフライ・ハンバーグと取り違えて納品数に入れた。どの拠点にも予定が無い弁当だった）。★基準＝GAS getPlannedDelivery の anyPlanPids（今日1拠点でも G列が1以上の商品・車載を含む）。ここに無い商品は ①納品数の入力で一番下の「その他」にしまう（開けば入れられ、黄色の注意が出る）②納品数の確認から消す（0個のもの）③販売画面から隠す（「隠れている商品も出す」で出る）。★たたまない物＝お茶・他社・配分外（keepPids）・2次・この拠点の予定>0・届いた/売れた/移動で来た物。予定が取れない日・古いGAS（anyPlanPids 無し）・全部たたむことになる日は1品もたたまない。在庫の編集モード・締め後の修正画面は今までどおり全部出す（逃げ道）。要: メインGAS v2026-12-22（anyPlanPids/keepPids）。販売員の画面が変わる＝告知あり。 -->
 <!-- register v3.89 (2026-12-18) 【移動の確認帯に商品名が出ない（P009×1 と番号で出た）】社長「商品名が出てない」。12/18 元赤坂で、佐藤さんが満腹ミックスを「満腹メンチ」で補充登録→満腹メンチは今日の一覧から外れているので名前が引けず番号のまま出た。★名前は売り止め・献立で絞る前の原本（allProducts）から引く★白米・玄米を（白）（玄）で付ける★今日の一覧に無い商品は赤字「（今日の献立に無い）」＋「名前の似た弁当の間違いかもしれません。違えば［違う］」の注意。表示だけ・GAS変更なし＝告知なし。 -->
 <!-- register v3.88 (2026-12-18) 【レジの記録の送り先を Firebase に（M3 の切り替え・スイッチ regRelay）】社長「Firebaseへの移行は進めていい。販売員が入力しなくするのはまだいい」。★開始・納品数・販売・取消を Firebase が先に受け、シート（GAS）へは Firebase が順番に写す（1〜2秒で返事・混雑で落ちても Firebase が送り直す）。★スイッチが切の時・Firebase が受けられない時は今までどおりレジが GAS に直接送る（同じ番号を付けるので両方届いても1回だけ）。★届かなかった販売は端末に控えて当日中は送り直す（今までは投げっぱなしだった）。★画面・入力・締めは変わらない＝告知なし。要: メインGAS v2026-12-18（fbRelayBatch）・Firebase 2026-12-18（relay.js）。 -->
 <!-- register v3.87 (2026-12-17) 【別の拠点の人も「◯◯（2次）」を開ける／ドライバーが開けたレジはお金と在庫を確かめてから売る】社長決定A（12/16 平河町の販売員が浜松町2次に入れなかった・お茶の水は金庫も在庫も確かめずに交代した）。★① 二次販売レジの一覧に、今日1次を開けた拠点の「◯◯（2次）」（L0xx_2）を足した。同じ場所にセカンドがある拠点は出さない。締め済み・1次の販売員がその場で続けている2次は選べない。ギャラはセカンドと同じ額。1次が締めたら残りの受け取りが出る。★② 社員・ドライバーが開けたレジに販売員が入ったら、お金と商品ごとの残りを確かめるまで販売画面に進めない（openTkCheck_）。まだ売れていなければ開始金を、売れた後なら差だけを記録。在庫は納品数で合わせる。要 メインGAS v2026-12-17d（getSecondOpen の by/switched・takeoverCheck）。 -->
@@ -2665,7 +2666,65 @@ function noPlanHiddenIds_() {
     if (Number(dc[p.id]) > 0 || Number(ps[p.id]) > 0) return;   // 届いた／売れた拠点には必ず出す
     off.add(String(p.id));
   });
+  try { noPlanFoldIds_().forEach(id => off.add(id)); } catch (e) {}   // ★v3.90 今日どこにも予定の無い弁当
   return off;
+}
+
+// ★2026-12-22 v3.90 今日どこにも予定の無い弁当（社長決定A）。隠す条件が揃わない時は必ず空集合。
+function noPlanFoldIds_() {
+  const empty = new Set();
+  if (IS_2ND || sd2ndActive_()) return empty;            // 2次は予定の作りが違う（二次販売納品）
+  const pf = state.planFold;
+  if (!pf || pf.date !== ppToday() || !Array.isArray(pf.any) || pf.any.length === 0) return empty;   // 予定が取れていない
+  const anyS = new Set(pf.any.map(String));
+  const keep = new Set((pf.keep || []).map(String));
+  Object.keys(state.plannedExcluded || {}).forEach(k => keep.add(String(k)));
+  const pl = state.plannedDelivery || {};
+  const dc = state.deliveryCount || {};
+  const ps = state.productSales  || {};
+  const mv = state.moveAdj       || {};
+  const base = (Array.isArray(state.allProducts) && state.allProducts.length)
+             ? state.allProducts
+             : (Array.isArray(state.products) ? state.products : []);
+  const off = new Set();
+  let cand = 0;
+  base.forEach(p => {
+    if (!p) return;
+    const id = String(p.id);
+    if (String(p.name || '').indexOf('お茶') >= 0 || is2ndProd_(p)) return;
+    cand++;
+    if (anyS.has(id) || keep.has(id)) return;
+    if (Number(pl[id]) > 0 || Number(dc[id]) > 0 || Number(ps[id]) > 0 || (Number(mv[id]) || 0) !== 0) return;   // 届いた／売れた／移動で来た物は必ず出す
+    off.add(id);
+  });
+  if (cand > 0 && off.size >= cand) return empty;   // 全滅ガード（予定の中身がこのレジの商品と噛み合っていない）
+  return off;
+}
+
+// 納品数の入力欄のうち、予定の無い物を一番下の「その他」へしまう（何度呼んでも同じ結果）
+function foldDeliveryInputs_() {
+  const box = document.getElementById('delivery-inputs');
+  if (!box) return;
+  const old = box.querySelector('details.np-fold');
+  if (old) { old.querySelectorAll('.form-row[data-pid]').forEach(r => box.insertBefore(r, old)); old.remove(); }
+  if (state.showOffMenu) return;
+  const fold = noPlanFoldIds_();
+  if (!fold.size) return;
+  const rows = Array.from(box.querySelectorAll('.form-row[data-pid]')).filter(r => {
+    if (!fold.has(String(r.dataset.pid))) return false;
+    const inp = r.querySelector('input');
+    return !(inp && Number(inp.value) > 0);   // 数が入っている物はしまわない
+  });
+  if (!rows.length) return;
+  const det = document.createElement('details');
+  det.className = 'np-fold';
+  det.style.marginTop = '8px';
+  det.innerHTML = `<summary style="padding:8px 2px;color:#888;font-size:13px;cursor:pointer;">その他（今日の予定に無い弁当 ${rows.length}品）</summary>`
+    + `<div class="np-fold-body" style="background:#FFF8E1;border-radius:6px;padding:2px 6px;">`
+    + `<p style="margin:6px 2px;font-size:12px;color:#B26A00;">⚠ 今日はどの拠点にも予定の無い弁当です。名前の似た弁当と間違えていないか確かめてください。</p></div>`;
+  const body = det.querySelector('.np-fold-body');
+  rows.forEach(r => body.appendChild(r));
+  box.appendChild(det);
 }
 
 // 「隠れている商品も出す」を押していない状態での件数（案内バーの文言に使う）
@@ -3153,7 +3212,7 @@ function renderDeliveryInputs() {
   //   ⚠ v3.23 でここに置いていた「カードを隠して配分表を取りに行かない」早期returnは削除した。
   const container = document.getElementById('delivery-inputs');
   container.innerHTML = state.products.map(p => `
-    <div class="form-row">
+    <div class="form-row" data-pid="${p.id}">
       <span class="form-label">${formLabel_(p)}</span>
       <input type="number" class="form-input" id="delivery-${p.id}" placeholder="0" inputmode="numeric" min="0">
       <span class="form-unit">個</span>
@@ -3279,6 +3338,10 @@ async function loadPlannedDelivery(_attempt) {
     //   既定値は入れず、「配分表と違います」の判定からも外す（GAS _dapDiffSummary_ と同じ規則）。
     state.plannedExcluded = {};
     (j.excludedPids || []).forEach(pid => { state.plannedExcluded[String(pid)] = true; });
+    // ★v3.90 今日どこかに予定がある商品（古いGASは返さない＝たたまない）
+    state.planFold = Array.isArray(j.anyPlanPids)
+      ? { date: ppToday(), any: j.anyPlanPids.map(String), keep: (j.keepPids || []).map(String) }
+      : null;
     Object.keys(state.plannedDelivery).forEach(pid => {
       const el = document.getElementById(`delivery-${pid}`);
       if (!el) return;
@@ -3297,6 +3360,7 @@ async function loadPlannedDelivery(_attempt) {
       }
       note.style.display = 'block';
     }
+    try { foldDeliveryInputs_(); } catch (e) { console.warn('foldDeliveryInputs_', e); }   // ★v3.90
     if (typeof saveState === 'function') { try { saveState(); } catch (e) {} }
     finishPlannedDelivery_();
   } catch (e) {
@@ -3408,7 +3472,8 @@ function showConfirm() {
   const teaIds = state.products.filter(p => p.name.includes('お茶')).map(p => p.id);
   const list = document.getElementById('confirm-delivery-list');
   // ★2026-08-15 v3.25 二次販売も納品数を確認する（通常拠点と同じ画面に戻した）
-  list.innerHTML = state.products.map(p => {
+  const npFold = (() => { try { return noPlanFoldIds_(); } catch (e) { return new Set(); } })();   // ★v3.90 予定の無い0個の弁当は出さない
+  list.innerHTML = state.products.filter(p => !(npFold.has(String(p.id)) && !(Number(state.deliveryCount[p.id]) > 0))).map(p => {
     const count = state.deliveryCount[p.id] || 0;
     const isTea = teaIds.includes(p.id);
     return `
@@ -4878,6 +4943,9 @@ function saveState() {
       makanaiDetail:   state.makanaiDetail   || {},
       moveAdj:         state.moveAdj         || {},
       movePending:     state.movePending     || {},
+      planFold:        state.planFold        || null,   // ★v3.90 予定の無い弁当をたたむ判定
+      plannedDelivery: state.plannedDelivery || null,
+      plannedExcluded: state.plannedExcluded || {},
       savedAt:       new Date().toISOString(),
     };
     localStorage.setItem(STATE_KEY, JSON.stringify(save));   // ★2026-08-13 二次販売レジは別キー
@@ -4929,6 +4997,9 @@ function restoreState() {
     state.makanaiDetail   = save.makanaiDetail   || {};
     state.moveAdj         = save.moveAdj         || {};
     state.movePending     = save.movePending     || {};
+    if (save.planFold) state.planFold = save.planFold;                       // ★v3.90
+    if (save.plannedDelivery && !state.plannedDelivery) state.plannedDelivery = save.plannedDelivery;
+    if (save.plannedExcluded && !(state.plannedExcluded && Object.keys(state.plannedExcluded).length)) state.plannedExcluded = save.plannedExcluded;
     state.residualCount   = Object.keys(state.residualDetail)
                               .reduce((s, k) => s + (Number(state.residualDetail[k]) || 0), 0);
     // ★2026-08-18 v3.26 復元した納品数・販売数を見てから絞り込みをやり直す。
@@ -5193,7 +5264,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.89';
+var REG_VER_ = 'v3.90';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
