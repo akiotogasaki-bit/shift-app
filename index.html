@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- index.html v2026-12-22 調理の希望提出を月〜日の7日分に（社長決定・土日も出せる）。GAS getKitchenSubmitInfo の dates／days が7日分になり closed（休業日＝除外日C列○）が付く。休業日の行は出さず、送る時は空にする。古いGAS（5日分）でもそのまま動く。販売の提出画面は変更なし（休業日の除外と週の飛ばしはGAS側 getNextWeekWeekdays）。要メインGAS v2026-12-22。 -->
 <!-- index.html v2026-08-14 ⑦-a（A案）確定シフトへのディープリンク `?tab=kshift` を追加。★狙い＝kitchen-shift.html を index への転送1枚に置き換えたので（社長決定A案・リッチメニューは触らない）、そこから飛んできた人を**提出フォームではなく確定シフトの画面へ直接着地**させる。これが無いと調理の人は入口分岐 `if (role === '調理') enterKitchenFlow()` で提出フォームに着き、旧 kitchen-shift.html より不便になる（タブを自分で押す必要がある）。★実装＝`detectKshiftMode()`（`?profile=1` と同じ作り。LIFFが `?liff.state=%3Ftab%3Dkshift` で渡す場合も拾う）→ `state.kshiftMode` → 入口分岐の手前で **調理／兼任のときだけ** `openKitchenShift()`。★**確定シフトのタブが出ない属性（販売員ら）では何も起きない**＝従来どおり。パラメータが付かない通常の起動も一切変わらない。★GAS変更なし。 -->
 <!-- index.html v2026-08-04 兼任スタッフが販売の希望を提出できるようにした。原因＝スタッフ設定H列（属性）は値を1つしか持てず、兼任者はH列='調理'のためLIFFの入口が `if (role === '調理') enterKitchenFlow()` で調理フォームに固定され、販売の希望提出画面に一度も辿り着けなかった（2026-08-03にK列＝兼任を見る名簿ゲートは直したが、この入口だけ残っていた）。対処＝getRole のレスポンスに kennin（K列）を追加し、兼任者にだけ「🍳 調理の希望／🏢 販売の希望」の切替バーを screen-select と screen-kitchen-submit の2画面に表示。既定の入口は従来どおりで、兼任でない人の画面・挙動は一切変わらない。旧レスポンス（roleのみ）でも kennin=false に倒れるため、GAS未反映でも壊れない。検証用に ?test=1&role=調理&kennin=1。要メインGAS v2026-08-04（getRoleInfo_）。 -->
 <!-- index.html v2026-08-03 初回登録に「プロフィール登録」画面を追加（販売スタッフのみ）。氏名登録→getRoleで販売員判定→顔写真＋職業・学生＋生年月日（必須）／最寄駅・希望エリア・週何回・備考（任意）を入力。写真は端末側で長辺640px・JPEG q0.8に縮小してbase64送信。保存先＝別SS「販売スタッフ管理表」(1Yh29o…Xg6w / gid=471776451)のA〜J列をそのまま埋め、K=userId・L=顔写真FileId・M=更新日時を右に追加。写真はDrive非公開フォルダ、B列はHYPERLINKのみ。LINE表示名はLIFFプロフィールから自動。要メインGAS v2026-08-03（saveStaffProfile / getStaffProfiles / getStaffPhoto）。 -->
@@ -1856,9 +1857,10 @@ let ksLoading = false;
 
 // サーバーのセル（'HH:MM-HH:MM' | '休' | ''）→ {off,start,end}
 //   入りは固定11項目へスナップ（旧データの非固定値も最寄りへ寄せて初期選択を成立させる）
-function buildKsDaysFromServer(cells) {
+function buildKsDaysFromServer(cells, n) {
   const out = [];
-  for (let i = 0; i < 5; i++) {
+  const cnt = Math.max(5, n || 0);   // ★2026-12-22 月〜日の7日分（古いGASは5日分）
+  for (let i = 0; i < cnt; i++) {
     const v = String((cells && cells[i]) || '').trim();
     if (v && v !== '休' && v.indexOf('-') > 0) {
       const parts = v.split('-');
@@ -1885,8 +1887,9 @@ async function enterKitchenFlow() {
       info = {
         status: 'ok',
         weekTarget: 'TEST',
-        dates: ['6/9(月)', '6/10(火)', '6/11(水)', '6/12(木)', '6/13(金)'],
-        days: ['', '', '', '', ''],
+        dates: ['1/4(月)', '1/5(火)', '1/6(水)', '1/7(木)', '1/8(金)', '1/9(土)', '1/10(日)'],
+        closed: [true, false, false, false, false, false, false],
+        days: ['', '', '', '', '', '', ''],
         submitted: false,
       };
     } else {
@@ -1897,7 +1900,8 @@ async function enterKitchenFlow() {
     state.ksDates = info.dates || [];
     state.ksWeekTarget = info.weekTarget || '';
     state.ksAlreadySubmitted = !!info.submitted;
-    state.ksDays = buildKsDaysFromServer(info.days || []);
+    state.ksClosed = info.closed || [];   // ★2026-12-22 休業日（除外日C列○）は出さない
+    state.ksDays = buildKsDaysFromServer(info.days || [], state.ksDates.length);
 
     renderKitchenForm();
     showScreen('kitchen-submit');
@@ -1911,9 +1915,11 @@ async function enterKitchenFlow() {
 function renderKitchenForm() {
   document.getElementById('ks-user-name').textContent = (state.userName || '') + ' さん（調理）';
 
-  if (state.ksDates.length > 0) {
-    const first = state.ksDates[0];
-    const last  = state.ksDates[state.ksDates.length - 1];
+  // ★2026-12-22 休業日を除いた最初と最後の日
+  const openDates = state.ksDates.filter((_, i) => !ksIsClosed(i));
+  if (openDates.length > 0) {
+    const first = openDates[0];
+    const last  = openDates[openDates.length - 1];
     document.getElementById('ks-week-range').textContent = `対象期間: ${first} 〜 ${last}`;
   }
   document.getElementById('ks-resubmit-notice').style.display = state.ksAlreadySubmitted ? 'block' : 'none';
@@ -1924,6 +1930,7 @@ function renderKitchenForm() {
   list.innerHTML = '';
 
   state.ksDates.forEach((label, i) => {
+    if (ksIsClosed(i)) return;   // ★2026-12-22 休業日は行を出さない
     const day = state.ksDays[i] || { off: true, start: KS_DEFAULT_START, end: KS_DEFAULT_END };
     const startOpts = startList.map(t => `<option value="${t}"${t === day.start ? ' selected' : ''}>${t}</option>`).join('');
     const endOpts   = endList.map(t => `<option value="${t}"${t === day.end ? ' selected' : ''}>${t}</option>`).join('');
@@ -1951,6 +1958,9 @@ function renderKitchenForm() {
   ksUpdateSummary();
 }
 
+// ★2026-12-22 その日が休業日（除外日C列○）か
+function ksIsClosed(i) { return !!(state.ksClosed && state.ksClosed[i]); }
+
 function ksSetOff(i) { state.ksDays[i].off = true;  renderKitchenForm(); }
 function ksSetOn(i)  { state.ksDays[i].off = false; renderKitchenForm(); }
 function ksOnChange(i, field, val) {
@@ -1962,8 +1972,8 @@ function ksOnChange(i, field, val) {
 function ksUpdateSummary() {
   let work = 0;
   let invalid = false;
-  state.ksDays.forEach(d => {
-    if (!d.off) {
+  state.ksDays.forEach((d, i) => {
+    if (!d.off && !ksIsClosed(i)) {
       work++;
       if (ksToMin(d.start) >= ksToMin(d.end)) invalid = true;
     }
@@ -1983,13 +1993,13 @@ function ksUpdateSummary() {
 async function submitKitchen() {
   // バリデーション
   let invalid = false;
-  state.ksDays.forEach(d => {
-    if (!d.off && ksToMin(d.start) >= ksToMin(d.end)) invalid = true;
+  state.ksDays.forEach((d, i) => {
+    if (!d.off && !ksIsClosed(i) && ksToMin(d.start) >= ksToMin(d.end)) invalid = true;
   });
   if (invalid) { toast('終了時刻は開始時刻より後にしてください', 3000); return; }
 
   // 確定シート/希望シートと同じ形式：'HH:MM-HH:MM' または '休'
-  const days = state.ksDays.map(d => d.off ? '休' : (d.start + '-' + d.end));
+  const days = state.ksDays.map((d, i) => ksIsClosed(i) ? '' : (d.off ? '休' : (d.start + '-' + d.end)));
 
   const btn = document.getElementById('ks-btn-submit');
   btn.disabled = true;

@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<!-- kitchen-admin v3.6 (2026-12-22) 土日の希望（社長決定「提出と希望の閲覧まで」）。表の下に「土日の出られる時間（希望）」を出す。GAS getKitchenRequests の weekend／weekendDates を読むだけ。確定のグリッド（月〜金）・保存・通知は変更なし。古いGASでは欄を出さない。 -->
 <!-- kitchen-admin v3.5 (2026-08-04) 「調理スタッフに確定通知が届いていない」の是正。実測（getKitchenNotifyStatus）で 2026-W32 は22名保存済みなのに通知は本間mieko 1名だけ・W31は0名と判明＝「📣一括送信」を押さず「✏️差分送信」だけを使っており、内容が変わらない人には永久に飛ばない状態だった。①週の通知状況バーを新設（通知済み n/N名・最終送信・未通知者名を常時表示）②保存後に未通知が残っていれば通知を促す確認ダイアログ ③送信対象の判定を「変更があった人」→「まだ通知していない人」に変更＝未保存の変更 ∪ 保存済み未通知(state.pending) ∪ 通知履歴に無い出勤者。ボタン名「差分送信」→「未通知へ送信」、バッジの意味も「変更セル数」→「未通知の人数」。 -->
 <!-- kitchen-admin v3.4 (2026-06-20) 提出フォームに 09:00・10:00 を追加したことに対応。自動配置で開始09:00以上は「仕込み」行へ振り分け（時間行に吸着させない／assignDay）。v3.3の終了時刻併記（時間行のみ・B案）は維持。GAS変更なし。 -->
 <!-- kitchen-admin v3.3 (2026-06-15) グリッドのスタッフチップに終了時刻「〜HH:MM」を併記（B案＝終了は「キッチン希望」c.req[d]のレンジから補完／確定は開始のみ保存のため）。時間行のみ付与・仕込み行は名前のみ。希望未提出（社員等）は終了なし。GAS変更なし。 -->
@@ -174,7 +175,10 @@
 
   <div id="grid"></div>
 
-  <footer>お江戸弁当 キッチンシフト管理 v3.5</footer>
+  <!-- ★v3.6 土日の希望（閲覧だけ。確定は月〜金のまま） -->
+  <div id="weekendReq" style="display:none;margin:14px 12px 0;padding:12px;background:#fff;border-radius:12px;border:1px solid #e3e7ec;"></div>
+
+  <footer>お江戸弁当 キッチンシフト管理 v3.6</footer>
 
   <div class="actionbar" id="actionbar" style="display:none;">
     <button class="act save" id="btnSave" onclick="doSave()">💾 保存</button>
@@ -332,6 +336,29 @@ async function apiPost(payload){
 }
 
 /* ───────── UI小物 ───────── */
+/* ★v3.6 土日の希望（「キッチン希望」I=土・J=日）を一覧で出す。閲覧だけ＝確定シフトには入らない */
+function renderWeekendReq(reqR){
+  const box=document.getElementById('weekendReq');
+  const wd=(reqR&&reqR.weekendDates)||[];
+  if(!reqR||!reqR.weekendDates){ box.style.display='none'; return; }   // 古いGAS
+  const cols=[0,1].map(k=>{
+    const list=[];
+    ((reqR.staff)||[]).forEach(s=>{
+      const v=String(((s.weekend)||[])[k]||'').trim();
+      if(v && v!=='休' && v.indexOf('-')>0){ const p=v.split('-'); list.push({name:s.name,start:p[0],end:p[1]}); }
+    });
+    list.sort((a,b)=>toMin(a.start)-toMin(b.start));
+    return list;
+  });
+  let h='<div style="font-weight:800;color:#1A3C5E;margin-bottom:6px;">🗓 土日の出られる時間（希望）</div>';
+  h+='<div style="font-size:11px;color:#777;margin-bottom:8px;">閲覧だけです。上の表（月〜金）には入りません。</div>';
+  [0,1].forEach(k=>{
+    h+='<div style="margin-top:6px;"><span style="font-weight:700;">'+esc(wd[k]||(k?'日':'土'))+'</span>　';
+    h+=cols[k].length?cols[k].map(x=>esc(x.name)+' '+esc(dispTime(x.start))+'〜'+esc(dispTime(x.end))).join('／'):'<span style="color:#999;">出られる人なし</span>';
+    h+='</div>';
+  });
+  box.innerHTML=h; box.style.display='block';
+}
 function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function stripDow(lab){ return String(lab==null?'':lab).replace(/\([^)]*\)/,'').trim(); }
 function setStatus(msg,kind){ const el=document.getElementById('status'); el.textContent=msg||''; el.className='status'+(kind?(' '+kind):''); }
@@ -370,6 +397,7 @@ async function load(){
   document.getElementById('copyAllBtn').style.display='none';
   document.getElementById('actionbar').style.display='none';
   document.getElementById('grid').innerHTML='';
+  document.getElementById('weekendReq').style.display='none';
   document.getElementById('hintLine').textContent='';
   state.notify=null; state.pending={};
   setNotifyBar('load','📣 通知状況を確認中...','');
@@ -423,6 +451,7 @@ async function load(){
     const ds=state.dates;
     document.getElementById('weekRange').textContent=(ds.length>=5?stripDow(ds[0])+' 〜 '+stripDow(ds[4]):state.weekTarget);
     renderGrid();
+    renderWeekendReq(reqR);
     document.getElementById('coverage').style.display='flex';
     document.getElementById('copyAllBtn').style.display='block';
     document.getElementById('actionbar').style.display='flex';
