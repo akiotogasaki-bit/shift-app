@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.92 (2026-12-23) 【タブを価格別に・「全六」の名前をやめる】社長「価格でタブ分けようか。600円、700円、800円と海苔弁の４種」「他社商品タブは残す」。★tabKey_ が単価マスタの価格でタブを決める。★商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。カテゴリーの値は変えていない。 -->
 <!-- register v3.91 (2026-12-22) 【締めの返事を待つ間に売れた分を Firebase に確実に届ける】社長決定A（締めのずれ3つの型の①・12/18 平河町：締めの返事が90秒かかる間に締め後の販売600円を打ち、GAS には入ったが Firebase には1度も届かず M1 不合格）。★Firebase への締め後販売の送り（fbAcFlush_）を15秒で打ち切る・keepalive を外す（返事の来ない1本で送り直しが止まったままになるのを防ぐ）★締めの返事が来た時にも控えに残った締め後の販売を Firebase・GAS へ送り直す。販売員のやることは変わらない＝告知なし。GAS（型②③）は同日のメインGAS 2026-12-22 で別に直す。 -->
 <!-- register v3.90 (2026-12-22) 【今日どこにも予定の無い弁当を「その他」にたたむ】社長決定A（アラート対応 12/21：エビフライ・ハンバーグを芝パーク②・茶3・お茶の水がカキフライ・ハンバーグと取り違えて納品数に入れた。どの拠点にも予定が無い弁当だった）。★基準＝GAS getPlannedDelivery の anyPlanPids（今日1拠点でも G列が1以上の商品・車載を含む）。ここに無い商品は ①納品数の入力で一番下の「その他」にしまう（開けば入れられ、黄色の注意が出る）②納品数の確認から消す（0個のもの）③販売画面から隠す（「隠れている商品も出す」で出る）。★たたまない物＝お茶・他社・配分外（keepPids）・2次・この拠点の予定>0・届いた/売れた/移動で来た物。予定が取れない日・古いGAS（anyPlanPids 無し）・全部たたむことになる日は1品もたたまない。在庫の編集モード・締め後の修正画面は今までどおり全部出す（逃げ道）。要: メインGAS v2026-12-22（anyPlanPids/keepPids）。販売員の画面が変わる＝告知あり。 -->
 <!-- register v3.89 (2026-12-18) 【移動の確認帯に商品名が出ない（P009×1 と番号で出た）】社長「商品名が出てない」。12/18 元赤坂で、佐藤さんが満腹ミックスを「満腹メンチ」で補充登録→満腹メンチは今日の一覧から外れているので名前が引けず番号のまま出た。★名前は売り止め・献立で絞る前の原本（allProducts）から引く★白米・玄米を（白）（玄）で付ける★今日の一覧に無い商品は赤字「（今日の献立に無い）」＋「名前の似た弁当の間違いかもしれません。違えば［違う］」の注意。表示だけ・GAS変更なし＝告知なし。 -->
@@ -2411,7 +2412,7 @@ function sortProductsForDisplay_(list) {
     if (/銀鮭|銀しゃけ/.test(n)) return 1;
     if (n.indexOf('あいもり') >= 0) return 2;
     if (g.indexOf('日替わりのり弁') === 0) return 3;
-    if (/^全六(あり|なし)/.test(n) || /^(豚の生姜焼き|豚肉と茄子の味噌炒め)/.test(n)) return 4;   // ★v3.69 全六鮭の次に肉2品
+    if (/^(全六(あり|なし)|日替わり鮭)/.test(n) || /^(豚の生姜焼き|豚肉と茄子の味噌炒め)/.test(n)) return 4;   // ★v3.69 全六鮭の次に肉2品
     if (n.indexOf('エビフライ・ハンバーグ') >= 0) return 5;
     return 6;
   };
@@ -3638,6 +3639,19 @@ async function ensureStartReported() {
 // ═══════════════════════════════════════════════════════════════
 // CATEGORY TABS（NEW）
 // ═══════════════════════════════════════════════════════════════
+// ★v3.92 (2026-12-23) タブは 海苔弁／600円／700円／800円／他社商品（社長決定）。自社の弁当は単価マスタの価格で決まる。
+//   p.category（単価マスタの値）は変えない＝献立の絞り込み・他社弁当・2次の判定は今までどおり。
+function tabKey_(p) {
+  const c = String((p && p.category) || '').trim();
+  if (c === '海苔弁系') return '海苔弁';
+  if (!c || c === '全' || c === '他社商品' || c === '二次販売') return c;
+  return (Number(p.price) || 0) + '円';
+}
+function tabOrder_(k) {
+  if (k === '海苔弁') return 0;
+  const m = /^(\d+)円$/.exec(k);
+  return m ? Number(m[1]) : (k === '他社商品' ? 90000 : 99999);
+}
 function getCategories() {
   const cats = [];
   // ★2026-09-11 v3.29 配分外（納品の無い試作品）はタブの判定からも外す。
@@ -3645,12 +3659,12 @@ function getCategories() {
   const npOff = noPlanHiddenIds_();
   state.products.forEach(p => {
     if (npOff.has(String(p.id))) return;
-    const c = (p.category || '').trim();
+    const c = tabKey_(p);
     if (!c) return;
     if (c === '全') return; // お茶等は全タブに表示するためここでは除外
     if (!cats.includes(c)) cats.push(c);
   });
-  return cats;
+  return cats.sort((a, b) => tabOrder_(a) - tabOrder_(b));
 }
 
 function renderCategoryTabs() {
@@ -3688,7 +3702,7 @@ function getProductsForActiveTab() {
   const cat = state.activeCategory;
   if (!cat) return src;
   // 該当カテゴリーの商品 + 「全」のお茶を末尾に
-  const inCat = src.filter(p => (p.category || '').trim() === cat);
+  const inCat = src.filter(p => tabKey_(p) === cat);
   const all   = src.filter(p => (p.category || '').trim() === '全');
   return [...inCat, ...all];
 }
@@ -5272,7 +5286,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.91';
+var REG_VER_ = 'v3.92';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });

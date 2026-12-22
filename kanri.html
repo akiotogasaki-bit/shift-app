@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.71 (2026-12-23) 【「全六」の名前をやめる・合計を価格別に】社長「全六なしって商品はもうない。日替わり鮭か生姜焼き・茄子味噌」「600円、700円、800円と海苔弁」。★種類別の合計＝priceCats_（価格は GAS の price）。★仕込みの紙・献立の主菜は「塩麹（日替わり鮭用）」のようにその日の相手の弁当名で出す。中の値（カテゴリー 全六・区分 全六あり/なし）は変えていない。 -->
 <!-- kanri.html v4.70 (2026-12-23) 【仕込み(翌日)を必ず1枚に】12/24分の「ハンバーグ」1行だけが2枚目にあふれた→社長OK。★一括印刷の仕込み(翌日・金曜の土日月合算も)に fit を付けて送り、印刷係（print-server.py の fit_one_page）が2枚になった時だけ97〜76%に縮めて1枚にする。1枚で収まる日は今までの大きさのまま。 -->
 <!-- kanri.html v4.69 (2026-12-23) 【盛り出し時刻を4枚に】社長「今日から盛り出し時刻をいつも4枚にして欲しい」。★一括印刷（📚・毎晩23:40の両方）の盛り出し時刻 3部→4部。部数は _printAllQueue の sched の数。 -->
 <!-- kanri.html v4.68 (2026-12-18) 【配分表の後半に平河町】社長「配分表（盛り出し順の前半・後半の2枚）の後半に、平河町を入れて」。★平河町を赤坂計から外し、後半（②）に1列で出す（HB_SOLO2_）。表示だけの修正。 -->
@@ -2629,7 +2630,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.70'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.71'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -2956,7 +2957,7 @@ body {
   <div class="mn-rules" id="mn-rules">
     <div class="mn-rules-head" id="mn-rules-head">
       <span class="mn-arw">▶</span><span>⚙ ローテ・曜日固定の設定</span>
-      <span class="mn-rules-hint">（海苔弁の回す順番／満腹の曜日割り／全六の主菜／基準日）</span>
+      <span class="mn-rules-hint">（海苔弁の回す順番／満腹の曜日割り／日替わり鮭・生姜焼き・茄子味噌の主菜／基準日）</span>
     </div>
     <div class="mn-rules-body">
       <div class="mn-teiban-box">
@@ -2969,7 +2970,7 @@ body {
         <div class="mn-hint">ここに入れた品目は毎営業日ONになり、配分調整でも0にされません（例：銀しゃけ・あいもり）。</div>
       </div>
       <div class="mn-teiban-box" id="mn-r2-box">
-        <h4 class="mn-h4">🔁 全六系ローテーション（組ごとに1営業日ずつ回る）</h4>
+        <h4 class="mn-h4">🔁 エビ・ハン／カキ・ハン、生姜焼き／茄子味噌のローテーション（組ごとに1営業日ずつ回る）</h4>
         <div id="mn-r2-list"></div>
         <div class="mn-rot-add"><button class="mn-mini" id="mn-r2-addset">＋ 組を追加</button></div>
         <div class="mn-basedate">
@@ -3000,9 +3001,9 @@ body {
         </div>
       </div>
       <div class="mn-zr-box">
-        <h4 class="mn-h4">🍙 全六の主菜（曜日固定／ローテ）</h4>
+        <h4 class="mn-h4">🍙 日替わり鮭・生姜焼き・茄子味噌の主菜（曜日固定／ローテ）</h4>
         <div id="mn-zr-list"></div>
-        <div class="mn-hint">主菜1・主菜2ごとに「曜日固定」か「ローテ」を選びます。ローテは海苔弁と同じ基準日から1営業日ずつ回ります（祝日は飛ばす）。保存していない日はこの値が献立表・仕込み表に出ます。</div>
+        <div class="mn-hint">主菜1が「鮭」の日はその区分が日替わり鮭に、「肉系」の日は生姜焼き・茄子味噌に付きます。主菜1・主菜2ごとに「曜日固定」か「ローテ」を選びます。ローテは海苔弁と同じ基準日から1営業日ずつ回ります（祝日は飛ばす）。保存していない日はこの値が献立表・仕込み表に出ます。</div>
       </div>
       <div class="mn-rules-foot">
         <button class="btn mn-btn-green" id="mn-btn-save-rules">💾 保存してカレンダーに反映</button>
@@ -3252,6 +3253,44 @@ function driverColorStyleAttr(locId, colorMap) {
 function invalidateDriverColorCache(dateStr) {
   if (dateStr) delete driverColorCache[dateStr];
   else Object.keys(driverColorCache).forEach(k => delete driverColorCache[k]);
+}
+
+// ★v4.71 見出しは 海苔弁／600円／700円／800円／他社商品（社長 2026-12-23）。カテゴリーの値は変えず、見せ方だけ価格で分ける
+function priceCat_(cat, price) {
+  cat = String(cat || '').trim();
+  if (cat === '海苔弁系') return '海苔弁';
+  if (cat === '全六' || cat === '満腹系' || cat === '満腹シリーズ') return Number(price) > 0 ? Number(price) + '円' : '600〜800円';
+  if (cat === '全') return 'お茶';
+  return (cat === '他社商品' || cat === '他社製品' || cat === 'other') ? '他社商品' : '';
+}
+/** 商品の一覧 → 見出しの一覧（出てくる価格だけ）。keyOf(x)＝その商品のカテゴリー */
+function priceCats_(list, keyOf) {
+  const seen = {};
+  (list || []).forEach(x => { const c = priceCat_(keyOf(x), x.price); if (c) seen[c] = 1; });
+  const ord = c => c === '海苔弁' ? 0 : c === '他社商品' ? 90000 : c === 'お茶' ? 80000 : (parseInt(c, 10) || 70000);
+  return Object.keys(seen).sort((a, b) => ord(a) - ord(b)).map(c => ({
+    label: c, id: c === '他社商品' ? 'other' : c, color: c === '海苔弁' ? 'blue' : c === '800円' ? 'green' : 'yellow',
+    test: x => priceCat_(keyOf(x), x.price) === c }));
+}
+// ★v4.71 主菜の区分（全六あり/なし）は、その日の主菜1が鮭なら日替わり鮭・肉系なら生姜焼き／茄子味噌の側
+const zenShort_ = n => String(n || '').replace(/^全六(あり|なし)_/, '').trim();
+function zenSideOf_(aName, nName) {   // 主菜1の名前2つ → { あり:'sake'|'meat'|'', なし:… }
+  const s = n => /鮭/.test(n || '') ? 'sake' : /肉系/.test(n || '') ? 'meat' : '';
+  let a = s(aName), n = s(nName);
+  if (!a && n) a = n === 'sake' ? 'meat' : 'sake';
+  if (!n && a) n = a === 'sake' ? 'meat' : 'sake';
+  return { '全六あり': a, '全六なし': n };
+}
+const ZEN_SIDE_NM_ = { sake: '日替わり鮭', meat: '生姜焼き・茄子味噌' };
+const ZEN_KIND_NM_ = { '全六あり': '揚げ物あり', '全六なし': '揚げ物なし' };   // 主菜を選ぶ画面での呼び名（曜日で相手の弁当が入れ替わるため）
+/** 主菜の一覧 → [{nm:弁当名, shu:[主菜]}]。肉の側の主菜1（肉系）は生姜焼き／茄子味噌そのものなので出さない */
+function zenPairs_(get) {   // get(区分, 1|2) → 主菜の名前
+  const side = zenSideOf_(get('全六あり', 1), get('全六なし', 1)), out = [];
+  ['全六あり', '全六なし'].forEach(k => {
+    const shu = [get(k, 1), get(k, 2)].filter(n => n && !(side[k] === 'meat' && /肉系/.test(n))).map(zenShort_);
+    if (get(k, 1) || get(k, 2)) out.push({ nm: ZEN_SIDE_NM_[side[k]] || ZEN_KIND_NM_[k], side: side[k], shu });
+  });
+  return out.sort((a, b) => (a.side === 'sake' ? 0 : 1) - (b.side === 'sake' ? 0 : 1));
 }
 
 // ★ 単価マスタの「カテゴリー」列の実値に合わせて変更してください
@@ -3513,21 +3552,15 @@ function s4BuildZenrokuReadonly(kawari, candMap, dateStr, dateCount, opts) {
   const byDate = opts.kawariByDate || null;
   const dates  = opts.dates || [];
   const labels = opts.dateLabels || [];
-  const kinds  = ['全六あり', '全六なし'];
-
   function rowsFor(kw) {
     let rows = '', anySet = false;
-    kinds.forEach(k => {
-      const cands = candMap[k] || [];
-      const shu = ['主菜1', '主菜2'].map(slot => {
-        const nm = s4ZenrokuName(cands, (kw || {})[k + slot] || '');
-        return nm.replace(/^全六(あり|なし)_/, '').trim();
-      }).filter(Boolean);
-      if (shu.length) anySet = true;
-      rows += `<div class="kawari-item"><span class="kawari-ro-k">${escHtml(k.replace('全六', ''))}</span>`
-            + (shu.length ? `<b>${escHtml(shu.join('・'))}</b>` : '<span class="kawari-ro-none">未設定</span>')
+    zenPairs_((k, i) => s4ZenrokuName(candMap[k] || [], (kw || {})[k + '主菜' + i] || '')).forEach(x => {
+      anySet = true;
+      rows += `<div class="kawari-item"><span class="kawari-ro-k" style="width:auto;margin-right:6px">${escHtml(x.nm)}</span>`
+            + (x.shu.length ? `<b>${escHtml(x.shu.join('・'))}</b>` : '<span class="kawari-ro-none">未設定</span>')
             + '</div>';
     });
+    if (!anySet) rows = '<div class="kawari-item"><span class="kawari-ro-none">未設定</span></div>';
     return { rows, anySet };
   }
 
@@ -3551,7 +3584,7 @@ function s4BuildZenrokuReadonly(kawari, candMap, dateStr, dateCount, opts) {
       else { missing.push(labels[i] || ds); if (!firstMissingDate) firstMissingDate = ds; }
       body += `<div class="kawari-day"><div class="kawari-day-h">${escHtml(labels[i] || ds)}</div>${r.rows}</div>`;
     });
-    if (!body) body = '<div class="kawari-item"><span class="kawari-ro-none">この期間に全六の納品はありません</span></div>';
+    if (!body) body = '<div class="kawari-item"><span class="kawari-ro-none">この期間に日替わり鮭・生姜焼き・茄子味噌の納品はありません</span></div>';
   } else {
     const r = rowsFor((byDate && dates.length === 1) ? byDate[dates[0]] : kawari);
     anySet = r.anySet; body = r.rows;
@@ -3567,17 +3600,17 @@ function s4BuildZenrokuReadonly(kawari, candMap, dateStr, dateCount, opts) {
   let note;
   if (!anySet && missing.length === 0 && !missSet[dateStr]) {
     // ★v3.80 全六の納品そのものが無い＝設定は要らない。警告しない
-    note = '<span class="kawari-ro-note">この期間は全六の納品がありません。</span>';
+    note = '<span class="kawari-ro-note">この期間は日替わり鮭・生姜焼き・茄子味噌の納品がありません。</span>';
   } else if (!anySet) {
-    note = '<span class="kawari-ro-warn">⚠ 全六が献立表で設定されていません。設定しないと仕込み表に主菜が出ません。</span>';
+    note = '<span class="kawari-ro-warn">⚠ 日替わり鮭・生姜焼き・茄子味噌の主菜が献立表で設定されていません。設定しないと仕込み表に主菜が出ません。</span>';
   } else if (missing.length) {
-    note = `<span class="kawari-ro-warn">⚠ ${escHtml(missing.join('・'))} の全六が未設定です。<b>その日ぶんの主菜は仕込み表に出ません。</b></span>`;
+    note = `<span class="kawari-ro-warn">⚠ ${escHtml(missing.join('・'))} の日替わり鮭・生姜焼き・茄子味噌の主菜が未設定です。<b>その日ぶんの主菜は仕込み表に出ません。</b></span>`;
   } else {
     note = `<span class="kawari-ro-note">献立表の内容です。変更は献立表タブで。${dateCount > 1 ? '<b>日ごとの主菜でそれぞれ計算しています。</b>' : ''}</span>`;
   }
   return `
     <div class="kawari-box">
-      <div class="kawari-title">🍙 当日の全六（主菜1/2）　<span class="kawari-ro-src">献立表から</span></div>
+      <div class="kawari-title">🍙 当日の日替わり鮭・生姜焼き・茄子味噌の主菜　<span class="kawari-ro-src">献立表から</span></div>
       <div class="kawari-ro-rows">${body}</div>
       <div class="kawari-footer">${openBtn}${note}</div>
     </div>`;
@@ -3610,7 +3643,30 @@ const S4_T_TARE = [
 ];
 // ★v4.53 当日の紙の呼び名（社長「全六なし_鮭は日替わり鮭」）
 const S4_T_RENAME = { SHK022: '日替わり鮭', SHK020: '日替わり鮭' };
-const s4TName = (r) => S4_T_RENAME[r.shikomiId] || r.shikomiName;
+// ★v4.71 「全六なし_塩麹」→「塩麹（日替わり鮭用）」。相手の弁当は renderSheet4 が日ごとの献立から決める
+let s4ZenFor = {};
+const s4TName = (r) => {
+  const n = String(r.shikomiName || '');
+  if (S4_T_RENAME[r.shikomiId]) return S4_T_RENAME[r.shikomiId];
+  if (!/^全六(あり|なし)_/.test(n)) return n;
+  const f = s4ZenFor[r.shikomiId];
+  return zenShort_(n) + (f ? '（' + f + '用）' : '');
+};
+function s4SetZenFor(data) {
+  const cand = data.candidates || {}, by = data.kawariByDate || { _: data.kawari || {} }, to = {};
+  const has = id => JSON.stringify([data.rows, data.am, data.pm, data.sections, data.total]).indexOf('"' + id + '"') >= 0;
+  const meat = [has('SHK026') ? '生姜焼き' : '', has('SHK027') ? '茄子味噌' : ''].filter(Boolean).join('・') || '生姜焼き・茄子味噌';
+  Object.keys(by).forEach(ds => {
+    const kw = by[ds] || {}, nm = (k, i) => s4ZenrokuName(cand[k] || [], kw[k + '主菜' + i] || '');
+    const side = zenSideOf_(nm('全六あり', 1), nm('全六なし', 1));
+    ['全六あり', '全六なし'].forEach(k => {
+      const id = kw[k + '主菜2']; if (!id || !side[k]) return;
+      (to[id] = to[id] || {})[side[k] === 'sake' ? '日替わり鮭' : meat] = 1;
+    });
+  });
+  s4ZenFor = {};
+  Object.keys(to).forEach(id => { s4ZenFor[id] = Object.keys(to[id]).join('・'); });
+}
 // ★v4.53 揚げ場の紙のカツ重は見出しを出さず「とんかつ ◯枚」の1行だけ（社長「かつ重表記ではなくとんかつの枚数だけ」）
 const S4_POS_ONLY_ING = { p1: { SHK028: 'とんかつ' } };
 /* ★v4.54 カード表示のポジション（社長 12-11「スチコン前を1種類ずつカードで」）。
@@ -3763,7 +3819,7 @@ function s4UnassignedNames(cfg, sec) {
   const un = { id: '__un' };
   const out = [];
   (sec.rows || []).forEach(r => {
-    if (r.type === 'shikomi_header' && s4PosHas(cfg, un, r.shikomiId)) out.push(r.shikomiName);
+    if (r.type === 'shikomi_header' && s4PosHas(cfg, un, r.shikomiId)) out.push(s4TName(r));
     if (r.type === 'direct' && s4PosHas(cfg, un, r.shikomiId)) out.push(r.ingName);
   });
   return out;
@@ -3804,16 +3860,8 @@ function s4PrintBinLabel() {
 // 全六の主菜を1行のテキストにする（印刷見出し用）。値は仕込みIDなので名前に引き直す。
 function s4ZenrokuTextHTML(kawari, candMap) {
   kawari = kawari || {};
-  const parts = [];
-  ['全六あり', '全六なし'].forEach(k => {
-    const cands = (candMap || {})[k] || [];
-    const shu = ['主菜1', '主菜2'].map(slot => {
-      const nm = s4ZenrokuName(cands, kawari[k + slot] || '');
-      return String(nm || '').replace(/^全六(あり|なし)_/, '').trim();
-    }).filter(Boolean);
-    if (shu.length) parts.push('<b>' + escHtml(k.replace('全六', '')) + '</b> ' + escHtml(shu.join('・')));
-  });
-  return parts.length ? '全六 ' + parts.join('　') : '';
+  return zenPairs_((k, i) => s4ZenrokuName((candMap || {})[k] || [], kawari[k + '主菜' + i] || ''))
+    .filter(x => x.shu.length).map(x => '<b>' + escHtml(x.nm) + '</b> ' + escHtml(x.shu.join('・'))).join('　');
 }
 
 function renderSheet4(data) {
@@ -3842,6 +3890,7 @@ function renderSheet4(data) {
   const kawari = data.kawari || {};
   const warnings = data.warnings || {};
 
+  s4SetZenFor(data);   // ★v4.71
   const zrC = candidates['全六あり'] || [];
   const znC = candidates['全六なし'] || [];
 
@@ -4095,7 +4144,7 @@ function s4BuildSectionHTML(sec) {
       }
       if (r.type === 'shikomi_header') {
         flushBlk();
-        blk.push(`<div class="prep-header">${numHtml(r.shikomiId)}${escHtml(r.shikomiName)}<span class="prep-portion">(${r.portion}人前)</span></div>`);
+        blk.push(`<div class="prep-header">${numHtml(r.shikomiId)}${escHtml(s4TName(r))}<span class="prep-portion">(${r.portion}人前)</span></div>`);
       } else if (r.type === 'shikomi_ing') {
         if (fmtOf(r.shikomiId) === 'portion') return;   // ★v4.32 人前だけ＝材料の行を出さない
         const amt = (r.amount != null) ? ((fmtOf(r.shikomiId) === 'ceil' ? Math.ceil(r.amount - 1e-9) : r.amount) + (r.unit || '')) : '–';
@@ -5122,12 +5171,7 @@ function renderSheet1(data) {
   // ──────────────────────────────────────────────────────
 
   // シート1用カテゴリー定義（match に複数の表記揺れを許容）
-  const SHEET1_CATEGORIES = [
-    { label: '海苔弁系', matches: ['海苔弁系'],                   color: 'blue'   },
-    { label: '満腹系',   matches: ['満腹系', '満腹シリーズ'],     color: 'green'  },
-    { label: '全六',     matches: ['全六', '全'],                 color: 'yellow' },
-    { label: '他社商品', matches: ['他社商品', '他社製品', 'other'], color: 'yellow' }
-  ];
+  const SHEET1_CATEGORIES = priceCats_([].concat(rice || [], brown || []).filter(r => !isTea(r)), r => r.category);   // ★v4.71 価格別
 
   function buildTableHTML(rows, isBrown) {
     if (!rows || rows.length === 0) return '';
@@ -5325,11 +5369,11 @@ function renderSheet1(data) {
 
     // ★v4.23 拠点の下に入れる弁当の数（海苔弁＋カツ重／全六）
     html += s1PackRowHTML('海苔弁＋カツ重', 'blue', r => r.category === '海苔弁系' || s1IsKatsuju(r));
-    html += s1PackRowHTML('全六', 'yellow', r => r.category === '全六' && !s1IsKatsuju(r));
+    html += s1PackRowHTML('600〜800円（満腹・カツ重を除く）', 'yellow', r => r.category === '全六' && !s1IsKatsuju(r));
     if (S1_CAT_ROWS_ON) html += `<tr><td colspan="${colspan}" class="cell-section-cat">▼ カテゴリー別合計</td></tr>`;
 
     SHEET1_CATEGORIES.forEach(cat => {
-      const catRows = allRows.filter(r => cat.matches.indexOf(r.category) >= 0);
+      const catRows = allRows.filter(cat.test);
       if (catRows.length === 0) return;
 
       // 拠点ごとの合計を計算
@@ -5511,7 +5555,7 @@ function s1PackagingCounts(data, allRows) {   // ★v4.57 数え方だけ（配�
     ['富重　透明', t.nori + t.katsu,                  '海苔弁 ' + t.nori + '＋カツ重 ' + t.katsu],
     ['富重　共蓋', t.ume + t.take,                    '配達梅 ' + t.ume + '＋竹 ' + t.take],
     ['松',         t.matsu,                            '配達 松'],
-    ['全六',       t.zen + t.man + t.menchi,           '全六（カツ重を除く） ' + t.zen + '＋満腹 ' + t.man + '＋メンチ ' + t.menchi],
+    ['600〜800円', t.zen + t.man + t.menchi,           '600〜800円（カツ重・満腹を除く） ' + t.zen + '＋満腹 ' + t.man + '＋メンチ ' + t.menchi],
     ['満腹',       t.asahime,                          'あさひめ（南蛮・油淋鶏）']
   ];
   return { rows: rows, hasDeliv: hasDeliv };
@@ -5695,7 +5739,7 @@ const HB_NOCOLOR_ = /カツ重|かつ重/;
 const HB_KEEP_ = ['Bizタワー', 'パソナ', '銀座'];   // エリア計に入れず前半に1列（古い配分表 AR_KEEP_LOCS_ と同じ）
 const HB_SOLO2_ = ['平河町'];   // ★v4.68 エリア計に入れず後半（②）に1列（社長 2026-12-18「配分表の後半に平河町を入れて」）
 const HB_VEH_ = ['L901', 'L904', 'L905'];           // 1枚目に出す車（芝・神谷・お茶）。赤坂・銀座の車はエリア計に入る
-const HB_ORDER_ = ['満腹','メンチカツ','鯖から','カキフライ','カキハン','エビハン','生姜焼き','茄子味噌','全六鮭'];
+const HB_ORDER_ = ['満腹','メンチカツ','鯖から','カキフライ','カキハン','エビハン','生姜焼き','茄子味噌','日替わり鮭'];
 
 function hbSetStatus(msg, isErr) {
   const el = document.getElementById('hb-status-msg');
@@ -5715,7 +5759,7 @@ function hbTint_(c, k) {
   return '#' + v.map(x => Math.round(x + (255 - x) * k).toString(16).padStart(2, '0')).join('');
 }
 function hbRank_(k, r) {   // k='白'|'玄'
-  const n = String(r.baseName || ''), c = String(r.category || ''), n2 = n.replace(/[・･]/g, '');
+  const n = String(r.baseName || ''), c = String(r.category || ''), n2 = n.replace(/[・･]/g, '').replace('全六鮭', '日替わり鮭');
   const w = k === '白' ? 0 : 1;
   if (n === '銀しゃけ') return 0 + w;
   if (c === '海苔弁系' && n !== 'あいもり') return 2 + w;
@@ -5767,9 +5811,10 @@ function hbBuildHTML(d, s2, colorMap) {
   // 右の欄
   const allR = [].concat(d.rice || [], d.brown || []).filter(r => r.baseName !== 'お茶');
   const cat = [];
-  [['海苔弁系', ['海苔弁系'], '#e3f2fd'], ['満腹系', ['満腹系', '満腹シリーズ'], '#e8f5e9'], ['全六', ['全六', '全'], '#fff9c4'], ['他社商品', ['他社商品', '他社製品', 'other'], '#fff9c4']]
-    .forEach(([lab, m, bg]) => {
-      const t = allR.filter(r => m.indexOf(r.category) >= 0).reduce((s, r) => s + (parseInt(r.total, 10) || 0), 0);
+  priceCats_(allR, r => r.category)   // ★v4.71 価格別
+    .forEach(x => {
+      const lab = x.label, bg = { blue: '#e3f2fd', green: '#e8f5e9', yellow: '#fff9c4' }[x.color];
+      const t = allR.filter(x.test).reduce((s, r) => s + (parseInt(r.total, 10) || 0), 0);
       if (t) cat.push([lab, t, bg]);
     });
   const pack = s1PackagingCounts({ _s2: s2 }, [].concat(d.rice || [], d.brown || []));
@@ -5820,7 +5865,7 @@ function hbBuildHTML(d, s2, colorMap) {
     let nx = 0;
     const own = r => !r.isExternal, bn = r => String(r.baseName || '');
     [['海苔弁＋カツ重', r => own(r) && (r.category === '海苔弁系' || HB_NOCOLOR_.test(bn(r)))],
-     ['全六', r => r.isExternal ? /メンチ/.test(bn(r))
+     ['600〜800円', r => r.isExternal ? /メンチ/.test(bn(r))
         : ((r.category === '全六' || r.category === '全') && !HB_NOCOLOR_.test(bn(r)))
           || r.category === '満腹系' || r.category === '満腹シリーズ']].forEach(([lab, pred]) => {
       const pk = pr.filter(x => pred(x.r));
@@ -5984,7 +6029,7 @@ function scBuildSteps(data) {
       });
     });
   });
-  const isSake = n => /鮭|しゃけ/.test(n) && n.indexOf('全六') < 0;
+  const isSake = n => /鮭|しゃけ/.test(n) && n.indexOf('全六') < 0 && n.indexOf('日替わり鮭') < 0;
   const isAi = n => n.indexOf('あい') >= 0;
   const used = new Set();
   const take = (key, pred) => {
@@ -6041,7 +6086,7 @@ function scBuildSteps(data) {
   both('エビハン', n => n.replace(/[・･]/g, '') === 'エビハン');
   both('生姜焼き', n => n === '生姜焼き');
   both('茄子味噌', n => n === '茄子味噌');
-  both('全六鮭', n => n === '全六鮭');
+  both('日替わり鮭', n => n === '日替わり鮭' || n === '全六鮭');
   const extB = take('b', n => info[n] && info[n].ext);
   // 順番に無い品（黙って落とさない）
   take('w', () => true).forEach(x => post.push({ label: x.n + '（白米）※順番に無い品', w: x.q, b: 0, odd: true }));
@@ -6531,18 +6576,11 @@ document.addEventListener('click', function(ev) {
    ★直し＝`groups`（サーバーの値の配列）を持たせて、そこで突き合わせる。
      ⚠ ラベルも実際の値に合わせた（`満腹シリーズ` → 表示は変えずに `満腹系` を拾う）。
      ⚠ サーバー側の文言が将来変わっても拾えるよう、**配列で複数書ける**ようにしてある。 */
-const BM_CATEGORIES = [
-  { id:'noriben', label:'海苔弁系',     groups:['海苔弁系'] },
-  { id:'manpuku', label:'満腹シリーズ', groups:['満腹系', '満腹シリーズ'] },
-  { id:'zenroku', label:'全六',         groups:['全六'] },
-  { id:'other',   label:'他社製品',     groups:['他社商品', '他社製品'] }
-];
+// ★v4.71 価格別（海苔弁／600円／700円／800円／他社商品）。価格はサーバーの p.price
+const bmCategories_ = () => priceCats_([].concat(bmServerData.products.rice, bmServerData.products.brown), p => p.group).filter(c => c.id !== 'お茶');
 /** その商品がその種別かどうか。サーバーの `group`（日本語）で突き合わせる。 */
 function bmInCategory(p, cat) {
-  var g = String((p && p.group) || '');
-  if (!g) return false;
-  if (cat.groups && cat.groups.indexOf(g) >= 0) return true;
-  return g === cat.id || g === cat.label;      // 念のための保険
+  return !!p && cat.test(p);
 }
 // ⚠️ v3.26: 完売増量の実値はサーバー（「完売増量マスタ」シート／⚙️設定タブの🔴完売増量で編集）が唯一の真実です。
 //   配分調整の表示+N は c.selloutBonus / c.refSelloutBonus（サーバー値）を使用します。
@@ -7754,7 +7792,7 @@ function bmRenderMatrix() {
 
   // カテゴリ別合計
   // ★2026-09-16 v3.86 ①当日配分では「他社製品」行を出さない（商品行も出していない＝常に0が並ぶだけ）
-  for (const cat of BM_CATEGORIES) {
+  for (const cat of bmCategories_()) {
     if (bmViewMode === 'daily' && cat.id === 'other') continue;
     html += bmRenderCategoryRow(cat);
   }
@@ -10705,7 +10743,7 @@ function mnRenderR2() {
          + '<button class="mn-mini" data-r2act="up" data-i="' + i + '">↑</button>'
          + '<button class="mn-mini" data-r2act="down" data-i="' + i + '">↓</button>'
          + '<button class="mn-mini" data-r2act="delset" data-i="' + i + '">組を削除</button></div>';
-  }).join('') : '<div class="mn-empty">（未設定＝全六系は毎日すべて立つ）</div>';
+  }).join('') : '<div class="mn-empty">（未設定＝毎日すべて立つ）</div>';
   var bd = document.getElementById('mn-r2-base');
   if (bd) bd.value = r2.baseDate || '';
 }
@@ -10818,7 +10856,7 @@ function mnZrOptions(kind, selectedId, withBlank) {
   var cands = (mnState.meta && mnState.meta.zenrokuCandidates && mnState.meta.zenrokuCandidates[kind]) || [];
   var h = withBlank ? '<option value="">－</option>' : '';
   cands.forEach(function (c) {
-    var nm = String(c.name || '').replace(/^全六(あり|なし)_/, '');
+    var nm = zenShort_(c.name);
     h += '<option value="' + mnEsc(c.id) + '"' + (String(c.id) === String(selectedId) ? ' selected' : '') + '>' + mnEsc(nm) + '</option>';
   });
   return h;
@@ -10827,13 +10865,13 @@ function mnRenderZenRules() {
   var box = document.getElementById('mn-zr-list');
   if (!box || !mnState.rulesDraft) return;
   var kinds = mnZrKinds();
-  if (!kinds.length) { box.innerHTML = '<div class="mn-empty">全六の主菜候補がありません</div>'; return; }
+  if (!kinds.length) { box.innerHTML = '<div class="mn-empty">主菜の候補がありません</div>'; return; }
   var html = '';
   kinds.forEach(function (k) {
     ['shu1', 'shu2'].forEach(function (slot) {
       var s = mnZrSlot(k, slot);
       var att = ' data-k="' + mnEsc(k) + '" data-s="' + slot + '"';
-      html += '<div class="mn-zr-slot"><div class="mn-zr-head"><span>' + mnEsc(k) + '　' + (slot === 'shu2' ? '主菜2' : '主菜1') + '</span>'
+      html += '<div class="mn-zr-slot"><div class="mn-zr-head"><span>' + mnEsc(ZEN_KIND_NM_[k] || k) + '　' + (slot === 'shu2' ? '主菜2' : '主菜1') + '</span>'
             + '<select data-zract="mode"' + att + '>'
             + '<option value="weekly"' + (s.mode !== 'rot' ? ' selected' : '') + '>曜日固定</option>'
             + '<option value="rot"' + (s.mode === 'rot' ? ' selected' : '') + '>ローテ</option></select></div>';
@@ -10880,17 +10918,14 @@ function mnLabelsOf(active) {
 function mnZenBoxHtml(day) {
   var kinds = (mnState.meta && mnState.meta.zenrokuKinds) || [];
   var rows = '';
-  kinds.forEach(function (k) {
-    var z = (day.zenroku && day.zenroku[k]) || {};
-    var shu = [z.shu1, z.shu2].map(function (s) {
-      if (!s) return '';
-      return mnZenNameOf(k, s).replace(/^全六(あり|なし)_/, '').trim();
-    }).filter(Boolean);
-    if (!shu.length) return;
-    rows += '<span class="zl"><span class="zk">' + mnEsc(k.replace('全六', '')) + '</span>' + mnEsc(shu.join('・')) + '</span>';
+  zenPairs_(function (k, i) {
+    var s = kinds.indexOf(k) >= 0 && day.zenroku && day.zenroku[k] && day.zenroku[k]['shu' + i];
+    return s ? mnZenNameOf(k, s) : '';
+  }).forEach(function (x) {
+    if (x.shu.length) rows += '<span class="zl"><span class="zk" style="width:auto;margin-right:4px">' + mnEsc(x.nm) + '</span>' + mnEsc(x.shu.join('・')) + '</span>';
   });
   if (rows) return '<div class="mn-zen-box">' + rows + '</div>';
-  return '<div class="mn-zen-none">全六 未設定</div>';
+  return '<div class="mn-zen-none">主菜 未設定</div>';
 }
 
 function mnRenderCal() {
@@ -10992,14 +11027,14 @@ function mnRenderPanel() {
   });
 
   var kinds = meta.zenrokuKinds || [];
-  html += '<div class="mn-cat"><div class="mn-cat-title">全六<span class="mn-cat-sub">主菜1／主菜2を選ぶ</span></div>';
+  html += '<div class="mn-cat"><div class="mn-cat-title">日替わり鮭・生姜焼き・茄子味噌<span class="mn-cat-sub">主菜1／主菜2を選ぶ</span></div>';
   if (!kinds.length) {
-    html += '<div class="mn-empty">全六商品が登録されていません</div>';
+    html += '<div class="mn-empty">主菜を選ぶ弁当が登録されていません</div>';
   } else {
     kinds.forEach(function (k, idx) {
       var cands = (meta.zenrokuCandidates && meta.zenrokuCandidates[k]) || [];
       var z = mnState.draft.zenroku[k] || {};
-      html += '<div class="mn-zen-row"><span class="mn-zen-base">' + mnEsc(k) + '</span>'
+      html += '<div class="mn-zen-row"><span class="mn-zen-base">' + mnEsc(ZEN_KIND_NM_[k] || k) + '</span>'
             + '<span class="mn-zen-item"><span>主菜1</span>' + mnZenSelect(k, 1, cands, z.shu1 || '') + '</span>'
             + '<span class="mn-zen-item"><span>主菜2</span>' + mnZenSelect(k, 2, cands, z.shu2 || '') + '</span>'
             + '</div>';
@@ -11035,7 +11070,7 @@ function mnZenSelect(kind, no, cands, selected) {
     var cid = String((c && c.id) || '');
     var cn  = String((c && c.name) || '');
     if (!cid) return;
-    h += '<option value="' + mnEsc(cid) + '"' + (cid === selected ? ' selected' : '') + '>' + mnEsc(cn) + '</option>';
+    h += '<option value="' + mnEsc(cid) + '"' + (cid === selected ? ' selected' : '') + '>' + mnEsc(zenShort_(cn)) + '</option>';
   });
   return h + '</select>';
 }
@@ -11062,7 +11097,7 @@ function mnResetDayToAuto() {
     if (az[k].shu2) mnState.draft.zenroku[k].shu2 = az[k].shu2;
   });
   mnRenderPanel();
-  mnSetStatus('mn-p-status', '海苔弁・満腹・全六を自動値に戻しました（保存するまで確定しません）');
+  mnSetStatus('mn-p-status', '海苔弁・満腹・主菜を自動値に戻しました（保存するまで確定しません）');
 }
 
 async function mnSaveDay() {
@@ -11180,7 +11215,7 @@ async function mnSaveRules() {
   var r2 = rd.rotation2 || { sets: [] };
   payload.rotation2 = { baseDate: (r2b && r2b.value) || '', sets: (r2.sets || []).filter(function (x) { return (x.pids || []).length; }) };
   if (payload.rotation2.sets.length && !payload.rotation2.baseDate) {
-    mnSetStatus('mn-rules-status', '全六系ローテを使うには基準日が必要です', 'err');
+    mnSetStatus('mn-rules-status', 'エビ・ハン／生姜焼きのローテを使うには基準日が必要です', 'err');
     return;
   }
   var zenRot = Object.keys(payload.zenroku).some(function (k) {

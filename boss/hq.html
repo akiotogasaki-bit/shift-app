@@ -457,7 +457,7 @@ function renderEdit(){
     + (teiban ? '<div class="grid2 w3"><div><label class="f">発売日</label>' + inp('発売日', '', 'date') + '</div>'
       + '<div><label class="f">初期数 メイン</label>' + inp('初期数メイン', '例：5', 'number') + '</div>'
       + '<div><label class="f">初期数 サテライト</label>' + inp('初期数サテライト', '例：2', 'number') + '</div></div>'
-      + '<label class="f">天井区分（初回納品の上限の決め方）</label><select data-f="天井区分"><option value="">なし（全六などと同じ＝天井なし）</option>'
+      + '<label class="f">天井区分（初回納品の上限の決め方）</label><select data-f="天井区分"><option value="">なし（日替わり鮭などと同じ＝天井なし）</option>'
       + (d.choices['天井区分'] || []).map(function(v){ return '<option'+(E.f['天井区分']===v?' selected':'')+'>'+esc(v)+'</option>'; }).join('') + '</select>'
       + '<div class="hint">発売日・初期数を入れないと、推奨が過去4週の平均なので正しい数になるまで約1か月かかります（1週目は実売の約4割）。初期数「0」と空欄は別物（0＝下限も当てない）。</div>' : '')
     + '<details><summary>車載固定数・セパレート</summary>'
@@ -496,7 +496,7 @@ function newShkHtml(g, i){
     + '<button class="btn x rm-ns" data-i="'+i+'" type="button" aria-label="やめる"><i class="ti ti-x"></i></button></div>'
     + '<div class="grid2"><div><label class="f">仕込み名 <b>必須</b></label><input data-g="name" value="'+v('name')+'"></div>'
     + '<div><label class="f">主菜候補区分</label><select data-g="shusai"><option value="">なし</option>'
-    + ['全六あり','全六なし','両方'].map(function(x){ return '<option'+(g.shusai===x?' selected':'')+'>'+x+'</option>'; }).join('') + '</select></div></div>'
+    + ['全六あり','全六なし','両方'].map(function(x){ return '<option value="'+x+'"'+(g.shusai===x?' selected':'')+'>'+({'全六あり':'揚げ物あり','全六なし':'揚げ物なし'}[x]||x)+'</option>'; }).join('') + '</select></div></div>'
     + '<label class="f">中身の食材（1人前あたりの量・5個まで）<b>必須</b></label>'
     + '<div class="ns-items">' + items.map(function(x){ return slotHtml(x, 'dl-ing', ingUnitOf(x.v) || '量'); }).join('') + '</div>'
     + '<div class="adders"><button class="btn sub sm add-nsi" data-i="'+i+'" type="button"><i class="ti ti-plus"></i>食材を足す</button></div>'

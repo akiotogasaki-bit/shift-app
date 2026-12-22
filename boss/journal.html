@@ -227,8 +227,8 @@ function drawNums(g, s, links){
   links.push({ x: W/2, y: 50, w: W/2 - M, h: 50, fn: function(){ numPop(s); } });
 }
 function numPop(s){
-  var n = S.nums[s], d = (n && n.detail) || {}, el = $('nump'), L = [], cats = ['海苔弁系', '全六', '満腹系'];
-  var split = function(o){ return o ? cats.filter(function(k){ return o[k]; }).map(function(k){ return k + ' ' + cnt(o[k]); }).join('・') : ''; };
+  var n = S.nums[s], d = (n && n.detail) || {}, el = $('nump'), L = [], cats = ['海苔弁', '600円', '700円', '800円', '海苔弁系', '全六', '満腹系'];
+  var split = function(o){ return o ? cats.filter(function(k){ return o[k]; }).map(function(k){ return ({'全六':'おかず弁当','海苔弁系':'海苔弁'}[k] || k) + ' ' + cnt(o[k]); }).join('・') : ''; };
   L.push('<b>' + md(s) + '（' + WD[wday(s)] + '）</b>');
   if(n.made != null || n.sold != null){
     L.push('作成 <b>' + cnt(n.made) + '</b>個　<span class="s">' + split(d.made) + (d.madeExt ? '（他社製品 ' + cnt(d.madeExt) + ' は別）' : '') + '</span>');

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>包材在庫チェック表</title>
+<style>
+  /* v1.0 2026-09-01 包材在庫チェック表（印刷用・A4縦） */
+  * { box-sizing: border-box; }
+  body {
+    font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    margin: 0; padding: 8mm 6mm; color: #111; background: #fff;
+  }
+  .bar { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; }
+  .bar h1 { font-size: 15pt; margin: 0; letter-spacing: .04em; }
+  .bar select, .bar button {
+    font-size: 11pt; padding: 4px 8px; font-family: inherit;
+  }
+  .bar button { cursor: pointer; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  th, td { border: .6pt solid #444; text-align: center; }
+  thead th { background: #eee; font-size: 7.5pt; line-height: 1.25; padding: 3px 1px; vertical-align: middle; }
+  thead th .nm { display: block; font-weight: 700; }
+  thead th .sub { display: block; font-weight: 400; color: #555; font-size: 6.5pt; }
+  thead th .lim { display: block; margin-top: 2px; font-size: 7pt; font-weight: 700;
+                  background: #fff; border: .6pt solid #888; border-radius: 2px; padding: 0 1px; }
+  tbody td { height: 6.6mm; font-size: 9pt; }
+  col.c-date { width: 8%; }
+  col.c-dow  { width: 6%; }
+  col.c-item { width: 14.5%; }
+  col.c-memo { width: 21.5%; }
+  td.date { font-weight: 700; }
+  td.dow  { font-size: 8pt; }
+  tr.sat td { background: #eef4fb; }
+  tr.sun td { background: #fbeeee; }
+  tr.blank td.date, tr.blank td.dow { color: #bbb; }
+  .note { margin-top: 5px; font-size: 8pt; line-height: 1.5; color: #333; }
+  .note b { color: #000; }
+  @media print {
+    .bar { display: none; }
+    body { padding: 6mm 5mm; }
+    @page { size: A4 portrait; margin: 0; }
+  }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <h1>包材在庫チェック表</h1>
+  <select id="ym"></select>
+  <button onclick="window.print()">印刷</button>
+</div>
+
+<h2 id="ttl" style="font-size:12pt;margin:0 0 4px;">包材在庫チェック表　<span id="ttlym"></span></h2>
+
+<table>
+  <colgroup>
+    <col class="c-date"><col class="c-dow">
+    <col class="c-item"><col class="c-item"><col class="c-item"><col class="c-item"><col class="c-item">
+    <col class="c-memo">
+  </colgroup>
+  <thead>
+    <tr>
+      <th>日</th>
+      <th>曜</th>
+      <th><span class="nm">SD富重</span><span class="sub">身</span><span class="lim">下限 4ケース</span></th>
+      <th><span class="nm">SD富重</span><span class="sub">共蓋</span><span class="lim">下限 1ケース</span></th>
+      <th><span class="nm">SD富重</span><span class="sub">透明蓋</span><span class="lim">下限 3ケース</span></th>
+      <th><span class="nm">KD-MD-6 セット</span><span class="sub">原一平</span><span class="lim">下限 8袋(400)</span></th>
+      <th><span class="nm">TSR-60-45</span><span class="sub">600〜800円</span><span class="lim">下限 2ケース</span></th>
+      <th>確認者 / 発注メモ</th>
+    </tr>
+  </thead>
+  <tbody id="tb"></tbody>
+</table>
+
+<p class="note">
+  記入方法：その日の<b>実在庫の数</b>を書く（ケース／袋）。<b>下限を下回ったらその数字を◯で囲んで発注</b>し、右の欄に「発注済 ◯/◯」と書く。<br>
+  ※ KD-MD-6 は 1袋=50枚、8袋=400枚。
+</p>
+
+<script>
+(function () {
+  var DOW = ['日','月','火','水','木','金','土'];
+  var sel = document.getElementById('ym');
+  var now = new Date();
+  var base = new Date(now.getFullYear(), now.getMonth(), 1);
+  for (var i = 0; i < 14; i++) {
+    var d = new Date(base.getFullYear(), base.getMonth() + i, 1);
+    var v = d.getFullYear() + '-' + (d.getMonth() + 1);
+    var o = document.createElement('option');
+    o.value = v; o.textContent = d.getFullYear() + '年' + (d.getMonth() + 1) + '月';
+    sel.appendChild(o);
+  }
+  function render() {
+    var p = sel.value.split('-');
+    var y = +p[0], m = +p[1];
+    document.getElementById('ttlym').textContent = y + '年 ' + m + '月';
+    document.title = '包材在庫チェック表_' + y + '年' + m + '月';
+    var last = new Date(y, m, 0).getDate();
+    var h = '';
+    for (var d = 1; d <= 31; d++) {
+      if (d > last) {
+        h += '<tr class="blank"><td class="date">' + d + '</td><td class="dow">-</td>'
+           + '<td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+        continue;
+      }
+      var w = new Date(y, m - 1, d).getDay();
+      var cls = w === 0 ? ' class="sun"' : (w === 6 ? ' class="sat"' : '');
+      h += '<tr' + cls + '><td class="date">' + d + '</td><td class="dow">' + DOW[w] + '</td>'
+         + '<td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+    }
+    document.getElementById('tb').innerHTML = h;
+  }
+  sel.addEventListener('change', render);
+  render();
+})();
+</script>
+</body>
+</html>
