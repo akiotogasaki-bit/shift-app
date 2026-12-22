@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.91 (2026-12-22) 【締めの返事を待つ間に売れた分を Firebase に確実に届ける】社長決定A（締めのずれ3つの型の①・12/18 平河町：締めの返事が90秒かかる間に締め後の販売600円を打ち、GAS には入ったが Firebase には1度も届かず M1 不合格）。★Firebase への締め後販売の送り（fbAcFlush_）を15秒で打ち切る・keepalive を外す（返事の来ない1本で送り直しが止まったままになるのを防ぐ）★締めの返事が来た時にも控えに残った締め後の販売を Firebase・GAS へ送り直す。販売員のやることは変わらない＝告知なし。GAS（型②③）は同日のメインGAS 2026-12-22 で別に直す。 -->
 <!-- register v3.90 (2026-12-22) 【今日どこにも予定の無い弁当を「その他」にたたむ】社長決定A（アラート対応 12/21：エビフライ・ハンバーグを芝パーク②・茶3・お茶の水がカキフライ・ハンバーグと取り違えて納品数に入れた。どの拠点にも予定が無い弁当だった）。★基準＝GAS getPlannedDelivery の anyPlanPids（今日1拠点でも G列が1以上の商品・車載を含む）。ここに無い商品は ①納品数の入力で一番下の「その他」にしまう（開けば入れられ、黄色の注意が出る）②納品数の確認から消す（0個のもの）③販売画面から隠す（「隠れている商品も出す」で出る）。★たたまない物＝お茶・他社・配分外（keepPids）・2次・この拠点の予定>0・届いた/売れた/移動で来た物。予定が取れない日・古いGAS（anyPlanPids 無し）・全部たたむことになる日は1品もたたまない。在庫の編集モード・締め後の修正画面は今までどおり全部出す（逃げ道）。要: メインGAS v2026-12-22（anyPlanPids/keepPids）。販売員の画面が変わる＝告知あり。 -->
 <!-- register v3.89 (2026-12-18) 【移動の確認帯に商品名が出ない（P009×1 と番号で出た）】社長「商品名が出てない」。12/18 元赤坂で、佐藤さんが満腹ミックスを「満腹メンチ」で補充登録→満腹メンチは今日の一覧から外れているので名前が引けず番号のまま出た。★名前は売り止め・献立で絞る前の原本（allProducts）から引く★白米・玄米を（白）（玄）で付ける★今日の一覧に無い商品は赤字「（今日の献立に無い）」＋「名前の似た弁当の間違いかもしれません。違えば［違う］」の注意。表示だけ・GAS変更なし＝告知なし。 -->
 <!-- register v3.88 (2026-12-18) 【レジの記録の送り先を Firebase に（M3 の切り替え・スイッチ regRelay）】社長「Firebaseへの移行は進めていい。販売員が入力しなくするのはまだいい」。★開始・納品数・販売・取消を Firebase が先に受け、シート（GAS）へは Firebase が順番に写す（1〜2秒で返事・混雑で落ちても Firebase が送り直す）。★スイッチが切の時・Firebase が受けられない時は今までどおりレジが GAS に直接送る（同じ番号を付けるので両方届いても1回だけ）。★届かなかった販売は端末に控えて当日中は送り直す（今までは投げっぱなしだった）。★画面・入力・締めは変わらない＝告知なし。要: メインGAS v2026-12-18（fbRelayBatch）・Firebase 2026-12-18（relay.js）。 -->
@@ -5215,7 +5216,14 @@ async function fbAcFlush_() {
       try {
         const tok = await fbAcIdToken_();
         const body = tok ? Object.assign({}, head, { fbIdToken: tok }) : head;
-        const res = await fetch(SHADOW_URL, { method: 'POST', body: JSON.stringify(body), keepalive: true });
+        // ★v3.91 15秒で打ち切る・keepalive を外す（12/18 平河町：締めの返事を90秒待つ間に売った1件が Firebase に1度も届かなかった。
+        //   打ち切りが無いと返事の来ない1本で fbAcBusy_ が立ったままになり、後の送り直しが全部素通りする。
+        //   keepalive は締めの大きな送りと枠を取り合って弾かれることがある。控えは端末に残すので要らない）
+        const ac = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+        const tm = ac ? setTimeout(function () { try { ac.abort(); } catch (e) {} }, 15000) : null;
+        let res;
+        try { res = await fetch(SHADOW_URL, ac ? { method: 'POST', body: JSON.stringify(body), signal: ac.signal } : { method: 'POST', body: JSON.stringify(body) }); }
+        finally { if (tm) clearTimeout(tm); }
         const j = await res.json().catch(() => null);
         // ok か、中身の誤り（直しても通らない 400）なら控えから外す。混雑・通信の失敗は残して後で送る
         done = !!(j && (j.ok || j.error)) || res.status === 400;
@@ -5264,7 +5272,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.90';
+var REG_VER_ = 'v3.91';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6982,6 +6990,9 @@ async function rpSendReport_(payload, closingId, t0) {
     try { closingAck_('report', payload, closingId, false, 0, t0, e && e.message); } catch (e3) {}
   } finally { rpBusy_ = false; rpRenderSending_(false); }
   if (!ok) rpRenderFailed_(true);
+  // ★v3.91 締めの返事を待つ間に売れた分が控えに残っていれば、ここでもう一度 Firebase・GAS へ送る（12/18 平河町）
+  try { fbAcFlush_(); } catch (e) {}
+  try { acFlushPend_(); } catch (e) {}
   // 報告が届かなくても残数は送っておく（今までどおり）
   try { sendClosingResidual(closingId, payload.clientTs); } catch (e2) { console.error(e2); }
 }
