@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.70 (2026-12-23) 【仕込み(翌日)を必ず1枚に】12/24分の「ハンバーグ」1行だけが2枚目にあふれた→社長OK。★一括印刷の仕込み(翌日・金曜の土日月合算も)に fit を付けて送り、印刷係（print-server.py の fit_one_page）が2枚になった時だけ97〜76%に縮めて1枚にする。1枚で収まる日は今までの大きさのまま。 -->
 <!-- kanri.html v4.69 (2026-12-23) 【盛り出し時刻を4枚に】社長「今日から盛り出し時刻をいつも4枚にして欲しい」。★一括印刷（📚・毎晩23:40の両方）の盛り出し時刻 3部→4部。部数は _printAllQueue の sched の数。 -->
 <!-- kanri.html v4.68 (2026-12-18) 【配分表の後半に平河町】社長「配分表（盛り出し順の前半・後半の2枚）の後半に、平河町を入れて」。★平河町を赤坂計から外し、後半（②）に1列で出す（HB_SOLO2_）。表示だけの修正。 -->
 <!-- kanri.html v4.67 (2026-12-17) 【メンチを拠点ごとに】社長「配分表にはメンチは普通に拠点毎で入れれるように、あさひめは車載に載せて」。★配分調整②のメンチの行は拠点のマスに数が出て手で直せる（合計は「拠点＋車載 / 総数」・合わない時だけ赤）。★配分表（新旧とも）はGASが返す拠点の数をそのまま出す。★あさひめ2品は今までどおり車載だけ。GAS v2026-12-17 とセット。 -->
@@ -2628,7 +2629,7 @@ body {
   <button id="reimport-btn" class="reimport-btn" onclick="reimportDelivery()">🔄 配達を再取込</button>
 </div>
 
-<script>var KANRI_VER_ = '4.69'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
+<script>var KANRI_VER_ = '4.70'; document.getElementById('kanri-ver').textContent = 'v' + KANRI_VER_;</script>
 
 <div class="tab-bar">
   <button class="tab-btn active" data-tab="hb">🍱 配分表</button>
@@ -10140,7 +10141,7 @@ async function printAllForDay(viaMac) {
   }
   // 翌日ぶん 1日分（金曜だけ 土日月の合算）
   if (prepNext) {
-    _printAllQueue.push({ tab: 'sheet4', data: prepNext, view: 'total', day: nextInfo.label });
+    _printAllQueue.push({ tab: 'sheet4', data: prepNext, view: 'total', day: nextInfo.label, fit: '#sheet4-body' });   // ★v4.70 2枚にあふれたら印刷係が縮めて1枚にする
   }
   _printAllIdx = 0;
 
@@ -10419,7 +10420,7 @@ async function _macPrintQueue() {
       s1SetStatus('Macで一括印刷の準備中... (' + (i + 1) + '/' + _printAllQueue.length + ') ' + _printAllLabel(item));
       _printAllActivate(item);
       await new Promise(r => setTimeout(r, 150));
-      docs.push({ label: _printAllLabel(item), copies: 1, html: macSnapshotHtml(), oneside: item.tab === 'hb' });   // ★v4.57 配分表は表裏にしない（社長「2枚で欲しい」）
+      docs.push({ label: _printAllLabel(item), copies: 1, html: macSnapshotHtml(), oneside: item.tab === 'hb', fit: item.fit || undefined });   // ★v4.57 配分表は表裏にしない（社長「2枚で欲しい」）
     }
   } finally {
     _printAllFinish();
