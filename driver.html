@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.2 (2026-12-23) 【1次を締めた場所にも、先に2次の弁当を置ける】社長「直して」。v8.63 は「受け取るレジが無い」ので締めた場所を選べなくしていたが、翌日のレジ v3.87 から二次販売レジが締めた後の「◯◯（2次）」を開けるようになり、理由が無くなっていた。★［＋ 他の場所を2次で開ける］で「1次は締め済み」も選べる（サーバーの canOpen）。★置いた後の案内・「レジ未開始」の帯は、締めた場所では「二次販売のレジで ◯◯（2次）を開いてもらって」に変えた。要: メインGAS v2026-12-23b。 -->
 <!-- driver v8.68.1 (2026-12-23) 【「全六」の名前をやめる】商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。取り置きタブの見出しを 海苔弁／600円／700円／800円／他社商品 に（レジ v3.92 と同じ分け方）。 -->
 <!-- driver v8.68 (2026-12-22) 【今日どこにも予定の無い弁当も「その他」にしまう】社長決定A（アラート対応 12/21：エビフライ・ハンバーグをカキフライ・ハンバーグと取り違え）。移動・補充・回収・到着の一覧で、献立に無い物（v8.67）に加えて、配分（G列・車載含む）に今日1個も無い弁当も畳む。材料はメインGAS getPlannedDelivery の anyPlanPids/keepPids（v2026-12-22）。お茶・他社・配分外は畳まない／予定が取れない日・全滅する時は畳まない／数が入っている物は畳まない。車載の積込は元から「配分表に無い商品」を閉じているので変更なし。 -->
 <!-- driver v8.67 (2026-12-18) 【移動・補充・回収の一覧で、今日の献立に無い弁当を「その他」にしまう】社長決定（アラート対応・案1）。12/18 に満腹ミックス→「満腹メンチ」（元赤坂・佐藤）、特製メンチカツ→「満腹メンチ」（六本木・大串）の押し間違いで現金差異が続いた。満腹メンチは今日作っていない弁当。★レジ v3.26 と同じ献立連動（getMenuSelections＋getMenuMeta・海苔弁系と満腹系だけ・定番は畳まない・献立不明/全滅なら畳まない・数が入っている商品は畳まない）。畳んだ物は「その他」を開けば入れられ、黄色の注意書きが出る。GAS変更なし。 -->
@@ -2811,7 +2812,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.1';
+var DRIVER_VER_ = '8.68.2';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -9237,9 +9238,11 @@ async function rvSubmit_() {
    置く先＝メインGAS getSecondOpen（開始ログにその日の行がある L8xx／L0xx_2 で、まだ締めていないもの）。
    商品＝いま車載にある弁当（お茶は置かない）。「全部置く」は車載の数をそのまま入れるだけ（送るのは「置く」を押した時）。 */
 let s2Loc = '', s2Open = [];
-/* ★v8.63【ドライバーが2次の場所を開ける】s2Openable＝1次のレジが開いていて、まだ2次の一覧に無い場所。 */
+/* ★v8.63【ドライバーが2次の場所を開ける】s2Openable＝今日1次のレジを開けて、まだ2次の一覧に無い場所。
+   ★v8.71 1次を締めた場所も置ける（canOpen）＝二次販売のレジが後から開いて拾う。 */
+function s2CanOpen_(l) { return !!l && (l.canOpen !== undefined ? !!l.canOpen : !l.firstClosed); }
 let s2Openable = [], s2NewOpen = false, s2WaitAt = 0;
-function s2Find_(id) { return s2Open.find(l => l.id === id) || s2Openable.find(l => l.id === id && !l.firstClosed) || null; }
+function s2Find_(id) { return s2Open.find(l => l.id === id) || s2Openable.find(l => l.id === id && s2CanOpen_(l)) || null; }
 function s2IsNew_(id) { return !s2Open.some(l => l.id === id) && s2Openable.some(l => l.id === id); }
 async function s2Fetch_() {
   const d = await fetch(`${GAS_URL}?action=getSecondOpen&date=${getDateStrOffset_(0)}&_cb=${Date.now()}`, { redirect: 'follow' }).then(r => r.json());
@@ -9264,7 +9267,8 @@ function s2WaitRender_() {
   box.style.display = list.length ? '' : 'none';
   box.innerHTML = list.map(l => `<div><b>⚠ レジ未開始：${_esc(l.name)} に ${Number(l.placed)}個</b><br>`
     + (l.driverOpened
-        ? (l.firstClosed ? '1次のレジはもう締めています。受け取るレジが無いので、下の「本日の移動」で取り消して車に戻してください。'
+        ? (!s2CanOpen_(l) ? '1次のレジはもう締めています。受け取るレジが無いので、下の「本日の移動」で取り消して車に戻してください。'
+        : l.firstClosed ? '2次の販売員に、二次販売のレジで「' + _esc(l.name) + '」を開いてもらってください。売る人がいない時は、下の「本日の移動」で取り消して車に戻してください。'
                          : '1次の販売員に、レジで2次へ切り替えて「その場で続ける」を押してもらってください。')
         : '2次のレジを開くと、自動で納品に入ります。') + '</div>').join('');
 }
@@ -9339,22 +9343,22 @@ function s2Render_() {
     : '<div class="rv-note">車載に弁当がありません。</div>';
   s2Sync_();
 }
-/* ★v8.63［＋ 他の場所を2次で開ける］自分のエリアを先に、あとはエリアごと。1次を締めた場所は押せない。 */
+/* ★v8.63［＋ 他の場所を2次で開ける］自分のエリアを先に、あとはエリアごと。★v8.71 1次を締めた場所も押せる。 */
 function s2NewHtml_(byId) {
   if (!s2Openable.length) return '';
   let h = `<button type="button" style="grid-column:1/-1;margin-top:10px;padding:12px;border:2px solid #7D3C98;border-radius:10px;background:#F5EEF8;color:#5B2C6F;font-size:15px;font-weight:800;"`
         + ` onclick="s2NewOpen=!s2NewOpen;s2Render_()">${s2NewOpen ? '▲ 閉じる' : '＋ 他の場所を2次で開ける'}</button>`;
   if (!s2NewOpen && !s2IsNew_(s2Loc)) return h;
-  h += '<div class="rv-note" style="grid-column:1/-1;">置いたあと、1次の販売員にレジで2次へ切り替えて「その場で続ける」を押してもらうと、置いた数が納品に入ります。</div>';
+  h += '<div class="rv-note" style="grid-column:1/-1;">置いたあと、レジで2次を開いてもらうと、置いた数が納品に入ります。<br>・1次が販売中：1次の販売員が2次へ切り替えて「その場で続ける」<br>・1次は締め済み：2次の販売員が二次販売のレジで「◯◯（2次）」を選ぶ</div>';
   const mine = l => { const k = byId[l.key]; return !!(k && k.defaultDriverId && k.defaultDriverId === state.userId); };
   const list = s2Openable.slice().sort((a, b) => (mine(b) - mine(a)) || String(a.area || '').localeCompare(String(b.area || ''), 'ja') || String(a.key).localeCompare(String(b.key)));
   let cur = null;
   list.forEach(l => {
     const a = mine(l) ? '自分の担当' : (l.area || 'エリア未設定') + 'エリア';
     if (a !== cur) { cur = a; h += `<div style="grid-column:1/-1;font-size:12px;font-weight:800;color:#667;margin:8px 0 2px;">${_esc(a)}</div>`; }
-    h += l.firstClosed
+    h += !s2CanOpen_(l)
       ? `<button type="button" class="sv-loc" disabled style="opacity:.45;">${_esc(l.name)} <span style="font-size:11px;">1次は締め済み</span></button>`
-      : `<button type="button" class="sv-loc${s2Loc === l.id ? ' on' : ''}" onclick="s2Pick_('${_esc(l.id)}')">${s2Loc === l.id ? '✓ ' : ''}${_esc(l.name)}</button>`;
+      : `<button type="button" class="sv-loc${s2Loc === l.id ? ' on' : ''}" onclick="s2Pick_('${_esc(l.id)}')">${s2Loc === l.id ? '✓ ' : ''}${_esc(l.name)}${l.firstClosed ? ' <span style="font-size:11px;">1次は締め済み</span>' : ''}</button>`;
   });
   return h;
 }
@@ -9464,6 +9468,7 @@ async function s2Submit_() {
   if (!Object.keys(qty).length) { showToast('個数を入れてください', 'error'); return; }
   const nm = (s2Find_(s2Loc) || {}).name || s2Loc;
   const isNew = s2IsNew_(s2Loc);   // ★v8.63 これから2次を開ける場所
+  const firstClosed = !!(s2Find_(s2Loc) || {}).firstClosed;   // ★v8.71
   const btn = document.getElementById('s2-submit');
   const orig = btn ? btn.textContent : '';
   if (btn) { btn.disabled = true; btn.textContent = '送信中…'; }
@@ -9492,7 +9497,7 @@ async function s2Submit_() {
     ptOwnPostAt_ = Date.now();   // ★v8.41 置いた分が Firebase に届くまで車載は /exec で取り直す（古い数で「全部置く」を押し直させない）
     const _op = (s2Open.find(l => l.id === s2Loc) || {}).open;
     if (d.kept) showToast(nm + ' は、前の1件だけにしました（増やしていません）', 'success', 5000);
-    else showToast(nm + ' に ' + d.added + '個 置きました' + (_op ? '（2次の納品に入りました）' : isNew ? '（販売員に「その場で続ける」を押してもらってください）' : '（レジが開いた時に納品に入ります）'), 'success', 5000);
+    else showToast(nm + ' に ' + d.added + '個 置きました' + (_op ? '（2次の納品に入りました）' : isNew ? (firstClosed ? '（二次販売のレジで「' + nm + '」を開いてもらってください）' : '（販売員に「その場で続ける」を押してもらってください）') : '（レジが開いた時に納品に入ります）'), 'success', 5000);
     // ★v8.63 一覧へすぐ反映（「レジ未開始」を出す）。次の取り直しでサーバーの値に置き換わる
     if (isNew) { const o = s2Openable.find(l => l.id === s2Loc); s2Openable = s2Openable.filter(l => l !== o); s2Open = s2Open.concat([Object.assign({}, o, { open: false, driverOpened: true, placed: 0 })]); s2NewOpen = false; }
     s2Open = s2Open.map(l => l.id === s2Loc ? Object.assign({}, l, { placed: (Number(l.placed) || 0) + (Number(d.added) || 0) }) : l);
