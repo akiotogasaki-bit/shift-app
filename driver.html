@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.1 (2026-12-23) 【「全六」の名前をやめる】商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。取り置きタブの見出しを 海苔弁／600円／700円／800円／他社商品 に（レジ v3.92 と同じ分け方）。 -->
 <!-- driver v8.68 (2026-12-22) 【今日どこにも予定の無い弁当も「その他」にしまう】社長決定A（アラート対応 12/21：エビフライ・ハンバーグをカキフライ・ハンバーグと取り違え）。移動・補充・回収・到着の一覧で、献立に無い物（v8.67）に加えて、配分（G列・車載含む）に今日1個も無い弁当も畳む。材料はメインGAS getPlannedDelivery の anyPlanPids/keepPids（v2026-12-22）。お茶・他社・配分外は畳まない／予定が取れない日・全滅する時は畳まない／数が入っている物は畳まない。車載の積込は元から「配分表に無い商品」を閉じているので変更なし。 -->
 <!-- driver v8.67 (2026-12-18) 【移動・補充・回収の一覧で、今日の献立に無い弁当を「その他」にしまう】社長決定（アラート対応・案1）。12/18 に満腹ミックス→「満腹メンチ」（元赤坂・佐藤）、特製メンチカツ→「満腹メンチ」（六本木・大串）の押し間違いで現金差異が続いた。満腹メンチは今日作っていない弁当。★レジ v3.26 と同じ献立連動（getMenuSelections＋getMenuMeta・海苔弁系と満腹系だけ・定番は畳まない・献立不明/全滅なら畳まない・数が入っている商品は畳まない）。畳んだ物は「その他」を開けば入れられ、黄色の注意書きが出る。GAS変更なし。 -->
 <!-- driver v8.66 (2026-12-17) 【エリア別マトリクスの拠点の並び／メイン拠点の表】社長指示。★並び＝お茶の水：神保町・神田スク・お茶・茶2・茶3／赤坂：Biz が最初でパソナ・パソナ②が最後／神谷：神谷町・森ビル・虎②〜／芝：芝パーク・芝②〜／銀座はそのまま。拠点マスタの「表示順」は配分表・シフトにも効くので触らず、この画面の中だけで並べ替える（AREA_MATRIX_ORDER_）。★戸賀崎智信さんだけ、自分のエリアのすぐ下に「メイン拠点」（他エリアのレベル1）を1枚で出す（決定A案）。GAS変更なし。 -->
@@ -2135,7 +2136,7 @@ body {
     <div class="drr-sheet">
       <div class="drr-title">📝 今日の日報 <span id="drr-date"></span></div>
       <label>① 売れ行き・気づいた事</label>
-      <textarea id="drr-sales" rows="4" placeholder="例：芝パークは銀しゃけが12時前に完売。浜スクは全六が残り気味"></textarea>
+      <textarea id="drr-sales" rows="4" placeholder="例：芝パークは銀しゃけが12時前に完売。浜スクは日替わり鮭が残り気味"></textarea>
       <label>② 困った事・相談</label>
       <textarea id="drr-trouble" rows="3" placeholder="なければ空欄でOK"></textarea>
       <label>③ 一言（任意）</label>
@@ -2810,7 +2811,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68';
+var DRIVER_VER_ = '8.68.1';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -2925,7 +2926,7 @@ function sortProductsForDisplay_(list) {
     if (/銀鮭|銀しゃけ/.test(n)) return 1;
     if (n.indexOf('あいもり') >= 0) return 2;
     if (g.indexOf('日替わりのり弁') === 0) return 3;
-    if (/^全六(あり|なし)/.test(n) || /^(豚の生姜焼き|豚肉と茄子の味噌炒め)/.test(n)) return 4;   // ★v8.47 全六鮭の次に肉2品
+    if (/^(全六(あり|なし)|日替わり鮭)/.test(n) || /^(豚の生姜焼き|豚肉と茄子の味噌炒め)/.test(n)) return 4;   // ★v8.47 全六鮭の次に肉2品
     if (n.indexOf('エビフライ・ハンバーグ') >= 0) return 5;
     return 6;
   };
@@ -7691,7 +7692,9 @@ function renderToriokiProducts_(presetQtys) {
   const groups = [];
   const idx = {};
   list.forEach(p => {
-    const cat = p.category || 'その他';
+    // ★v8.70 見出しはレジのタブと同じ（配達用の商品と価格の無い時はカテゴリーのまま）
+    const c0 = p.category || 'その他';
+    const cat = p._isDelivery ? c0 : (c0 === '海苔弁系' ? '海苔弁' : ((c0 === '全六' || c0 === '満腹系') && Number(p.price) > 0 ? Number(p.price) + '円' : c0));
     if (idx[cat] === undefined) { idx[cat] = groups.length; groups.push({ cat, items: [] }); }
     groups[idx[cat]].items.push(p);
   });
