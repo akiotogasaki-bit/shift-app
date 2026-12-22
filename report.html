@@ -1,5 +1,6 @@
 <!DOCTYPE html>
-<!-- 写真報告 report.html v1.5 (2026-12-17) 【銀座の下げた数】社長「銀座エリアの人（戸賀崎智信さん）の写真報告に、回収メモの写真から神谷町・虎ノ門②・芝パークの箱詰め数を出す機能を」→ 項目「銀座の下げた数」。出す人は受け口の me.can.ginza。計算は画面の中だけで、どこにも送らない。
+<!-- 写真報告 report.html v1.6 (2026-12-22) 【まとめて保存】社長「入力したあと保存ボタンみたいなものはないの？」→A案。＋−・箱詰めの読み取り結果に「まとめて保存」。決定を押していない数を全部 fix で1つずつ送る（1マスずつの決定も残す）。
+     v1.5 (2026-12-17) 【銀座の下げた数】社長「銀座エリアの人（戸賀崎智信さん）の写真報告に、回収メモの写真から神谷町・虎ノ門②・芝パークの箱詰め数を出す機能を」→ 項目「銀座の下げた数」。出す人は受け口の me.can.ginza。計算は画面の中だけで、どこにも送らない。
      v1.4 (2026-12-17) 古い画面のまま使われないよう、開いた時に新しい版へ自動で入れ替える。
      v1.3 (2026-12-17) 立替：未精算の合計・履歴・精算のお願い・精算前なら消せる。
      v1.2 (2026-12-17) 色とアイコンをLINEメニューの紫のカメラにそろえた。
@@ -68,7 +69,7 @@ img.pv{width:100%;max-height:220px;object-fit:contain;background:#eceeea;border-
 <main id="app" aria-live="polite"><div class="spin"></div><p class="c sub">開いています</p></main>
 <input type="file" id="cam" accept="image/*" hidden>
 <script>
-var VER = '1.5';
+var VER = '1.6';
 var LIFF_ID = '2009637457-ECOGmo94';
 var API = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/';
 var FB_CFG = { apiKey: 'AIzaSyA_BcnCo7yjc1KXVhCEOgFikNkKW3WmKcc', authDomain: 'oedo-bento.firebaseapp.com', projectId: 'oedo-bento', appId: '1:99139459025:web:13ec30058b25705fef32f0' };
@@ -353,7 +354,8 @@ function drawResult(r, s) {
       (c.cands.length > 1 ? '<div class="picks">' + c.cands.map(function (v) { return '<button class="pick" data-f="' + c.i + '" data-v="' + v + '">' + v + '個</button>'; }).join('') + '</div>' : ''); }).join('') + '</div>';
     if (lost.length) h += note('ng', 'どこのマスか分からない書き込みが ' + lost.length + 'か所あります。\n' + lost.map(function (c) { return '・' + c.location + ' ' + c.product + rice(c.rice); }).join('\n') + '\nその部分がはっきり写るように、もう一度撮ってください。');
     if (ok.length) h += '<div class="card">' + ok.map(function (c) { return '<div class="row" id="r' + c.i + '"><div class="g">' + name(c) + '</div><b class="r" style="font-size:20px">' + c.after + '</b><button class="pick" data-e="' + c.i + '">直す</button></div>'; }).join('') + '</div>';
-    if (lost.length || !r.readable) h += '<button class="btn" data-go="' + r.kind + '">撮り直す</button>';
+    if (ask.length || ok.length) h += '<button class="btn" id="all">まとめて保存</button><p class="sub c">入れた数を全部まとめて保存します（1つずつ「決定」を押しても保存されます）</p>';
+    if (lost.length || !r.readable) h += '<button class="btn' + (ask.length || ok.length ? ' o' : '') + '" data-go="' + r.kind + '">撮り直す</button>';
   } else {
     var kind = r.state === 'ok' ? 'ok' : r.state === 'check' ? 'warn' : 'ng';
     h += note(kind, ST[r.state] + (r.state === 'check' && r.why ? '\n' + r.why : '')) ;
@@ -372,6 +374,29 @@ function drawResult(r, s) {
   };
   var bindFix = function () { Array.prototype.forEach.call(document.querySelectorAll('[data-f]'), function (b) { b.onclick = function () { fix(b, Number(b.dataset.f), b.dataset.v || half($('c' + b.dataset.f).value)); }; }); };
   bindFix();
+  /* ★v1.6 まとめて保存：画面に入っている数（決定を押していない分）を全部送る。送り口は1マスずつの fix をそのまま使う */
+  if ($('all')) $('all').onclick = async function () {
+    var b = this, todo = [];
+    Array.prototype.forEach.call(document.querySelectorAll('input.num[id^="c"]'), function (e) {
+      var v = half(e.value); if (v === '') return;
+      var i = Number(e.id.slice(1)), c = r.cells[i];
+      if (c && c.sure && !c.bad && Number(v) === c.after) return;   // 直すを開いただけで数が同じ所は送らない
+      todo.push({ i: i, v: v, e: e });
+    });
+    if (!todo.length) { $('msg').innerHTML = note(ask.length ? 'ng' : 'ok', ask.length ? '数が入っていません。紙に書いた数を入れてください。' : '直した数はありません。このままで保存されています。'); $('msg').scrollIntoView({ block: 'center' }); return; }
+    var badIn = todo.filter(function (t) { return !/^\d{1,3}$/.test(t.v); });
+    if (badIn.length) { $('msg').innerHTML = note('ng', '数ではない所があります。数字だけを入れてください。'); badIn[0].e.focus(); return; }
+    var q = await press(b, '保存中', async function () {
+      var last = null;
+      for (var k = 0; k < todo.length; k++) {
+        b.textContent = '保存中（' + (k + 1) + '/' + todo.length + '）';
+        last = await api('fix', { id: r.id, i: todo[k].i, v: Number(todo[k].v) });
+        if (!last.ok) { last.error = (k ? k + 'か所は保存しました。残りで止まりました：' : '') + (last.error || 'うまくいきませんでした'); return last; }
+      }
+      return last;
+    });
+    if (q.ok && alive(s)) { drawResult(q, s); $('msg').innerHTML = note('ok', todo.length + 'か所を保存しました。'); }
+  };
   Array.prototype.forEach.call(document.querySelectorAll('[data-e]'), function (b) {
     b.onclick = function () { var i = b.dataset.e, c = r.cells[i], row = $('r' + i); row.innerHTML = '<div class="g">' + esc(c.location) + '<small>' + esc(c.product + rice(c.rice)) + '</small></div><input class="num" inputmode="numeric" id="c' + i + '" value="' + c.after + '" aria-label="正しい数"><button class="pick" data-f="' + i + '">決定</button>'; bindFix(); $('c' + i).select(); };
   });
