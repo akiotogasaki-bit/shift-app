@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.3 (2026-12-23) 【エリア名「芝バーク」を「芝」に】社長「今直して」。並び順と開いておくエリアの名前だけ。動きは同じ -->
 <!-- driver v8.68.2 (2026-12-23) 【1次を締めた場所にも、先に2次の弁当を置ける】社長「直して」。v8.63 は「受け取るレジが無い」ので締めた場所を選べなくしていたが、翌日のレジ v3.87 から二次販売レジが締めた後の「◯◯（2次）」を開けるようになり、理由が無くなっていた。★［＋ 他の場所を2次で開ける］で「1次は締め済み」も選べる（サーバーの canOpen）。★置いた後の案内・「レジ未開始」の帯は、締めた場所では「二次販売のレジで ◯◯（2次）を開いてもらって」に変えた。要: メインGAS v2026-12-23b。 -->
 <!-- driver v8.68.1 (2026-12-23) 【「全六」の名前をやめる】商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。取り置きタブの見出しを 海苔弁／600円／700円／800円／他社商品 に（レジ v3.92 と同じ分け方）。 -->
 <!-- driver v8.68 (2026-12-22) 【今日どこにも予定の無い弁当も「その他」にしまう】社長決定A（アラート対応 12/21：エビフライ・ハンバーグをカキフライ・ハンバーグと取り違え）。移動・補充・回収・到着の一覧で、献立に無い物（v8.67）に加えて、配分（G列・車載含む）に今日1個も無い弁当も畳む。材料はメインGAS getPlannedDelivery の anyPlanPids/keepPids（v2026-12-22）。お茶・他社・配分外は畳まない／予定が取れない日・全滅する時は畳まない／数が入っている物は畳まない。車載の積込は元から「配分表に無い商品」を閉じているので変更なし。 -->
@@ -2812,7 +2813,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.2';
+var DRIVER_VER_ = '8.68.3';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -7239,7 +7240,7 @@ function getWeekdayJa_(dateStr) {
    ・配達の案件ごとに担当（ドライバー＋社長）。保存先は Cockpit「今日の配達」と同じシート「配達担当」（後勝ち）。
    ・「今日」は21時で翌日に切り替わる（今の時刻＋3時間の日付）。
    読み込み＝getLocationsWithAssignment（担当）＋getDeliveryAssign（配達）の2本だけ。日付を変えた時と保存の後だけ取る。 */
-const NR_AREA_ORDER_ = ['芝バーク', '神谷', 'お茶の水', '赤坂', '銀座'];
+const NR_AREA_ORDER_ = ['芝', '神谷', 'お茶の水', '赤坂', '銀座'];
 function nrYmd_(t) {
   return t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0') + '-' + String(t.getDate()).padStart(2, '0');
 }
@@ -7396,7 +7397,7 @@ function renderNextDayRoute() {
     const ix = NR_AREA_ORDER_.indexOf(x), iy = NR_AREA_ORDER_.indexOf(y);
     return (ix < 0 ? 90 : ix) - (iy < 0 ? 90 : iy) || x.localeCompare(y);
   });
-  if (!('芝バーク' in state.nextRoute.open)) state.nextRoute.open['芝バーク'] = true;
+  if (!('芝' in state.nextRoute.open)) state.nextRoute.open['芝'] = true;
 
   const html = areaKeys.map(area => {
     const list = groups[area];
@@ -12387,7 +12388,7 @@ const AREA_MATRIX_ORDER_ = {
   'お茶の水': { first: ['L006', 'L017', 'L021', 'L034', 'L029'] },      // 神保町・神田スク・お茶・茶2・茶3
   '赤坂':     { first: ['L008'], last: ['L024', 'L031'] },              // Biz 〜 パソナ・パソナ②
   '神谷':     { first: ['L013', 'L005', 'L004'] },                      // 神谷町・森ビル・虎②
-  '芝バーク': { first: ['L001', 'L019'] }                               // 芝パーク・芝②（エリア名は「バーク」表記）
+  '芝': { first: ['L001', 'L019'] }                                     // 芝パーク・芝②
 };
 function _rtMatrixLocs_(area, locs) {
   const o = AREA_MATRIX_ORDER_[area];
