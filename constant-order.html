@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- constant-order.html v7.0 (2026-12-22) -->
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
@@ -163,7 +164,7 @@
   </header>
   <div class="tabbar" id="tabbar"></div>
   <div id="panels"></div>
-  <div class="foot">在庫入力=自動保存→発注アプリ／臨時の買い物=ドライバーへ／報告=社長に通知／仕入記録=日報の原価に反映</div>
+  <div class="foot">在庫入力=発注アプリへ／買い物=ドライバーへ／報告=社長に通知／仕入記録=日報の原価に反映</div>
 </div>
 
 <div class="copied-toast" id="toast"></div>
@@ -174,6 +175,10 @@
 <script>
 // ════════════════════════════════════════════
 //  ★v5.9 (2026-11-25) 注文単位（例 数える＝箱・頼む＝ケース）。発注点の表示と発注の数の単位に使う。
+//  ★v7.0 (2026-12-22) 社長決定A「買い物がよく入れてるのに出てなくて朝大変」→ 在庫入力と買い物を1つの画面・1回の「まとめて保存」に。
+//       12/21、在庫入力は44品保存されたのに買い物は0件（同じ名前のボタンが2つのタブにあった）。確認画面（これで頼む）は廃止し、
+//       保存後に「ドライバーに届いた物」をサーバーから読み直して出す（数えていない品は赤）。日付が変わったら読み直す
+//       （前日の数が残った画面で同じ数を入れると「保存済み」と出て送られなかった）。追加で頼む物も同じボタンで送る（reqIdで二重を防ぐ）。
 //  ★v6.2 (2026-12-17) 社長決定A「買い物がまだ届いていません」の表示。12/16、在庫入力だけ保存され買い物タブは0件＝焼きそばがドライバーに出なかった。
 //       ①買い物タブの一番上に「まだ届いていません／◯時◯分に届いています（中身）」を常に出す ②在庫入力を保存した後、買い物が未送信なら案内を出して買い物タブへ送る。
 //  ★v6.1 (2026-12-11) 社長「定期以外の買い物は毎日チェックできるように」→ 買い物タブ①は毎日全品（GAS側で曜日を外した）。
@@ -223,8 +228,7 @@ const GAS_URL = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5A
 // type: 'order'（発注・自動保存）/ 'shop'（買い物・コピー）/ 'report'（報告・社長通知）
 //     / 'purchase'（仕入記録・日報の食材原価／※name はマスタ照合に使わない）
 const TABS = [
-  { key: 'stock',     name: '在庫入力',     type: 'order'  },   // ★v5 場所別・全業者
-  { key: 'shopping',  name: '🛒 買い物', type: 'shop', freeInput: true, noVendor: true },   // ★v5.4
+  { key: 'stock',     name: '在庫入力・🛒買い物', type: 'order'  },   // ★v5 場所別・全業者
   { key: 'other',     name: 'その他',       type: 'report', freeInput: true },
   { key: 'purchase',  name: '仕入記録',     type: 'purchase' }
 ];
@@ -245,9 +249,22 @@ function panelInner(t) {
       <div class="datebar"><label>対象日（この日の発注分）</label>
         <div class="date-row"><select id="dateSel"></select><button class="reload" id="reloadBtn" title="再読込">🔄</button></div>
       </div>
-      <div class="hint">棚の順に在庫を数えて <b class="c-order">在庫</b> 欄に入力 → <b class="c-order">発注数（必要数−在庫）</b> が自動計算・自動保存されます。<br><span id="dowInfo"></span></div>
+      <div class="hint">棚の順に在庫を数えて <b class="c-order">在庫</b> 欄に入力 → <b class="c-order">発注数（必要数−在庫）</b> が出ます。最後に下の <b class="c-order">まとめて保存</b> を1回押すと、発注と買い物の両方が届きます。<br><span id="dowInfo"></span></div>
+      <div id="shopSent"></div>
       <div class="status" id="${sId}"></div>
-      <div class="listwrap" id="${iId}"></div>`;
+      <div class="listwrap" id="${iId}"></div>
+      <div id="panel-shopping">
+        <div class="listwrap" id="shopchk-shopping"><div class="empty">🛒 買い物：読み込み中…</div></div>
+        <div class="plabel c-shop" style="margin:14px 12px 0">🛒 追加でドライバーに頼む物（ある時だけ）</div>
+        <div class="listwrap" id="picks-shopping"></div>
+        <div class="free-wrap">
+          <div class="free-head">ほかに買ってきてほしい物</div>
+          <div id="free-shopping"></div>
+          <button class="add-row" onclick="addFreeRow('shopping')">＋ 行を追加</button>
+        </div>
+      </div>
+      <div class="save-bar" style="margin:8px 0 0"><button class="act-btn order" id="saveBtn-all" onclick="saveAll_()" disabled>数を入れてください</button>
+        <div class="status" id="saveMsg-all"></div></div>`;
   }
   if (t.type === 'purchase') {
     return `
@@ -270,27 +287,6 @@ function panelInner(t) {
       </div>
       <div class="p-total"><span class="lbl" id="pTotalLabel">本日の仕入合計</span><span class="amt" id="pTotal">¥0</span></div>
       <div class="listwrap" id="pList"></div>`;
-  }
-  if (t.type === 'shop') {   // ★v5.2 臨時の買い物 → ドライバーの買い物リストへ
-    return `
-      <div id="shopSent"></div>
-      <div class="hint">①の在庫は<b>毎日</b>数えられます。数えて保存すると、足りない分が<b class="c-shop">自動で</b>今日のドライバーの買い物リストに届きます（毎回買う品目は水曜・日曜）。<br>
-        ②③は追加で頼みたい物。「ドライバーに頼む」を押すと、<b>今日の</b>買い物リストに入ります（毎日頼めます）。</div>
-      <div class="status" id="${sId}"></div>
-      <div class="listwrap" id="shopchk-${t.key}"><div class="empty">① 在庫チェック：読み込み中…</div></div>
-      <div class="plabel c-shop" style="margin:14px 12px 0">② ③ 追加で頼む</div>
-      <div class="listwrap" id="picks-${t.key}"></div>
-      <div class="listwrap" id="${iId}"></div>
-      <div class="free-wrap">
-        <div class="free-head">ほかに買ってきてほしい物</div>
-        <div id="free-${t.key}"></div>
-        <button class="add-row" onclick="addFreeRow('${t.key}')">＋ 行を追加</button>
-      </div>
-      <div class="act-foot">
-        <div class="plabel c-shop">頼む内容（プレビュー）</div>
-        <textarea id="${pId}" readonly placeholder="品目と数量を入れるとここに表示されます"></textarea>
-        <button class="act-btn shop" id="${bId}" onclick="sendExtraShop('${t.key}')" disabled>🚚 ドライバーに頼む</button>
-      </div>`;
   }
   // report
   const free = t.freeInput ? `
@@ -322,6 +318,7 @@ function buildShell() {
   });
   document.getElementById('tabbar').innerHTML = tabs;
   document.getElementById('panels').innerHTML = panels;
+  addFreeRow('shopping'); addFreeRow('shopping');   // ★v7.0
 }
 
 function switchTab(key) {
@@ -389,6 +386,7 @@ async function loadStock(date, oStatus) {
       renderStock(t, data);
       renderPicks_(data.extraPicks || []);   // ★v5.3
       renderShopCheck_(data.shopCheck || null);   // ★v5.4
+      LOADED_DAY = (data.shopCheck && data.shopCheck.date) || jstTodayStr();   // ★v7.0
       return;
     } catch (e) {
       if (k === 2) {
@@ -422,8 +420,6 @@ function renderStock(t, data) {
     html += `<div class="place-head${p.name === '場所未設定' ? ' unset' : ''}">📍 ${escHtml(p.name)}<span>${p.items.length}品</span></div>`;
     p.items.forEach(it => { html += stockItemHtml_(it, ''); });
   });
-  html += '<div class="save-bar"><button class="act-btn order" id="saveBtn-items-stock" onclick="saveAllIn_(\'items-stock\')">💾 まとめて保存</button>'
-    + '<div class="status" id="saveMsg-items-stock"></div></div>';   // ★v5.8
   el.innerHTML = html;
   stockDirty_();
 }
@@ -500,6 +496,7 @@ function stockItemHtml_(it, dateOverride) {
 function onStockInput(inputEl) {
   const item = inputEl.closest('.item');
   const numEl = item.querySelector('.js-order'), orderBox = item.querySelector('.order-box'), noteEl = item.querySelector('.js-note');
+  inputEl.dataset.touchDay = jstTodayStr();   // ★v7.0 日をまたいだ入れ直しを見分ける
   const target = parseInt(inputEl.dataset.target, 10) || 0;
   const raw = inputEl.value.trim();
   if (raw === '') {
@@ -601,6 +598,7 @@ function buildText(t, items) {
   return '【報告】' + todayLabel() + ' ' + t.name + '\n' + lines.join('\n') + (DISPLAY_NAME ? ('\n報告者：' + DISPLAY_NAME) : '');
 }
 function updatePreview(key) {
+  if (key === 'shopping') { stockDirty_(); return; }   // ★v7.0 追加の物も「まとめて保存」で送る
   const t = TABS.find(x => x.key === key);
   const items = gatherItems(key);
   const pv = document.getElementById('preview-' + key), btn = document.getElementById('btn-' + key);
@@ -636,23 +634,16 @@ function hhmm_() { return new Date(Date.now() + 9*3600*1000).toISOString().slice
 function shopBanner_() {
   const el = document.getElementById('shopSent');
   if (!el) return;
-  const s = shopStNow_(), n = unsavedIn_('shopchk-shopping').length;
-  const left = n ? '入れた数が ' + n + '品 まだ送られていません。下の「💾 まとめて保存」→「これで頼む」まで押してください' : '';
+  const s = shopStNow_(), n = unsavedIn_('shopchk-shopping').length + gatherItems('shopping').length;
+  const left = n ? '入れた数が ' + n + '品 まだ送られていません。下の「💾 まとめて保存」を押してください' : '';
   if (!s) { el.innerHTML = '<div class="shop-sent unk">今日の買い物が届いているか、確認できていません。' + (left ? '<br>⚠ ' + left : '') + '<br><button type="button" class="add-row" style="margin-top:8px" onclick="this.disabled=true;this.textContent=\'確認中…\';shopFetchSt_()">🔄 もう一度確認する</button></div>'; return; }
   if (!shopIsSent_(s)) {
-    el.innerHTML = '<div class="shop-sent ng"><b>⚠ 今日の買い物はまだ届いていません</b>' + (left || '買う物がある時は、数を入れて「💾 まとめて保存」→「これで頼む」まで押してください') + '</div>';
+    el.innerHTML = '<div class="shop-sent ng"><b>⚠ 今日の買い物はまだ届いていません</b>' + (left || '下の「🛒 買い物」の在庫も数えて「💾 まとめて保存」を押してください') + '</div>';
     return;
   }
   const list = s.buy.concat(s.extra);
   el.innerHTML = '<div class="shop-sent ok"><b>✅ ' + escHtml(s.at) + ' にドライバーへ届いています</b>' + (list.length ? escHtml(list.join('、')) : '買う物なし（全部 在庫あり）') + '</div>'
     + (left ? '<div class="shop-sent ng">⚠ ' + left + '</div>' : '');
-}
-// 買い物タブで保存できた後：画面の行から届いた中身を作り直す
-function shopSavedLocal_() {
-  const rows = Array.from(document.querySelectorAll('#shopchk-shopping input.stock')).filter(i => i.dataset.savedOrder !== '' && i.dataset.savedOrder !== undefined);
-  const s = shopStNow_() || { extra: [] };
-  SHOP_ST = { date: jstTodayStr(), at: hhmm_(), counted: rows.length, extra: s.extra,
-              buy: rows.filter(i => Number(i.dataset.savedOrder) > 0).map(i => rowInfo_(i).name + i.dataset.savedOrder + rowInfo_(i).unit) };
 }
 // 届いたかだけを取り直す（入れかけの数は消さない）
 async function shopFetchSt_() {
@@ -666,50 +657,26 @@ async function shopFetchSt_() {
   }
   shopBanner_();
 }
-// 在庫入力を保存した後：別の人が送っているかもしれないので今の状態を取り直し、未送信なら案内を出す
-async function shopRemind_() {
-  await shopFetchSt_();
-  const s = shopStNow_(), n = unsavedIn_('shopchk-shopping').length;
-  if (s && shopIsSent_(s) && !n) return;
-  const title = !s ? '🛒 買い物が届いているか確認できませんでした'
-    : n ? '🛒 買い物の数がまだ送られていません' : '🛒 今日の買い物がまだ届いていません';
-  const body = !s ? '通信が混み合っています。買い物タブを開いて確かめてください。'
-    : n ? '買い物タブに入れた ' + n + '品 が、まだドライバーに届いていません。'
-    : '在庫入力は保存できました。焼きそば・もやしなどの買い物は「買い物」タブで別に送ります。';
-  const bg = document.createElement('div');
-  bg.id = 'shopRemind';
-  bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:center;justify-content:center;padding:20px';
-  bg.innerHTML = '<div style="background:#fff;width:100%;max-width:420px;border-radius:16px;padding:20px 18px">'
-    + '<div style="font-size:18px;font-weight:900;color:#C0392B;margin-bottom:8px">' + title + '</div>'
-    + '<div style="font-size:15px;line-height:1.7;margin-bottom:16px">' + body + '</div>'
-    + '<button type="button" data-a="1" style="width:100%;padding:15px;border-radius:12px;border:none;background:#E67E22;color:#fff;font-size:16px;font-weight:900">買い物タブを開く</button>'
-    + '<button type="button" data-a="0" style="width:100%;margin-top:10px;padding:13px;border-radius:12px;border:1px solid #ccc;background:#fff;font-size:15px;font-weight:700">' + (!s ? '閉じる' : n ? 'あとで送る' : '今日は買う物なし') + '</button></div>';
-  bg.addEventListener('click', e => {
-    const a = e.target.dataset && e.target.dataset.a; if (a === undefined) return;
-    bg.remove();
-    if (a === '1') { switchTab('shopping'); window.scrollTo(0, 0); }
-  });
-  document.body.appendChild(bg);
-}
-
 function renderShopCheck_(sc) {
   const el = document.getElementById('shopchk-shopping');
   if (!el || !sc) return;
-  SHOP_ST = shopStFrom_(sc); shopBanner_();   // ★v6.2
+  // ★v7.0 同じ日の読み直し（対象日の変更など）では、入れかけの買い物の数を消さない
+  const keep = {};
+  if (LOADED_DAY === sc.date) unsavedIn_('shopchk-shopping').forEach(i => { keep[i.dataset.constId] = i.value; });
+  SHOP_ST = shopStFrom_(sc);
   const items = sc.items || [];
   if (!items.length) {
     el.innerHTML = '<div class="plabel c-shop" style="margin:10px 12px 0">① 在庫チェック（' + escHtml(sc.dateLabel) + '分）</div>'
       + '<div class="empty">' + '今日チェックする買い物の品目はありません。' + '</div>';
-    return;
+    stockDirty_(); return;
   }
   const stores = [];
   items.forEach(x => { const k = x.store || ''; if (stores.indexOf(k) < 0) stores.push(k); });
   stores.sort((a, b) => (a === '') - (b === ''));
-  el.innerHTML = '<div class="plabel c-shop" style="margin:10px 12px 0">① 在庫チェック（' + escHtml(sc.dateLabel) + '分）数えると自動でドライバーに届きます</div>'
+  el.innerHTML = '<div class="plabel c-shop" style="margin:10px 12px 0">🛒 買い物の在庫（' + escHtml(sc.dateLabel) + '分）足りない分がドライバーに届きます</div>'
     + stores.map(st => '<div class="shopchk-store" data-store="' + escHtml(st) + '"><div class="place-head">🏪 ' + escHtml(st || '買い物') + '<span>' + items.filter(x => (x.store || '') === st).length + '品</span></div>'
-      + items.filter(x => (x.store || '') === st).map(x => stockItemHtml_(x, sc.date)).join('') + '</div>').join('')
-    + '<div class="save-bar"><button class="act-btn shop" id="saveBtn-shopchk-shopping" onclick="saveAllIn_(\'shopchk-shopping\')">💾 まとめて保存</button>'
-    + '<div class="status" id="saveMsg-shopchk-shopping"></div></div>';
+      + items.filter(x => (x.store || '') === st).map(x => stockItemHtml_(x, sc.date)).join('') + '</div>').join('');
+  el.querySelectorAll('input.stock').forEach(i => { if (keep[i.dataset.constId] !== undefined) { i.value = keep[i.dataset.constId]; onStockInput(i); } });
   stockDirty_();
 }
 
@@ -718,96 +685,146 @@ function unsavedIn_(rootId) {
   return Array.from(document.querySelectorAll('#' + rootId + ' input.stock')).filter(inp => {
     const raw = inp.value.trim();
     if (raw === '') return false;
+    // ★v7.0 買い物は当日分。前の日の数が残った画面で同じ数を入れ直した時も「まだ送っていない」と数える
+    if (rootId === 'shopchk-shopping' && inp.dataset.touchDay && inp.dataset.touchDay !== inp.dataset.date) return true;
     return inp.dataset.savedStock !== String(parseStock_(inp, raw));
   });
 }
 const SAVE_ROOTS_ = ['items-stock', 'shopchk-shopping'];
+let LOADED_DAY = '', _saving = false, _extraReq = null;
+function unsavedN_() { return SAVE_ROOTS_.reduce((a, id) => a + unsavedIn_(id).length, 0) + gatherItems('shopping').length; }
 function stockDirty_() {
-  SAVE_ROOTS_.forEach(id => {
-    const btn = document.getElementById('saveBtn-' + id); if (!btn) return;
-    const n = unsavedIn_(id).length;
+  const btn = document.getElementById('saveBtn-all');
+  if (btn && !_saving) {
+    const n = unsavedN_();
     btn.disabled = n === 0;
-    btn.textContent = n ? '💾 まとめて保存（' + n + '品）' + (id === 'shopchk-shopping' ? '・ドライバーに届く' : '')
-      : (Array.from(document.querySelectorAll('#' + id + ' input.stock')).some(i => i.dataset.savedStock !== '') ? '✓ 保存済み' : '数を入れてください');   // ★v6.2 1品も保存していないのに「保存済み」と出さない
-  });
-  shopBanner_();   // ★v6.2
+    btn.textContent = n ? '💾 まとめて保存（' + n + '品）'
+      : (Array.from(document.querySelectorAll('#panel-stock input.stock')).some(i => i.dataset.savedStock !== '') ? '✓ 保存済み' : '数を入れてください');
+  }
+  shopBanner_();
 }
-// ★v6.0 (2026-12-07) まとめて保存＝1回の通信で全品を送る（saveConstantOrderInputBatch）。
-//   12/6 井上さんの入力が枝豆までしか届かず、焼きそば・もやし・デミグラスがドライバーに出なかった（1品ずつ送る途中で止まった）。
-//   買い物タブは送る前に「ドライバーに届く買い物リスト」を出して確認する（社長「最後に買い物のリストを出して、これでいいかの確認をはさめば？」）。
+// ★v7.0 日付が変わったら読み直す（入れかけの数がある時は消さず、保存の後に読み直す）
+function dayCheck_() {
+  if (!LOADED_DAY || LOADED_DAY === jstTodayStr() || _saving || _loading || unsavedN_()) return;
+  document.getElementById('items-stock').innerHTML = '<div class="empty">日付が変わったので読み直しています…</div>';
+  document.getElementById('shopchk-shopping').innerHTML = '<div class="empty">🛒 買い物：読み込み中…</div>';
+  buildDateOptions(); loadData(false);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) dayCheck_(); });
+window.addEventListener('pageshow', dayCheck_);
+document.addEventListener('focusin', dayCheck_);
+setInterval(dayCheck_, 30000);
+
 function rowInfo_(inp) {
   const stock = parseStock_(inp, inp.value.trim());
-  const item = inp.closest('.item');
-  return { inp: inp, stock: stock, order: calcOrder_(inp, stock),
-           name: (item.querySelector('.item-name') ? item.querySelector('.item-name').childNodes[0].textContent : '').trim(),
-           unit: (item.querySelector('.order-box .u') || {}).textContent || '',
-           store: inp.closest('.shopchk-store') ? inp.closest('.shopchk-store').dataset.store : '' };
+  return { inp: inp, stock: stock, order: calcOrder_(inp, stock) };
 }
-function shopConfirm_(rows, rootId) {
-  return new Promise(resolve => {
-    const all = Array.from(document.querySelectorAll('#' + rootId + ' input.stock'));
-    const notYet = all.filter(i => i.value.trim() === '' && i.dataset.savedStock === '').map(i => rowInfo_(i).name);
-    const buy = rows.filter(r => r.order > 0), zero = rows.filter(r => r.order <= 0);
-    const stores = []; buy.forEach(r => { if (stores.indexOf(r.store) < 0) stores.push(r.store); });
-    const bg = document.createElement('div');
-    bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:9999;display:flex;align-items:flex-end;justify-content:center';
-    bg.innerHTML = '<div style="background:#fff;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 20px">'
-      + '<div style="font-size:17px;font-weight:900;margin-bottom:4px">🛒 この内容でドライバーに頼みますか？</div>'
-      + '<div style="font-size:12px;color:#888;margin-bottom:10px">「これで頼む」を押すと、ドライバーの今日の買い物リストに入ります</div>'
-      + (buy.length ? stores.map(st => '<div style="font-weight:800;color:#E67E22;margin:10px 0 4px">🏪 ' + escHtml(st || '買い物') + '</div>'
-          + buy.filter(r => r.store === st).map(r => '<div style="display:flex;justify-content:space-between;padding:6px 2px;border-bottom:1px solid #eee;font-size:15px"><span>' + escHtml(r.name) + '</span><b>' + r.order + escHtml(r.unit) + '</b></div>').join('')).join('')
-        : '<div style="padding:10px 2px;font-weight:700">買う物はありません（全部 在庫あり）</div>')
-      + (zero.length ? '<div style="font-size:12px;color:#888;margin-top:10px">在庫あり・買わない：' + zero.map(r => escHtml(r.name)).join('、') + '</div>' : '')
-      + (notYet.length ? '<div style="font-size:13px;color:#C0392B;font-weight:800;margin-top:10px;background:#FDEDEC;padding:8px;border-radius:8px">⚠ まだ数えていない品目：' + notYet.map(escHtml).join('、') + '<br><span style="font-weight:600">数え忘れなら「戻る」で入れてください</span></div>' : '')
-      + '<div style="display:flex;gap:10px;margin-top:16px"><button type="button" data-a="0" style="flex:1;padding:14px;border-radius:12px;border:1px solid #ccc;background:#fff;font-size:15px;font-weight:700">戻る</button>'
-      + '<button type="button" data-a="1" style="flex:2;padding:14px;border-radius:12px;border:none;background:#E67E22;color:#fff;font-size:15px;font-weight:900">これで頼む</button></div></div>';
-    bg.addEventListener('click', e => { const a = e.target.dataset && e.target.dataset.a; if (a === undefined && e.target !== bg) return; bg.remove(); resolve(a === '1'); });
-    document.body.appendChild(bg);
-  });
-}
-async function saveAllIn_(rootId) {
-  const list = unsavedIn_(rootId);
-  if (!list.length) return;
-  const rows = list.map(rowInfo_);
-  if (rootId === 'shopchk-shopping' && !(await shopConfirm_(rows, rootId))) return;
-  const btn = document.getElementById('saveBtn-' + rootId), msg = document.getElementById('saveMsg-' + rootId);
-  btn.disabled = true; btn.textContent = '保存中…（' + rows.length + '品・閉じないでください）';
-  const sel = document.getElementById('dateSel');
-  const items = rows.map(r => ({ date: r.inp.dataset.date || (sel ? sel.value : ''), vendorName: r.inp.dataset.vendor,
-                                 constId: r.inp.dataset.constId, qty: r.order, stock: r.stock }));
+async function postRetry_(fields, ok) {
   let json = null;
-  for (let k = 0; k < 3 && !(json && json.saved !== undefined); k++) {
+  for (let k = 0; k < 3; k++) {
     try {
       const params = new URLSearchParams();
-      params.append('action', 'saveConstantOrderInputBatch'); params.append('items', JSON.stringify(items)); params.append('userId', USER_ID);
-      const res = await fetch(GAS_URL, { method: 'POST', body: params });
-      json = await res.json();
-    } catch (e) { json = null; await new Promise(r => setTimeout(r, 2000)); }
+      Object.keys(fields).forEach(f => params.append(f, fields[f]));
+      json = await (await fetch(GAS_URL, { method: 'POST', body: params })).json();
+      if (ok(json)) return json;
+    } catch (e) { json = null; }
+    if (k < 2) await new Promise(r => setTimeout(r, 2000));
   }
-  const failed = json && json.failed ? json.failed.map(f => f.constId) : null;
-  rows.forEach(r => {
-    const tag = r.inp.closest('.item').querySelector('.js-tag');
-    if (failed && failed.indexOf(r.inp.dataset.constId) < 0) {
-      r.inp.value = String(r.stock); r.inp.dataset.savedOrder = String(r.order); r.inp.dataset.savedStock = String(r.stock);
-      tag.textContent = '✓ 保存'; tag.className = 'save-tag js-tag ok';
-    } else { tag.textContent = '保存失敗'; tag.className = 'save-tag js-tag err'; }
-  });
-  const ng = failed ? failed.length : rows.length;
-  msg.textContent = ng ? (ng + '品 保存できませんでした。もう一度押してください') : (rows.length + '品を保存しました' + (rootId === 'shopchk-shopping' ? '（ドライバーに届きました）' : ''));
-  msg.className = 'status' + (ng ? ' err' : '');
-  if (!ng) showToast(rows.length + '品を保存しました');
-  if (rootId === 'shopchk-shopping' && ng < rows.length) shopSavedLocal_();   // ★v6.2
+  return json;
+}
+// ★v7.0 発注の在庫・買い物の在庫・追加で頼む物を1回で送る
+async function saveAll_() {
+  if (_saving) return;
+  const today = jstTodayStr(), sel = document.getElementById('dateSel');
+  const rows = unsavedIn_('shopchk-shopping').map(i => Object.assign(rowInfo_(i), { date: today, shop: true }))
+    .concat(unsavedIn_('items-stock').map(i => Object.assign(rowInfo_(i), { date: sel ? sel.value : '' })));
+  const extra = gatherItems('shopping');
+  if (!rows.length && !extra.length) return;
+  const btn = document.getElementById('saveBtn-all'), msg = document.getElementById('saveMsg-all');
+  _saving = true; btn.disabled = true; btn.textContent = '保存中…（閉じないでください）'; msg.textContent = '';
+  let ng = 0, extraNg = false;
+  try {
+    if (rows.length) {
+      const j = await postRetry_({ action: 'saveConstantOrderInputBatch', userId: USER_ID,
+        items: JSON.stringify(rows.map(r => ({ date: r.date, vendorName: r.inp.dataset.vendor, constId: r.inp.dataset.constId, qty: r.order, stock: r.stock }))) },
+        x => x && x.saved !== undefined);
+      const failed = j && j.failed ? j.failed.map(f => f.constId) : null;
+      rows.forEach(r => {
+        const tag = r.inp.closest('.item').querySelector('.js-tag');
+        if (failed && failed.indexOf(r.inp.dataset.constId) < 0) {
+          r.inp.dataset.savedOrder = String(r.order); r.inp.dataset.savedStock = String(r.stock);
+          if (r.shop) { r.inp.dataset.date = today; r.inp.dataset.touchDay = today; }
+          tag.textContent = '✓ 保存'; tag.className = 'save-tag js-tag ok';
+        } else { ng++; tag.textContent = '保存失敗'; tag.className = 'save-tag js-tag err'; }
+      });
+    }
+    if (extra.length) {
+      const sig = JSON.stringify(extra);
+      if (!_extraReq || _extraReq.sig !== sig) _extraReq = { sig: sig, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8) };
+      const j = await postRetry_({ action: 'addExtraShopping', items: sig, displayName: DISPLAY_NAME, userId: USER_ID, reqId: _extraReq.id }, x => x && x.success);
+      if (j && j.success) {
+        _extraReq = null;
+        // 送っている間に書き足した行は残す
+        document.querySelectorAll('#panel-shopping .qty-row, #panel-shopping .free-row').forEach(r => {
+          const nm = r.querySelector('.free-name'), q = r.querySelector('.free-qty, .qty-input'), n = nm ? nm.value.trim() : r.dataset.name;
+          if (extra.some(x => x.name === n && x.qty === parseInt(q.value, 10))) { q.value = ''; if (nm) nm.value = ''; }
+        });
+      } else extraNg = true;
+    }
+  } finally { _saving = false; }
+  const bad = ng + (extraNg ? extra.length : 0);
+  msg.textContent = bad ? bad + '品 保存できませんでした。もう一度「まとめて保存」を押してください' : '保存しました';
+  msg.className = 'status' + (bad ? ' err' : '');
   stockDirty_();
-  if (rootId === 'items-stock' && !ng) shopRemind_();   // ★v6.2 在庫入力だけ保存して買い物を送り忘れるのを止める
+  await shopResult_(bad);
+}
+// ★v7.0 保存の後に、ドライバーの画面に出る物をサーバーから読み直して見せる
+async function shopResult_(bad) {
+  const old = document.getElementById('shopResult'); if (old) old.remove();
+  const bg = document.createElement('div');
+  bg.id = 'shopResult';
+  bg.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:40;display:flex;align-items:flex-end;justify-content:center';
+  const box = document.createElement('div');
+  box.style.cssText = 'background:#fff;width:100%;max-width:520px;max-height:88vh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px 20px';
+  bg.appendChild(box); document.body.appendChild(bg);
+  const head = bad ? '<div style="font-size:17px;font-weight:900;color:#C0392B">⚠ ' + bad + '品 保存できませんでした</div><div style="font-size:14px;margin:4px 0 10px">閉じて、もう一度「まとめて保存」を押してください。</div>'
+    : '<div style="font-size:17px;font-weight:900;color:#0E7C66">✅ 保存しました</div>';
+  const close = '<button type="button" onclick="document.getElementById(\'shopResult\').remove();dayCheck_()" style="width:100%;margin-top:16px;padding:14px;border-radius:12px;border:none;background:#1A3C5E;color:#fff;font-size:16px;font-weight:900">閉じる</button>';
+  box.innerHTML = head + '<div style="padding:14px 0;color:#5a6a7a">ドライバーに届いた物を確かめています…</div>' + close;
+  let d = null;
+  for (let k = 0; k < 2 && !d; k++) {
+    try {
+      const j = await (await fetch(GAS_URL + '?action=getShoppingForDriver&date=' + jstTodayStr() + '&_cb=' + Date.now(), { redirect: 'follow' })).json();
+      if (j && j.ok) d = j;
+    } catch (e) {}
+    if (!d) await new Promise(r => setTimeout(r, 1500));
+  }
+  const notYet = Array.from(document.querySelectorAll('#shopchk-shopping input.stock')).filter(i => i.value.trim() === '' && i.dataset.savedStock === '')
+    .map(i => i.closest('.item').querySelector('.item-name').childNodes[0].textContent.trim());
+  let body;
+  if (!d) body = '<div style="margin-top:10px;padding:10px;border-radius:8px;background:#eef1f4;font-weight:700">ドライバーに届いた物を確認できませんでした（通信が混み合っています）。少し後に🔄で確かめてください。</div>';
+  else {
+    const items = d.items || [], stores = [];
+    items.forEach(x => { const s = x.store || ''; if (stores.indexOf(s) < 0) stores.push(s); });
+    stores.sort((a, b) => (a === '') - (b === ''));
+    body = '<div style="font-size:15px;font-weight:900;margin-top:12px">🛒 ドライバーの買い物リスト ' + escHtml(d.dateLabel) + '（' + items.length + '品）</div>'
+      + (items.length ? stores.map(s => '<div style="font-weight:800;color:#E07E1E;margin:10px 0 4px">🏪 ' + escHtml(s || 'その他の買い物') + '</div>'
+        + items.filter(x => (x.store || '') === s).map(x => '<div style="display:flex;justify-content:space-between;gap:10px;padding:6px 2px;border-bottom:1px solid #eee;font-size:15px"><span>' + (x.bought ? '✓ ' : '') + escHtml(x.name) + '</span><b style="white-space:nowrap">' + escHtml(x.qty) + escHtml(x.unit || '') + '</b></div>').join('')).join('')
+        : '<div style="padding:10px 2px;font-weight:700">買う物はありません</div>');
+  }
+  if (notYet.length) body += '<div style="font-size:13px;color:#C0392B;font-weight:800;margin-top:12px;background:#FDEDEC;padding:10px;border-radius:8px">⚠ 買い物でまだ数えていない品（ドライバーには出ません）：' + notYet.map(escHtml).join('、') + '</div>';
+  if (document.body.contains(bg)) box.innerHTML = head + body + close;
+  shopFetchSt_();
 }
 window.addEventListener('beforeunload', function (e) {
-  if (SAVE_ROOTS_.some(id => unsavedIn_(id).length)) { e.preventDefault(); e.returnValue = ''; }
+  if (unsavedN_()) { e.preventDefault(); e.returnValue = ''; }
 });
 
 // ── ★v5.3 臨時の買い物タブの上に「毎回買う」品目（買い物先ごと） ──
 function renderPicks_(picks) {
   const el = document.getElementById('picks-shopping');
   if (!el) return;
+  const sig = JSON.stringify(picks); if (el.dataset.sig === sig) return; el.dataset.sig = sig;   // ★v7.0 入れかけの追加を消さない
   if (!picks.length) { el.innerHTML = ''; return; }
   const stores = [];
   picks.forEach(p => { const k = p.store || ''; if (stores.indexOf(k) < 0) stores.push(k); });
@@ -819,38 +836,6 @@ function renderPicks_(picks) {
           <input class="num-in qty-input" type="number" inputmode="numeric" min="0" step="1" placeholder="—" oninput="updatePreview('shopping')"></div>
           <span class="qty-unit">${escHtml(p.unit || '')}</span></div>
       </div>`).join('')).join('');
-}
-
-// ── ★v5.2 臨時の買い物 → ドライバーの買い物リスト ──
-async function sendExtraShop(key) {
-  const items = gatherItems(key);
-  if (items.length === 0) return;
-  if (!confirm('この内容をドライバーに頼みますか？\n（今日の買い物リストに入ります）')) return;   // ★v5.9b 2026-12-07 臨時は当日
-  const btn = document.getElementById('btn-' + key);
-  btn.disabled = true; const orig = btn.textContent; btn.textContent = '送信中…';
-  let json = null;
-  for (let k = 0; k < 3 && !(json && json.success); k++) {
-    try {
-      const params = new URLSearchParams();
-      params.append('action', 'addExtraShopping'); params.append('items', JSON.stringify(items));
-      params.append('displayName', DISPLAY_NAME); params.append('userId', USER_ID);
-      const res = await fetch(GAS_URL, { method: 'POST', body: params });
-      json = await res.json();
-    } catch (e) { json = { success: false, error: '通信エラー' }; await new Promise(r => setTimeout(r, 2000)); }
-  }
-  if (json && json.success) {
-    showToast(json.dateLabel + ' の買い物に入れました');
-    const cur_ = shopStNow_();   // ★v6.2（読めていない時は「未確認」のまま）
-    if (cur_) { cur_.at = hhmm_(); cur_.extra = cur_.extra.concat(items.map(x => x.name + x.qty + (x.unit || ''))); }
-    shopBanner_();
-    const panel = document.getElementById('panel-' + key);
-    panel.querySelectorAll('.free-qty, .qty-input').forEach(i => i.value = '');
-    panel.querySelectorAll('.free-name').forEach(i => i.value = '');
-    btn.textContent = orig; updatePreview(key);
-  } else {
-    showToast('頼めませんでした: ' + ((json && json.error) || '不明'));
-    btn.textContent = orig; btn.disabled = false;
-  }
 }
 
 // ── 報告（報告型）→ 社長へLINE通知 ──
