@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- hachu.html v1.9 (2026-12-22) 【選ぶ日＝納品日・数は次の営業日に使う分】社長「12/23に使うものは12/22納品」「月曜に使う分は金曜に納品」。12/23のアジフライが12/22納品の発注に出なかった（選んだ日の献立で数を出していたため、献立で変わる食材が毎回1日ずれていた）。数はサーバー（getOrderData）が次の営業日の献立と配分で出す。画面は「納品 12/22(火) → 使う 12/23(水)」と両方出し、土日・休業日を選んだら「納品なし」。コピー文の▼納品日は今までどおり。要: メインGAS v2026-12-22。 -->
 <!-- hachu.html v1.8 (2026-12-08) 【毎日の取り置きを引く】社長「カキフライは20パックは毎日取り置きをとりにいくから必要量−20Pで出して」「ハンバーグも毎日4パック（26個入り）は取り置き。足りない部分を買い物でハナマサ」。食材マスタM列「毎日の取り置き(P)」がある食材は発注タブで「必要◯P−取り置き◯P＝買う◯P」（日ごとに引いて足す）。コピー文も買う数。要: メインGAS v2026-12-08（getOrderData の toriokiPack/buyPack）。買う分はドライバーの買い物リストにも出る（driver v8.48）。 -->
 <!-- hachu.html v1.7 (2026-12-07) 【商品の写真】社長「買い物チェックリストに商品の写真も見れるように」「写真は別で登録します」→定数管理で登録。各品目に「📷 写真」（撮る/選ぶ→長辺1000pxのJPEGに縮めて送る）。写真ありは小さく出てタップで大きく・「外す」で消せる。ドライバーの買い物リストに出る。要: メインGAS v2026-12-07（saveConstantPhoto・定数発注マスタP列）。 -->
 <!-- hachu.html v1.6 (2026-11-25) 【注文単位】数える単位と頼む単位が違う品目（例 ニトリルL＝5箱を切ったら1ケース）。定数発注マスタO列。発注タブのコピー文もこの単位で出る。要: メインGAS @1016 以降。 -->
@@ -493,7 +494,7 @@ body {
     <span class="status-msg" id="order-status-msg"></span>
   </div>
   <div class="order-date-row" id="order-date-row"></div>
-  <div class="order-sel-info" id="order-sel-info">日付を選択して取得ボタンを押してください</div>
+  <div class="order-sel-info" id="order-sel-info"><b>納品日</b>を選んで取得を押してください（数は次の営業日に使う分。金曜納品＝月曜に使う分）</div>
   <div id="order-checklist"></div>
   <div class="order-warn-wrap" id="order-warn-wrap" style="display:none;"></div>
   <div class="order-vendor-list" id="order-body"></div>
@@ -757,7 +758,15 @@ function renderOrderData(data) {
     const dt = new Date(d.replace(/-/g, '/'));
     return `${dt.getMonth()+1}/${dt.getDate()}(${DOW[dt.getDay()]})`;
   }).join('・');
-  document.getElementById('order-sel-info').textContent = `選択中：${datesLabel}（${dates.length}日分合計）`;
+  // ★v1.9 (2026-12-22) 選ぶ日＝納品日。数は次の営業日（使う日）の分
+  const uses = data.useDates || {};
+  const fmtD = d => { const dt = new Date(d.replace(/-/g, '/')); return `${dt.getMonth()+1}/${dt.getDate()}(${DOW[dt.getDay()]})`; };
+  const pairLabel = dates.map(d => uses[d] ? `納品 ${fmtD(d)} → 使う ${fmtD(uses[d])}` : `納品 ${fmtD(d)}：休業日のため納品なし`).join('・');
+  document.getElementById('order-sel-info').textContent = `選択中：${pairLabel}（${dates.length}日分合計）`;
+  if (data.noDelivery) {
+    document.getElementById('order-body').innerHTML = '<div class="placeholder-msg">選んだ日は休業日なので納品はありません<br><small>金曜に納品する分が、月曜に使う分です</small></div>';
+    return;
+  }
 
   const body = document.getElementById('order-body');
   if ((!vendors || vendors.length === 0) && timed.length === 0) {
