@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.4 (2026-12-24) 【🚚 運ぶ指示】移動タブの一番上に、次の拠点・取る・置く・残すを1枚ずつ出す（社長決定・全エリア）。「終わった」で移動の記録も入る。何を運ぶかは Firebase moveOrder が決める。スイッチ config/flags.moveOrder が切の間は今までの画面のまま → 40_ドキュメント/仕様_拠点間で運ぶ指示_2026-12-23.md -->
 <!-- driver v8.68.3 (2026-12-23) 【エリア名「芝バーク」を「芝」に】社長「今直して」。並び順と開いておくエリアの名前だけ。動きは同じ -->
 <!-- driver v8.68.2 (2026-12-23) 【1次を締めた場所にも、先に2次の弁当を置ける】社長「直して」。v8.63 は「受け取るレジが無い」ので締めた場所を選べなくしていたが、翌日のレジ v3.87 から二次販売レジが締めた後の「◯◯（2次）」を開けるようになり、理由が無くなっていた。★［＋ 他の場所を2次で開ける］で「1次は締め済み」も選べる（サーバーの canOpen）。★置いた後の案内・「レジ未開始」の帯は、締めた場所では「二次販売のレジで ◯◯（2次）を開いてもらって」に変えた。要: メインGAS v2026-12-23b。 -->
 <!-- driver v8.68.1 (2026-12-23) 【「全六」の名前をやめる】商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。取り置きタブの見出しを 海苔弁／600円／700円／800円／他社商品 に（レジ v3.92 と同じ分け方）。 -->
@@ -2151,6 +2152,7 @@ body {
     </div>
   </div>
 
+  <button type="button" id="mvo-bar" onclick="switchTab('move')"></button><!-- ★運ぶ指示 -->
   <div class="tab-bar">
     <!-- ★v3.7 実況を先頭へ（社長指示 2026-08-14）。ボタンの並びだけを変えている。
          起動時に開くのは従来どおり「🚚 回収」＝`active` は collection のまま。
@@ -2408,6 +2410,7 @@ body {
   </div>
 
   <div id="tab-move" class="tab-panel">
+    <div id="mvo" aria-live="polite"></div><!-- ★運ぶ指示 -->
     <div class="mv-header">
       <div class="mv-title">🔄 拠点移動</div>
       <div class="mv-date" id="mv-date">--</div>
@@ -2813,7 +2816,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.3';
+var DRIVER_VER_ = '8.68.4';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -7022,6 +7025,7 @@ function switchTab(tab) {
   if (tab === 'move') {
     initMoveTab_();
   }
+  try { mvoDraw_(); mvoSeen_(); } catch (e) {}   // ★運ぶ指示
   // ★ NEW（v1.5）：残数タブ表示時に当日移動を取得して残数へ反映
   if (tab === 'residual') {
     loadTodayMoves_().then(updateCalculatedResidualTotal).catch(function(){});
@@ -8266,6 +8270,9 @@ function mvReqAll_() {
 function mvReqSave_(m) { mvReqMem_ = m; try { localStorage.setItem(MV_REQ_KEY_, JSON.stringify(m)); } catch (e) {} }
 function mvReqDone_(b) { const m = mvReqAll_(); delete m[mvReqSig_(b)]; mvReqSave_(m); }
 async function mvPost_(body, hold) {
+  // ★運ぶ指示が出ている間に手で登録しようとした時は1回だけ確かめる
+  if (['startMove', 'supplyFromVehicle', 'collectToVehicle'].indexOf(body.action) >= 0 && mvoBusy_()
+      && !confirm('運ぶ指示の分は「終わった」を押すと記録されます。\n\nこれは指示と別の移動ですか？\n\n「OK」＝別の移動として登録する\n「キャンセル」＝登録しない')) throw new Error('登録しませんでした');
   const sig = mvReqSig_(body), m = mvReqAll_();
   const id = (m[sig] && m[sig].id) || ('r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   const keep = () => { const x = mvReqAll_(); x[sig] = { id: id, t: Date.now() }; mvReqSave_(x); };
@@ -13150,5 +13157,131 @@ function rtEscapeHtml(s) {
   </div>
 </div>
 
+<!-- ★運ぶ指示（2026-12-24） -->
+<style>
+#mvo{display:none;padding:12px 12px 4px}#mvo.on{display:block}
+#mvo .m-hd{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:#4a4a4a;margin-bottom:8px}
+#mvo .m-big{font-size:32px;font-weight:800;line-height:1.2;color:#1c1c1c}#mvo .m-mid{font-size:18px;font-weight:700;line-height:1.45;color:#1c1c1c}
+#mvo .m-box{background:#fff;border:2px solid #d5d8dc;border-radius:14px;padding:10px 14px;margin:10px 0;overflow:hidden}
+#mvo .m-box h3{margin:-10px -14px 6px;padding:8px 14px;color:#fff;font-size:17px;display:flex;justify-content:space-between}
+#mvo .put{border-color:#1e7e44;background:#eef8f1}#mvo .put h3{background:#1e7e44}
+#mvo .take{border-color:#b85a00;background:#fff5ea}#mvo .take h3{background:#b85a00}
+#mvo .keep{border-color:#6c3fa0;background:#f5f0fb}#mvo .keep h3{background:#6c3fa0}
+#mvo .it{display:flex;align-items:center;gap:8px;padding:6px 0;color:#1c1c1c}#mvo .it+.it{border-top:1px solid #e3e6e9}
+#mvo .it b{flex:1;font-size:19px;line-height:1.3}#mvo .it strong{font-size:29px;line-height:1;white-space:nowrap}#mvo .it strong i{font-size:15px;font-style:normal}
+#mvo .r{font-size:15px;font-weight:700;padding:2px 8px;border-radius:6px;border:1px solid #9a9a9a;background:#fff;color:#1c1c1c}#mvo .r.g{background:#6b4423;border-color:#6b4423;color:#fff}
+#mvo .to{border-top:2px dashed #d9b48d;margin-top:6px;padding-top:6px;font-size:15px;line-height:1.5;color:#1c1c1c}
+#mvo .go{display:block;width:100%;min-height:64px;border:0;border-radius:14px;background:#2471a3;color:#fff;font-size:21px;font-weight:800;margin:10px 0 0}
+#mvo .go:disabled{opacity:.5}
+#mvo .no{display:block;width:100%;min-height:46px;border:1px solid #9a9a9a;border-radius:12px;background:#fff;color:#1c1c1c;font-size:16px;margin:10px 0 0}
+#mvo .st{width:46px;height:46px;border:1px solid #b85a00;border-radius:10px;background:#fff;color:#b85a00;font-size:24px;font-weight:700}
+#mvo .drive{background:#2471a3;border-radius:16px;padding:18px 16px;color:#fff}#mvo .drive .m-big,#mvo .drive .m-mid{color:#fff}#mvo .drive .go{background:#fff;color:#1b5a85}
+#mvo .ask{background:#ffd700;color:#1c1c1c;border-radius:10px;padding:10px 12px;font-size:17px;font-weight:700;margin-top:12px}
+#mvo .locs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#mvo .locs button{min-height:54px;border:2px solid #2471a3;border-radius:12px;background:#fff;color:#1b5a83;font-size:18px;font-weight:700}
+#tab-move.mvo-live>*:not(#mvo){display:none!important}
+#tab-move.mvo-on #t15-box,#tab-move.mvo-on #t15-gz-box,#tab-move.mvo-on #t15-arrive{display:none!important}
+#mvo-bar{display:none;width:100%;min-height:52px;border:0;background:#b85a00;color:#fff;font-size:17px;font-weight:800;text-align:left;padding:10px 14px}
+</style>
+<script>
+/* 🚚 運ぶ指示（2026-12-24）仕様＝40_ドキュメント/仕様_拠点間で運ぶ指示_2026-12-23.md
+   画面は「見る・押す」だけ。何を運ぶかは Firebase の moveOrder が決め、t/{FC}/live/{日}/mv/{車} に1枚置く。
+   「終わった」を押すと移動の記録（置く・車に積む）はサーバーがシートへ写す＝ここから GAS へは送らない。
+   スイッチ＝config/flags.moveOrder／エリアを止める mvOff{車}。切・材料なし・Firebase に入れない端末は今までの画面のまま。 */
+const MVO_URL_ = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/moveOrder';
+let mvo_ = { key: '', veh: '', off: [], flags: {}, ready: null, v: null, busy: false, cant: null, pick: false, other: false, asked: 0, sig: '' };
+function mvoNow_() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
+function mvoHm_(t) { return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); }
+function mvoOn_() { return !!(mvo_.veh && mvo_.ready && mvo_.flags.moveOrder && !mvo_.flags['mvOff' + mvo_.veh] && mvoNow_() >= 540 && mvoNow_() < 800); }
+/** 指示が出ている間か（手の移動ボタンを押した時に1回確かめる） */
+function mvoBusy_() { return mvoOn_() && !!mvo_.v && (mvo_.v.phase === 'go' || mvo_.v.phase === 'work'); }
+async function mvoWatch_() {
+  try {
+    if (typeof fbReady_ === 'undefined' || !fbReady_) return;
+    const who = await Promise.race([fbReady_, new Promise(r => setTimeout(() => r(null), 5000))]);
+    const veh = _svVehicle_(), id = veh ? String(veh.id) : '';
+    if (!who || !who.tenant || !window.firebase || !id) return;
+    const day = fbJstYmd_(), key = day + id; if (mvo_.key === key) return;
+    mvo_.off.forEach(f => f()); mvo_ = Object.assign(mvo_, { key: key, veh: id, off: [], ready: null, v: null, cant: null, pick: false, other: false, sig: '' });
+    const db = firebase.firestore(), base = 't/' + who.tenant + '/', bad = e => { console.warn('mvo', e); mvo_.key = ''; };
+    mvo_.off = [
+      db.doc(base + 'config/flags').onSnapshot(d => { mvo_.flags = d.data() || {}; mvoDraw_(); }, bad),
+      db.doc(base + 'live/' + day + '/mv/ready').onSnapshot(d => { mvo_.ready = d.exists ? d.data() : null; mvoDraw_(); }, bad),
+      db.doc(base + 'live/' + day + '/mv/' + id).onSnapshot(d => { if (d.exists) mvoSet_(d.data()); }, bad)];
+  } catch (e) { console.warn('mvoWatch_', e); }
+}
+function mvoSet_(v) {
+  if (!v || (mvo_.v && v.rev < mvo_.v.rev)) return;                 // 古い1枚で戻さない
+  if (!mvo_.v || v.rev !== mvo_.v.rev) { mvo_.cant = null; mvo_.pick = false; }
+  mvo_.v = v; mvoDraw_(); mvoSeen_();
+}
+function mvoTab_() { const t = document.getElementById('tab-move'); return !!t && t.classList.contains('active'); }
+/** 待っている間に出た指示を開いた：時間がたっていればサーバーが作り直す */
+function mvoSeen_() { if (mvoOn_() && mvo_.v && mvo_.v.offer && !mvo_.busy && mvoTab_() && !document.hidden) mvoPost_('seen'); }
+async function mvoPost_(mode, extra) {
+  if (mvo_.busy) return; mvo_.busy = true; mvoDraw_();
+  const ac = new AbortController(), tm = setTimeout(() => ac.abort(), 20000);
+  try {
+    const tok = await firebase.auth().currentUser.getIdToken();
+    const r = await fetch(MVO_URL_, { method: 'POST', signal: ac.signal, body: JSON.stringify(Object.assign({ mode: mode, veh: mvo_.veh, rev: mvo_.v ? mvo_.v.rev : 0, name: state.userName || '', fbIdToken: tok }, extra || {})) }).then(x => x.json());
+    if (!r.ok) throw new Error(r.off ? 'このエリアの運ぶ指示は止まっています。今までどおりに動いてください' : '指示を取れませんでした（' + (r.error || '') + '）');
+    mvo_.busy = false; mvoSet_(r.view);
+  } catch (e) {
+    if (mode !== 'seen') showToast(e.name === 'AbortError' || /fetch|network|load/i.test(e.message) ? '通信が切れました。もう一度押してください（2回分にはなりません）' : e.message, 'error', 6000);
+  } finally { clearTimeout(tm); mvo_.busy = false; mvoDraw_(); }
+}
+function mvoIt_(x, step) {
+  const m = /^(.*?)([白玄])$/.exec(x.n), got = step ? (mvo_.cant[x.p] === undefined ? x.k : mvo_.cant[x.p]) : x.k;
+  return '<div class="it"><b>' + _esc(m ? m[1] : x.n) + '</b>' + (m ? '<span class="r' + (m[2] === '玄' ? ' g' : '') + '">' + m[2] + '</span>' : '')
+    + (step ? '<button type="button" class="st" aria-label="減らす" onclick="mvoStep_(\'' + _esc(x.p) + '\',-1,' + x.k + ')">−</button>' : '')
+    + '<strong>' + got + '<i>個</i></strong>'
+    + (step ? '<button type="button" class="st" aria-label="増やす" onclick="mvoStep_(\'' + _esc(x.p) + '\',1,' + x.k + ')">＋</button>' : '') + '</div>';
+}
+function mvoStep_(p, d, max) { const n = mvo_.cant[p] === undefined ? max : mvo_.cant[p]; mvo_.cant[p] = Math.max(0, Math.min(max, n + d)); mvoDraw_(); }
+function mvoBox_(cls, title, items, step, foot) {
+  if (!items || !items.length) return '';
+  const n = items.reduce((a, x) => a + (step && mvo_.cant[x.p] !== undefined ? mvo_.cant[x.p] : x.k), 0);
+  return '<div class="m-box ' + cls + '"><h3><span>' + title + '</span><span>合計' + n + '個</span></h3>' + items.map(x => mvoIt_(x, step)).join('') + (foot || '') + '</div>';
+}
+function mvoLocs_(title, sub) {
+  const L = (mvo_.v && mvo_.v.locs) || (mvo_.ready.locs || {})[mvo_.veh] || [];
+  return '<div class="m-mid">' + title + '</div>' + (sub ? '<div class="m-hd">' + sub + '</div>' : '') + '<div class="locs">' + L.map(l => '<button type="button"' + (mvo_.busy ? ' disabled' : '') + ' onclick="mvoStart_(\'' + _esc(l.id) + '\')">' + _esc(l.name) + '</button>').join('') + '</div>';
+}
+function mvoStart_(id) { mvo_.pick = false; mvoPost_('start', { loc: id }); }
+function mvoDone_() { mvoPost_('done', mvo_.cant ? { short: mvo_.cant } : {}); }
+function mvoHtml_() {
+  const v = mvo_.v, B = mvo_.busy ? ' disabled' : '', now = mvoNow_(), c = v && v.card;
+  const btn = (f, t) => '<button type="button" class="go"' + B + ' onclick="' + f + '">' + (mvo_.busy ? '送信中…' : t) + '</button>';
+  const no = (f, t) => '<button type="button" class="no"' + B + ' onclick="' + f + '">' + t + '</button>';
+  const other = no('mvoOther_()', mvo_.other ? 'ほかの操作を閉じる' : 'ほかの操作（2次に置く・手で登録など）');
+  if (!v) return mvoLocs_('🚚 運ぶ指示：今いる拠点は？', '朝の納品が終わったら選んでください。最初の指示が出たらLINEで知らせます。');
+  if (mvo_.pick) return mvoLocs_('今いる拠点は？', 'ここからの指示を作り直します。') + no('mvoPick_(false)', '戻る');
+  const change = no('mvoPick_(true)', '違う拠点にいる');
+  if (v.phase === 'end') return '<div class="m-mid">今日の運ぶ指示は終わりです</div><div class="m-hd">ここからは今までどおりの回収です。</div>';
+  if (v.phase === 'wait') return '<div class="m-hd"><span>今いる拠点</span></div><div class="m-big">' + _esc(v.atName) + '</div><div class="m-mid" style="margin-top:10px">今は運ぶ物がありません</div><div class="m-hd">' + (now < 690 ? '11:30から指示が出ます。' : '') + '出たらLINEで知らせます。</div>' + change + other;
+  if (v.phase === 'go') return '<div class="drive"><div>次の拠点</div><div class="m-big">' + _esc(c.nextName) + '</div><div class="m-mid">' + mvoHm_(c.eta) + 'ごろ着</div>'
+    + (now >= c.eta + 5 ? '<div class="ask">着きましたか？ 着いていたら下のボタンを押してください</div>' : '') + btn("mvoPost_('arrive')", '着いた') + '</div>'
+    + mvoBox_('keep', '車にある物', c.keep) + change + other;
+  const foot = !mvo_.cant && (c.to || []).length && (c.take || []).length ? '<div class="to"><b>車の中身の行き先</b><br>' + c.to.map(t => _esc(t.name) + '：' + t.items.map(x => _esc(x.n) + x.k).join('・') + '（' + t.k + '個）').join('<br>') + '</div>' : '';
+  return '<div class="m-hd"><span>ここでやること</span></div><div class="m-big">' + _esc(c.atName) + '</div>'
+    + mvoBox_('put', '置く', c.put) + mvoBox_('take', '取る', c.take, !!mvo_.cant, foot) + mvoBox_('keep', '車に残す', c.keep)
+    + (c.nextName ? '<div class="m-mid">このあと：' + _esc(c.nextName) + 'へ</div>' : '')
+    + btn('mvoDone_()', mvo_.cant ? 'この数で終わった' : '終わった')
+    + ((c.take || []).length ? no('mvoCant_()', mvo_.cant ? '元の数に戻す' : 'できない（取る数が足りない）') : '') + change + other;
+}
+function mvoCant_() { mvo_.cant = mvo_.cant ? null : {}; mvoDraw_(); }
+function mvoPick_(b) { mvo_.pick = b; mvoDraw_(); }
+function mvoOther_() { mvo_.other = !mvo_.other; mvoDraw_(); }
+function mvoDraw_() {
+  const tab = document.getElementById('tab-move'), el = document.getElementById('mvo'), bar = document.getElementById('mvo-bar'); if (!tab || !el) return;
+  const on = mvoOn_(), v = mvo_.v, live = on && !!v && v.phase !== 'end';
+  el.classList.toggle('on', on); tab.classList.toggle('mvo-on', on && !!v); tab.classList.toggle('mvo-live', live && !mvo_.other);
+  const st = document.getElementById('sticky-move'); if (st && mvoTab_()) st.style.display = live && !mvo_.other ? 'none' : 'block';
+  if (on) { const h = mvoHtml_(); if (h !== mvo_.sig) { mvo_.sig = h; el.innerHTML = h; } } else if (mvo_.sig) { mvo_.sig = ''; el.innerHTML = ''; }
+  const show = on && !mvoTab_() && (!v || mvoBusy_()); bar.style.display = show ? 'block' : 'none';
+  if (show) bar.textContent = '🚚 運ぶ指示：' + (!v ? '今いる拠点を選んでください' : v.phase === 'go' ? v.card.nextName + 'へ向かう' : v.card.atName + 'で取る・置く') + '　開く ›';
+}
+setInterval(() => { mvoWatch_(); mvoDraw_(); }, 10000); setTimeout(mvoWatch_, 3000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { mvoWatch_(); mvoDraw_(); mvoSeen_(); } });
+</script>
 </body>
 </html>
