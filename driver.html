@@ -1,4 +1,7 @@
 <!DOCTYPE html>
+<!-- driver v8.68.5 (2026-12-24) 【🛒 車載を500円・300円に分けて2次へ】社長決定。移動タブの下「出発を登録」を上にスワイプ（か文字を押す）→［車載を2次販売に持って行く］→「500円・300円に分けていいですか？」を1回 → 車載を500円◯個・300円◯個で表示。着いたら［全部下ろす］（内訳の確認あり）か、500円・300円の数だけ入れて置く。
+     ★弁当の種類ごとに数を入れる欄は廃止（「中身を見る」で種類が見える）。一部だけ置いた時の種類は推定＝車に多い弁当から引く（社長「推定で大丈夫」）。車載の記録・サーバーは変更なし。
+     🔴 分け方（1次の値段600円以下→300円・それ以外→500円）はメインGAS _secondPriceQty_ と同じにする。2次のギャラ・延長は「置く」の下へ。 -->
 <!-- driver v8.68.4 (2026-12-24) 【🚚 運ぶ指示】移動タブの一番上に、次の拠点・取る・置く・残すを1枚ずつ出す（社長決定・全エリア）。「終わった」で移動の記録も入る。何を運ぶかは Firebase moveOrder が決める。スイッチ config/flags.moveOrder が切の間は今までの画面のまま → 40_ドキュメント/仕様_拠点間で運ぶ指示_2026-12-23.md -->
 <!-- driver v8.68.3 (2026-12-23) 【エリア名「芝バーク」を「芝」に】社長「今直して」。並び順と開いておくエリアの名前だけ。動きは同じ -->
 <!-- driver v8.68.2 (2026-12-23) 【1次を締めた場所にも、先に2次の弁当を置ける】社長「直して」。v8.63 は「受け取るレジが無い」ので締めた場所を選べなくしていたが、翌日のレジ v3.87 から二次販売レジが締めた後の「◯◯（2次）」を開けるようになり、理由が無くなっていた。★［＋ 他の場所を2次で開ける］で「1次は締め済み」も選べる（サーバーの canOpen）。★置いた後の案内・「レジ未開始」の帯は、締めた場所では「二次販売のレジで ◯◯（2次）を開いてもらって」に変えた。要: メインGAS v2026-12-23b。 -->
@@ -1199,7 +1202,7 @@ body {
   border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;flex:none;}
 #rv-loc-list .sv-loc.on{background:#24405e;color:#fff;border-color:#24405e;}
 /* ★v8.43 2次の置き場所：選んだ場所が分かるように（それまで .on の色が無く、押しても見た目が変わらなかった） */
-#s2-loc-list .sv-loc{border:2px solid #d5d8dd;}
+#s2-loc-list .sv-loc{border:2px solid #d5d8dd;border-radius:10px;padding:12px 6px;font-size:15px;font-weight:700;}
 #s2-loc-list .sv-loc.on{background:#7D3C98;color:#fff;border-color:#7D3C98;}
 #s2-loc-list .sv-loc.on span{color:#d8f3e3 !important;}
 .s2-gig{margin:8px 0;padding:10px;border:2px dashed #b48ac7;border-radius:10px;background:#fbf7fd;}
@@ -1211,6 +1214,37 @@ body {
 .s2-gig-row button.s2-gig-cancel{font-size:12px;color:#8a1c1c;border-color:#e2b4b4;}
 .s2-gig-row5{grid-template-columns:repeat(5,1fr);gap:4px;}
 .s2-gig-row5 button{font-size:13px;padding:8px 2px;}
+.s2-pull{display:block;width:100%;border:0;background:none;padding:0 0 10px;margin:-4px 0 0;color:#5b2c6f;font-size:13px;font-weight:700;line-height:1.3;}
+.s2-pull i{display:block;width:44px;height:5px;border-radius:3px;background:#b9a3c4;margin:0 auto 5px;}
+.s2-draw{max-height:0;overflow:hidden;transition:max-height .22s ease;}
+#sticky-move{touch-action:none;}
+#s2-box{scroll-margin-top:118px;}
+#tab-move{padding-bottom:110px;}
+#sticky-move.up .s2-draw{max-height:90px;}
+.s2-draw button{width:100%;margin:0 0 10px;padding:16px 8px;border:0;border-radius:12px;background:#7D3C98;color:#fff;font-size:17px;font-weight:800;}
+@media (prefers-reduced-motion:reduce){.s2-draw{transition:none;}}
+.s2-stock{margin:0 0 10px;padding:12px;border:2px solid #7D3C98;border-radius:12px;background:#fff;}
+.s2-stock-h{display:flex;justify-content:space-between;align-items:center;font-size:13px;font-weight:700;color:#5b2c6f;margin-bottom:8px;}
+.s2-stock-h button{border:0;background:none;color:#667;font-size:12px;text-decoration:underline;padding:8px 0 8px 12px;}
+.s2-price2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+.s2-price2>div{border-radius:10px;padding:8px 6px;text-align:center;font-size:14px;font-weight:700;}
+.s2-price2 b{display:block;font-size:26px;line-height:1.25;}
+.s2-p5{background:#FDEBD0;color:#7E4A05;} .s2-p3{background:#D6EAF8;color:#1B4F72;}
+.s2-stock details{margin-top:8px;font-size:13px;color:#445;} .s2-stock summary{padding:6px 0;color:#5b2c6f;font-weight:700;}
+.s2-stock details div{display:flex;justify-content:space-between;padding:3px 0;}
+.s2-prow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #eef2f6;}
+.s2-prow .nm{flex:1;font-size:18px;font-weight:800;} .s2-prow .nm small{display:block;font-size:12px;font-weight:600;color:#667;}
+.s2-prow button{width:48px;height:48px;border:2px solid #b48ac7;border-radius:10px;background:#fff;color:#5b2c6f;font-size:24px;font-weight:800;line-height:1;}
+.s2-prow input{width:64px;height:48px;border:1px solid #d5d8dd;border-radius:8px;text-align:center;font-size:20px;font-weight:700;}
+.s2-allbtn{width:100%;margin:10px 0;padding:14px 8px;border:0;border-radius:10px;background:#7D3C98;color:#fff;font-size:17px;font-weight:800;line-height:1.4;}
+.s2-allbtn small{display:block;font-size:14px;} .s2-allbtn:disabled{background:#b6bfc9;}
+.s2-ask{position:fixed;inset:0;z-index:10050;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:20px;}
+.s2-ask>div{width:100%;max-width:340px;background:#fff;border-radius:14px;padding:18px;}
+.s2-ask h4{margin:0 0 12px;font-size:17px;line-height:1.5;text-align:center;color:#222;}
+.s2-ask p{margin:12px 0 0;font-size:13px;color:#556;line-height:1.6;text-align:center;}
+.s2-ask .bt{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;margin-top:16px;}
+.s2-ask .bt button{padding:14px 4px;border-radius:10px;font-size:16px;font-weight:800;border:1px solid #cfd8e3;background:#fff;color:#445;}
+.s2-ask .bt button.ok{background:#7D3C98;border-color:#7D3C98;color:#fff;}
 .s2-picked{margin:6px 0 2px;padding:8px 10px;border-radius:8px;background:#f4ecf7;color:#5b2c6f;font-weight:700;font-size:14px;}
 /* ★2026-08-21 v5.7 メイン返却分。手持ちが返却分を割ったら赤くする（社長「早めに分かる」ため） */
 .sv-stock.pt-short{background:#fdecec;border-color:#f3bcbc;color:#8a1c1c;}
@@ -2466,16 +2500,22 @@ body {
            その時点での在庫を全部置くボタンと数を入力もできるようにする」。置く先は2次の**場所**（★v8.29 社長決定・案A）。
            レジが開く前でも置ける＝置いた分は、その場所であとから開いたレジ（セカンドでも、切り替えた2次でも）が拾う。メインGAS placeToSecond。 -->
       <div id="s2-box">
-        <button type="button" class="rv-open" id="s2-open" onclick="s2Toggle_()" style="background:#7D3C98;color:#FFF;">
-          🛒 2次に置く（車から2次販売へ）
+        <button type="button" class="rv-open" id="s2-open" onclick="s2Toggle_()" style="display:none;background:#7D3C98;color:#FFF;">
+          🛒 車載を2次販売に持って行く
         </button>
+        <!-- ★v8.74 500円・300円に分けた後の車載の数（分けた日は出し続ける） -->
+        <div id="s2-stock" class="s2-stock" style="display:none;"></div>
         <!-- ★v8.63 置いたのにレジが2次で開いていない場所（開くまで出し続ける） -->
         <div id="s2-wait" style="display:none;margin:8px 0;padding:10px 12px;border-radius:10px;background:#FDECEA;border:2px solid #C0392B;color:#7B241C;font-size:14px;line-height:1.6;"></div>
         <div id="s2-panel" style="display:none;">
-          <div class="rv-note">置いた数が、そのまま2次のレジの納品になります（300円・500円に換えて自動で入ります）。</div>
+          <div class="rv-note">置いた数が、そのまま2次のレジの納品になります（500円・300円で自動で入ります）。</div>
           <div class="sv-sec">どの2次の場所に置きますか？<span class="rv-req">必須</span></div>
           <div class="rv-note">「営業中」はレジが開いています。開く前でも置けます（開いた時に自動で納品に入ります）。</div>
           <div class="sv-loc-grid" id="s2-loc-list"><div class="rv-note">読み込み中…</div></div>
+          <button type="button" class="s2-allbtn" id="s2-all" onclick="s2PutAll_()">🚚 全部下ろす</button>
+          <div class="sv-sec">一部だけ下ろす時は、数を入れてください</div>
+          <div id="s2-rows"></div>
+          <button type="button" class="rv-submit" id="s2-submit" onclick="s2Submit_()">置く</button>
           <!-- ★v8.44 2次の延長ギャラ（担当エリアのドライバーだけ・延長が決まった時点で） -->
           <div id="s2-gig" class="s2-gig" style="display:none;">
             <!-- ★v8.53 2次のギャラ（1次の販売員に急に2次を頼んだ時）。セカンドの1,500円には足す -->
@@ -2499,10 +2539,6 @@ body {
             <div class="rv-note" id="s2-gig-now">押すたびに足されます。</div>
             <div class="rv-note" id="s2-gig-total" style="font-weight:700;color:#5b2c6f;">販売員の締め画面に、ギャラとは別の行で出ます（その額を締めで抜きます）。</div>
           </div>
-          <button type="button" class="rv-open" id="s2-all" onclick="s2FillAll_()" style="margin:8px 0;">🚚 車の在庫を全部置く（数を入れる）</button>
-          <div class="sv-sec">何を何個 置きますか？</div>
-          <div id="s2-rows"></div>
-          <button type="button" class="rv-submit" id="s2-submit" onclick="s2Submit_()">置く</button>
           <button type="button" class="sv-close" onclick="s2Toggle_()">閉じる</button>
         </div>
       </div>
@@ -2745,6 +2781,9 @@ body {
     <button class="tk-save-btn" id="tk-save-btn" onclick="saveToriokiForm()">取り置きを登録</button>
   </div>
   <div class="sticky-bottom" id="sticky-move" style="display:none;">
+    <!-- ★v8.74 上にスワイプ（か、ここを押す）で2次販売のボタンが出る -->
+    <button type="button" class="s2-pull" id="s2-pull" aria-expanded="false" onclick="s2Draw_()"><i></i><span>▲ 上にスワイプ：2次販売</span></button>
+    <div class="s2-draw" id="s2-draw" inert><button type="button" id="s2-go" onclick="s2Go_()">🛒 車載を2次販売に持って行く</button></div>
     <button class="mv-save-btn" id="mv-depart-btn" onclick="submitDepart()">出発を登録</button>
   </div>
 </div>
@@ -6090,7 +6129,7 @@ async function confirmCash(kind) {
     } else if (kind === '2次販売') {
       // ★v8.28 残りは車載に積んだ（2次の納品になるのは、2次の場所で「🛒 2次に置く」をした時）
       if (secondAddedX && secondAddedX.added) {
-        showToast(secondAddedX.toName + ' に ' + secondAddedX.added + '個 積みました（回収済み）。2次の場所で、移動タブの「🛒 2次に置く」から置いてください', 'success', 7000);
+        showToast(secondAddedX.toName + ' に ' + secondAddedX.added + '個 積みました（回収済み）。移動タブの下を上にスワイプ →「車載を2次販売に持って行く」を押してください', 'success', 7000);
       } else {
         showToast('⚠️ 回収済みにしましたが、車載に積んだ記録が作れませんでした。社長に連絡してください', 'error', 7000);
       }
@@ -8809,6 +8848,7 @@ async function ptRefresh_() {
   if (!_veh) return;                    // 車載が決まるまで残数も推奨も取りに行かない
 
   const st  = await loadVehicleStock_();
+  try { s2Stock_(); if (document.getElementById('s2-panel').style.display !== 'none') s2Sync_(); } catch (e) {}   // ★v8.74
   const box = document.getElementById('pt-stock');
 
   /* ★2026-08-25 v6.0【積み込みの確定ゲート】レジと同じ必須扱い（社長選択）。
@@ -9290,13 +9330,143 @@ async function s2WaitCheck_() {
   try { await s2Fetch_(); } catch (e) {}
 }
 setInterval(() => { try { if (document.visibilityState === 'visible' && s2WaitList_().length) s2WaitCheck_(); } catch (e) {} }, 180000);
-function s2Toggle_() {
+/* ★v8.74 (2026-12-24)【車載を500円・300円に分けて2次へ】社長決定。
+   ・ボタンを押す → 「500円◯個・300円◯個に分けていいですか？」を1回 → その日は車載を2つの値段で見せる（［元に戻す］で戻る）。
+   ・分けるのは画面の上だけ。車載の記録は弁当の種類のまま＝後から回収した分も自動で入る・1次への補充も今までどおり。
+   ・置く時は値段ごとの数を弁当の種類に戻して送る（s2Alloc_）。一部だけ置いた時は車に多い弁当から引く＝種類は推定（社長「推定で大丈夫」）。
+   🔴 分け方（1次の値段が600円以下→300円・それ以外→500円）はメインGAS _secondPriceQty_ と必ず同じにする。 */
+function s2ModeKey_() { return 'drv_s2split_' + getDateStrOffset_(0); }
+function s2Mode_() { try { return localStorage.getItem(s2ModeKey_()) === '1'; } catch (e) { return !!s2Mode_.mem; } }
+function s2SetMode_(on) {
+  s2Mode_.mem = on;
+  try {
+    Object.keys(localStorage).forEach(k => { if (k.indexOf('drv_s2split_') === 0) localStorage.removeItem(k); });
+    if (on) localStorage.setItem(s2ModeKey_(), '1');
+  } catch (e) {}
+}
+function s2Cls_(pid) {
+  const p = (state.products || []).find(x => String(x.id) === String(pid));
+  const y = Number(p && p.price) || 0;
+  return (y > 0 && y <= 600) ? 300 : 500;
+}
+/* いまの車載を値段ごとに。{500:{n,items:[[pid,数]…多い順]},300:…}／車載が読めない時は null */
+function s2Split_() {
+  const st = state.move && state.move.vehicle;
+  const items = (st && st.remaining && st.remaining.items) || null;
+  if (!items) return null;
+  const o = { 500: { n: 0, items: [] }, 300: { n: 0, items: [] } };
+  Object.keys(items).forEach(pid => {
+    const q = Number(items[pid]) || 0;
+    if (q <= 0 || _s2IsTea_(pid)) return;
+    const c = o[s2Cls_(pid)];
+    c.n += q; c.items.push([pid, q]);
+  });
+  [500, 300].forEach(y => o[y].items.sort((a, b) => b[1] - a[1]));
+  return o;
+}
+/* 値段ごとの数 → 弁当の種類ごとの数。車より多い分は、その値段で一番多い弁当に足す（サーバーが「車に残っていない」と確認を返す） */
+function s2Alloc_(want) {
+  const sp = s2Split_() || { 500: { items: [] }, 300: { items: [] } };
+  const qty = {};
+  [500, 300].forEach(y => {
+    let left = Number(want[y]) || 0;
+    sp[y].items.forEach(([pid, q]) => { const t = Math.min(q, left); if (t > 0) { qty[pid] = t; left -= t; } });
+    if (left > 0) {
+      const any = (state.products || []).find(p => Number(p.price) > 0 && String(p.category || '') !== '二次販売' && !_s2IsTea_(p.id) && s2Cls_(p.id) === y);
+      const pid = sp[y].items.length ? sp[y].items[0][0] : (any && any.id);
+      if (pid) qty[pid] = (qty[pid] || 0) + left;
+    }
+  });
+  return qty;
+}
+function s2Price2_(a, b) { return `<div class="s2-price2"><div class="s2-p5">500円<b>${a}個</b></div><div class="s2-p3">300円<b>${b}個</b></div></div>`; }
+/* 確認の窓。［やめる］＝false */
+function s2Ask_(title, html, ok) {
+  return new Promise(res => {
+    const d = document.createElement('div');
+    d.className = 's2-ask';
+    d.innerHTML = `<div role="dialog" aria-modal="true"><h4>${_esc(title)}</h4>${html}<div class="bt"><button type="button">やめる</button><button type="button" class="ok">${_esc(ok)}</button></div></div>`;
+    const b = d.querySelectorAll('.bt button');
+    b[0].onclick = () => { d.remove(); res(false); };
+    b[1].onclick = () => { d.remove(); res(true); };
+    document.body.appendChild(d);
+  });
+}
+/* 分けた後の車載の数。分けていない日は出さない */
+function s2Stock_() {
+  const box = document.getElementById('s2-stock');
+  const btn = document.getElementById('s2-open');
+  const p = document.getElementById('s2-panel');
+  if (!box || !btn || !p) return;
+  const on = s2Mode_(), show = p.style.display !== 'none';
+  btn.textContent = !on && !show ? '🛒 車載を2次販売に持って行く' : show ? '🛒 2次に置く（閉じる）' : '🛒 2次に置く（着いたらここを押す）';
+  btn.style.display = on || show ? '' : 'none';
+  const go = document.getElementById('s2-go');
+  if (go) go.textContent = on ? '🛒 2次に置く（着いたらここを押す）' : '🛒 車載を2次販売に持って行く';
+  box.style.display = on ? '' : 'none';
+  if (!on) return;
+  const sp = s2Split_();
+  const open = !!(box.querySelector('details') || {}).open;
+  box.innerHTML = '<div class="s2-stock-h"><span>🚚 車載の在庫（2次販売用）</span><button type="button" onclick="s2Undo_()">元に戻す</button></div>'
+    + (!sp ? '<div class="rv-note">車載の残りが取れませんでした。閉じて開き直してください。</div>'
+      : s2Price2_(sp[500].n, sp[300].n) + (sp[500].n + sp[300].n ? `<details${open ? ' open' : ''}><summary>中身を見る</summary>`
+        + [500, 300].map(y => sp[y].items.map(([pid, q]) => `<div><span>${y}円　${_esc(_moveProdName_(pid))}</span><b>${q}個</b></div>`).join('')).join('') + '</details>' : ''));
+}
+/* ★v8.74 下のバー：上にスワイプで2次販売のボタンを出す・下で閉じる。押すだけでも開く */
+function s2Draw_(on) {
+  const st = document.getElementById('sticky-move'), d = document.getElementById('s2-draw'), p = document.getElementById('s2-pull');
+  if (!st || !d || !p) return;
+  const up = on === undefined ? !st.classList.contains('up') : !!on;
+  st.classList.toggle('up', up);
+  d.inert = !up;
+  p.setAttribute('aria-expanded', up ? 'true' : 'false');
+  p.querySelector('span').textContent = up ? '▼ 閉じる' : '▲ 上にスワイプ：2次販売';
+}
+async function s2Go_() {
+  s2Draw_(false);
+  const p = document.getElementById('s2-panel');
+  if (p.style.display === 'none') await s2Toggle_();
+  if (p.style.display !== 'none') document.getElementById('s2-box').scrollIntoView({ block: 'start' });
+}
+(function () {
+  const st = document.getElementById('sticky-move');
+  if (!st) return;
+  let y0 = null, t = 0;
+  st.addEventListener('pointerdown', e => { y0 = e.clientY; });
+  window.addEventListener('pointerup', e => {
+    if (y0 === null) return;
+    const dy = e.clientY - y0; y0 = null;
+    if (Math.abs(dy) < 24) return;
+    t = Date.now(); s2Draw_(dy < 0);
+  });
+  window.addEventListener('pointercancel', () => { y0 = null; });
+  // スワイプの終わりで「出発を登録」が押されたことにしない
+  st.addEventListener('click', e => { if (Date.now() - t < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
+})();
+function s2Undo_() {
+  s2SetMode_(false);
+  document.getElementById('s2-panel').style.display = 'none';
+  s2Stock_();
+  showToast('元に戻しました。車載の数は変わっていません', '', 3000);
+}
+async function s2Toggle_() {
   const p = document.getElementById('s2-panel');
   const b = document.getElementById('s2-open');
   if (!p) return;
   const show = (p.style.display === 'none');
+  if (show && !s2Mode_()) {
+    if (b) { b.disabled = true; b.textContent = '車載を確かめています…'; }
+    try { await loadVehicleStock_(); } catch (e) {}
+    if (b) b.disabled = false;
+    const sp = s2Split_(), n = sp ? sp[500].n + sp[300].n : 0;
+    // 車が空・読めない時は聞かずに開く（2次のギャラと延長もこの中にあるため）
+    if (n > 0) {
+      if (!(await s2Ask_('500円・300円に分けていいですか？', s2Price2_(sp[500].n, sp[300].n) + `<p>車載 ${n}個を2次販売用に分けます。<br>あとで元に戻せます。</p>`, '分ける'))) { s2Stock_(); return; }
+      s2SetMode_(true);
+    }
+  }
   p.style.display = show ? '' : 'none';
-  if (b) b.textContent = show ? '🛒 2次に置く（閉じる）' : '🛒 2次に置く（車から2次販売へ）';
+  s2Stock_();
   if (show) s2Load_();
 }
 async function s2Load_() {
@@ -9338,17 +9508,21 @@ function s2Render_() {
   // ★v8.43 場所を選び直しても、入れた数を消さない（それまでは描き直しで0に戻り「押せない」に見えた）
   const keep = {};
   rows.querySelectorAll('input[data-pid]').forEach(i => { if (i.value !== '') keep[i.getAttribute('data-pid')] = i.value; });
-  const st = state.move && state.move.vehicle;
-  const items = (st && st.remaining && st.remaining.items) ? st.remaining.items : null;
-  if (!items) { rows.innerHTML = '<div class="rv-note">車載の残りが取れませんでした。閉じて開き直してください。</div>'; s2Sync_(); return; }
-  const pids = Object.keys(items).filter(pid => (Number(items[pid]) || 0) > 0 && !_s2IsTea_(pid));
-  rows.innerHTML = pids.length
-    ? pids.map(pid => `<div class="rv-row">
-        <span class="rv-nm">${_esc(_moveProdName_(pid))}</span>
-        <span class="rv-have">車載 ${items[pid]}個</span>
-        <input type="number" inputmode="numeric" min="0" max="${items[pid]}" data-pid="${_esc(pid)}" placeholder="0" value="${keep[pid] !== undefined ? _esc(keep[pid]) : ''}">
-      </div>`).join('')
-    : '<div class="rv-note">車載に弁当がありません。</div>';
+  s2Stock_();
+  const sp = s2Split_();   // ★v8.74 弁当の種類でなく500円・300円の2行
+  if (!sp) { rows.innerHTML = '<div class="rv-note">車載の残りが取れませんでした。閉じて開き直してください。</div>'; s2Sync_(); return; }
+  rows.innerHTML = [500, 300].map(y => `<div class="s2-prow">
+        <span class="nm">${y}円<small>車載 ${sp[y].n}個</small></span>
+        <button type="button" onclick="s2Step_(${y},-1)" aria-label="${y}円を1個減らす">−</button>
+        <input type="number" inputmode="numeric" min="0" data-pid="${y}" placeholder="0" value="${keep[y] !== undefined ? _esc(keep[y]) : ''}">
+        <button type="button" onclick="s2Step_(${y},1)" aria-label="${y}円を1個増やす">＋</button>
+      </div>`).join('');
+  s2Sync_();
+}
+function s2Step_(y, d) {
+  const i = document.querySelector(`#s2-rows input[data-pid="${y}"]`);
+  if (!i) return;
+  i.value = String(Math.max(0, (parseInt(i.value, 10) || 0) + d));
   s2Sync_();
 }
 /* ★v8.63［＋ 他の場所を2次で開ける］自分のエリアを先に、あとはエリアごと。★v8.71 1次を締めた場所も押せる。 */
@@ -9444,35 +9618,49 @@ async function s2GigSave_(min, kind) {
     btns.forEach(b => { b.disabled = false; });
   }
 }
-function s2FillAll_() {
-  const st = state.move && state.move.vehicle;
-  const items = (st && st.remaining && st.remaining.items) || {};
-  document.querySelectorAll('#s2-rows input').forEach(i => {
-    const pid = i.getAttribute('data-pid');
-    i.value = String(Number(items[pid]) || 0);
-  });
-  s2Sync_();
+/* ★v8.74 値段ごとに入れた数 {500:n,300:n} */
+function s2Want_() {
+  const w = { 500: 0, 300: 0 };
+  document.querySelectorAll('#s2-rows input').forEach(i => { w[i.getAttribute('data-pid')] = Math.max(0, parseInt(i.value, 10) || 0); });
+  return w;
+}
+async function s2PutAll_() {
+  const nm = (s2Find_(s2Loc) || {}).name || '';
+  if (!nm) { showToast('置く2次の場所を選んでください', 'error'); return; }
+  const btn = document.getElementById('s2-all');
+  if (btn) btn.disabled = true;
+  try { await loadVehicleStock_(); } catch (e) {}   // 古い数で全部下ろさない
+  s2Render_();
+  const sp = s2Split_();
+  if (!sp || !(sp[500].n + sp[300].n)) { showToast('車載に弁当がありません', 'error'); return; }
+  if (!(await s2Ask_(nm + ' に全部下ろします', s2Price2_(sp[500].n, sp[300].n) + `<p>合計 ${sp[500].n + sp[300].n}個。いいですか？</p>`, '下ろす'))) return;
+  await s2Submit_({ 500: sp[500].n, 300: sp[300].n });
 }
 function s2Sync_() {
+  const nm = (s2Find_(s2Loc) || {}).name || '';
+  const all = document.getElementById('s2-all'), sp = s2Split_();
+  if (all) {
+    const n = sp ? sp[500].n + sp[300].n : 0;
+    all.disabled = !(s2Loc && n > 0);
+    all.innerHTML = '🚚 全部下ろす' + (n > 0 ? `<small>${s2Loc ? '' : '先に場所を選んでください／'}500円 ${sp[500].n}個・300円 ${sp[300].n}個</small>` : '<small>車載に弁当がありません</small>');
+  }
   const btn = document.getElementById('s2-submit');
   if (!btn) return;
-  let n = 0;
-  document.querySelectorAll('#s2-rows input').forEach(i => { n += parseInt(i.value, 10) || 0; });
-  const nm = (s2Find_(s2Loc) || {}).name || '';
+  const w = s2Want_(), n = w[500] + w[300];
   btn.disabled = !(s2Loc && n > 0);
-  btn.textContent = s2Loc ? ('置く（' + nm + 'へ ' + n + '個）') : '置く2次を選んでください';
+  btn.textContent = !s2Loc ? '置く2次を選んでください' : n > 0 ? `${nm}に置く（500円 ${w[500]}個・300円 ${w[300]}個）` : '数を入れてください';
 }
 document.addEventListener('input', e => {
   if (e.target && e.target.closest && e.target.closest('#s2-rows')) s2Sync_();
 });
-async function s2Submit_() {
+let s2Sent_ = null;
+async function s2Submit_(allWant) {
   if (!s2Loc) { showToast('置く2次を選んでください', 'error'); return; }
-  const qty = {};
-  document.querySelectorAll('#s2-rows input').forEach(i => {
-    const pid = i.getAttribute('data-pid');
-    const q = parseInt(i.value, 10) || 0;
-    if (pid && q > 0) qty[pid] = q;
-  });
+  const want = allWant || s2Want_();
+  /* ★v8.74 値段ごとの数 → 弁当の種類。通信が切れて同じ数を送り直す時は、前と同じ種類で送る
+     （車載が減った後に割り直すと別の内容になり、サーバーの二重登録止めが効かない） */
+  const wkey = [s2Loc, want[500], want[300]].join('|');
+  const qty = (s2Sent_ && s2Sent_.k === wkey && Date.now() - s2Sent_.t < 180000) ? s2Sent_.qty : s2Alloc_(want);
   if (!Object.keys(qty).length) { showToast('個数を入れてください', 'error'); return; }
   const nm = (s2Find_(s2Loc) || {}).name || s2Loc;
   const isNew = s2IsNew_(s2Loc);   // ★v8.63 これから2次を開ける場所
@@ -9489,17 +9677,23 @@ async function s2Submit_() {
       vehicleLocationId: veh.id, vehiclePicked: _svVehPicked_(),
       toLocationId: s2Loc, toLocationName: nm, qty: qty, open2nd: isNew,
     };
+    s2Sent_ = { k: wkey, qty: qty, t: Date.now() };
     let d = await mvPost_(body);   // ★v8.65
+    s2Sent_ = null;   // 返事が来た＝次は割り直してよい
     /* ★v8.41 車に残っていない数（さっき置いた分と二重かも）はサーバーが確認を返す。選んだ時だけ force で送り直す */
     if (d && !d.ok && d.needConfirm) {
-      if (!confirm(d.error + '\n\nそれでも置きますか？')) {
+      try { await loadVehicleStock_(); } catch (e) {}
+      const sp = s2Split_() || { 500: { n: '?' }, 300: { n: '?' } };
+      if (!(await s2Ask_('車に残っている数と合いません', `<p>置く数：500円 ${want[500]}個・300円 ${want[300]}個<br>車の残り：500円 ${sp[500].n}個・300円 ${sp[300].n}個<br><br>さっき置いた分と二重になっていないか確かめてください。</p>`, 'それでも置く'))) {
         mvReqDone_(body);
         showToast('置くのをやめました', '', 3000);
         if (btn) { btn.disabled = false; btn.textContent = orig; }
         await ptRefresh_(); s2Render_();
         return;
       }
+      s2Sent_ = { k: wkey, qty: qty, t: Date.now() };
       d = await mvPost_(Object.assign({}, body, { force: true }));
+      s2Sent_ = null;
     }
     if (!d || !d.ok) throw new Error((d && d.error) || '置けませんでした');
     ptOwnPostAt_ = Date.now();   // ★v8.41 置いた分が Firebase に届くまで車載は /exec で取り直す（古い数で「全部置く」を押し直させない）
@@ -13152,7 +13346,7 @@ function rtEscapeHtml(s) {
     </div>
     <div class="cc-kind-hint" id="cc-kind-hint" style="display:none;">
       確認が済むと、残りの数が入った「📥 車へ回収」の画面が開きます。<br>
-      車に積んだ数を確かめて［この内容で引き上げる］を押してください（2次販売へは、着いてから移動タブの「🛒 2次に置く」）
+      車に積んだ数を確かめて［この内容で引き上げる］を押してください（2次販売へは、移動タブの下を上にスワイプ →「車載を2次販売に持って行く」）
     </div>
   </div>
 </div>
