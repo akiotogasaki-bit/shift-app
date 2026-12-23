@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.6 (2026-12-24) 【🚚 運ぶ指示：最初の1回の到着時刻】拠点を選んでいない人に出る最初の指示は、どこから向かうか分からないので「◯:◯ごろ着」を出さない（社長決定）。2か所目からは今までどおり出る。 -->
 <!-- driver v8.68.5 (2026-12-24) 【🛒 車載を500円・300円に分けて2次へ】社長決定。移動タブの下「出発を登録」を上にスワイプ（か文字を押す）→［車載を2次販売に持って行く］→「500円・300円に分けていいですか？」を1回 → 車載を500円◯個・300円◯個で表示。着いたら［全部下ろす］（内訳の確認あり）か、500円・300円の数だけ入れて置く。
      ★弁当の種類ごとに数を入れる欄は廃止（「中身を見る」で種類が見える）。一部だけ置いた時の種類は推定＝車に多い弁当から引く（社長「推定で大丈夫」）。車載の記録・サーバーは変更なし。
      🔴 分け方（1次の値段600円以下→300円・それ以外→500円）はメインGAS _secondPriceQty_ と同じにする。2次のギャラ・延長は「置く」の下へ。 -->
@@ -2855,7 +2856,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.5';
+var DRIVER_VER_ = '8.68.6';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -13452,8 +13453,8 @@ function mvoHtml_() {
   const change = no('mvoPick_(true)', '違う拠点にいる');
   if (v.phase === 'end') return '<div class="m-mid">今日の運ぶ指示は終わりです</div><div class="m-hd">ここからは今までどおりの回収です。</div>';
   if (v.phase === 'wait') return '<div class="m-hd"><span>今いる拠点</span></div><div class="m-big">' + _esc(v.atName) + '</div><div class="m-mid" style="margin-top:10px">今は運ぶ物がありません</div><div class="m-hd">' + (now < 690 ? '11:30から指示が出ます。' : '') + '出たらLINEで知らせます。</div>' + change + other;
-  if (v.phase === 'go') return '<div class="drive"><div>次の拠点</div><div class="m-big">' + _esc(c.nextName) + '</div><div class="m-mid">' + mvoHm_(c.eta) + 'ごろ着</div>'
-    + (now >= c.eta + 5 ? '<div class="ask">着きましたか？ 着いていたら下のボタンを押してください</div>' : '') + btn("mvoPost_('arrive')", '着いた') + '</div>'
+  if (v.phase === 'go') return '<div class="drive"><div>次の拠点</div><div class="m-big">' + _esc(c.nextName) + '</div>' + (c.noEta ? '' : '<div class="m-mid">' + mvoHm_(c.eta) + 'ごろ着</div>')
+    + (!c.noEta && now >= c.eta + 5 ? '<div class="ask">着きましたか？ 着いていたら下のボタンを押してください</div>' : '') + btn("mvoPost_('arrive')", '着いた') + '</div>'
     + mvoBox_('keep', '車にある物', c.keep) + change + other;
   const foot = !mvo_.cant && (c.to || []).length && (c.take || []).length ? '<div class="to"><b>車の中身の行き先</b><br>' + c.to.map(t => _esc(t.name) + '：' + t.items.map(x => _esc(x.n) + x.k).join('・') + '（' + t.k + '個）').join('<br>') + '</div>' : '';
   return '<div class="m-hd"><span>ここでやること</span></div><div class="m-big">' + _esc(c.atName) + '</div>'
