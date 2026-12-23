@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.7 (2026-12-24) 【2次の場所のボタンをエリアの色に】社長「神保町と神谷町とか間違えて押しそう」。色＝拠点マスタD列の塗り（getLocationsWithAssignment の areaColor）。1次と同じ場所はその1次のエリア、セカンドだけの場所は S2_AREA_（十番・神谷＝神谷／芝商店街・浜スク＝芝）。小石川はいろいろなエリアの車が置くので白。★選ぶ前は薄い色・押すとエリアの濃い色（社長）＋太い枠と✓。「置く先」と確認の窓にもエリアの色と名前。並びもエリアごと。 -->
 <!-- driver v8.68.6 (2026-12-24) 【🚚 運ぶ指示：最初の1回の到着時刻】拠点を選んでいない人に出る最初の指示は、どこから向かうか分からないので「◯:◯ごろ着」を出さない（社長決定）。2か所目からは今までどおり出る。 -->
 <!-- driver v8.68.5 (2026-12-24) 【🛒 車載を500円・300円に分けて2次へ】社長決定。移動タブの下「出発を登録」を上にスワイプ（か文字を押す）→［車載を2次販売に持って行く］→「500円・300円に分けていいですか？」を1回 → 車載を500円◯個・300円◯個で表示。着いたら［全部下ろす］（内訳の確認あり）か、500円・300円の数だけ入れて置く。
      ★弁当の種類ごとに数を入れる欄は廃止（「中身を見る」で種類が見える）。一部だけ置いた時の種類は推定＝車に多い弁当から引く（社長「推定で大丈夫」）。車載の記録・サーバーは変更なし。
@@ -1203,9 +1204,12 @@ body {
   border-radius:8px;padding:4px 10px;font-size:12px;font-weight:700;cursor:pointer;flex:none;}
 #rv-loc-list .sv-loc.on{background:#24405e;color:#fff;border-color:#24405e;}
 /* ★v8.43 2次の置き場所：選んだ場所が分かるように（それまで .on の色が無く、押しても見た目が変わらなかった） */
-#s2-loc-list .sv-loc{border:2px solid #d5d8dd;border-radius:10px;padding:12px 6px;font-size:15px;font-weight:700;}
-#s2-loc-list .sv-loc.on{background:#7D3C98;color:#fff;border-color:#7D3C98;}
-#s2-loc-list .sv-loc.on span{color:#d8f3e3 !important;}
+#s2-loc-list .sv-loc{border:2px solid rgba(0,0,0,.25);border-radius:10px;padding:12px 6px;font-size:15px;font-weight:700;background:var(--ap,#fff);color:#222;}
+#s2-loc-list .sv-loc small{display:block;font-size:11px;font-weight:600;margin-top:2px;}
+#s2-loc-list .sv-loc.on{border:4px solid #111;padding:10px 4px;background:var(--ac,#7D3C98);color:var(--at,#fff);}
+.s2-tag{display:inline-block;background:#fff;color:#1E8449;border-radius:8px;padding:1px 6px;font-size:11px;font-weight:700;}
+.s2-tag.r{color:#C0392B;} .s2-tag.k{color:#444;}
+.s2-area{display:block;border-radius:10px;padding:8px;margin-bottom:10px;text-align:center;font-weight:800;font-size:15px;border:1px solid rgba(0,0,0,.2);background:var(--ac,#fff);color:var(--at,#222);}
 .s2-gig{margin:8px 0;padding:10px;border:2px dashed #b48ac7;border-radius:10px;background:#fbf7fd;}
 .s2-gig-h{font-weight:700;color:#5b2c6f;margin-bottom:6px;font-size:14px;}
 .s2-gig-row{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;}
@@ -2856,7 +2860,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.6';
+var DRIVER_VER_ = '8.68.7';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3771,6 +3775,7 @@ async function init() {
     state.driverColors = colorsRes || {};                      // ★ NEW
     state.todayAssignment = {};                                // ★ NEW
     (assignmentRes || []).forEach(a => {
+      if (a && a.area && a.areaColor) s2AreaColor_[a.area] = a.areaColor;   // 2次の場所のボタンの色
       state.todayAssignment[a.locationId] = {
         userId: a.userId || '',   // v1.2: userId追加（自分担当判定用）
         color: a.color || '',
@@ -9485,23 +9490,49 @@ function _s2IsTea_(pid) {
   const p = (state.products || []).find(x => String(x.id) === String(pid));
   return !!(p && String(p.name || '').indexOf('お茶') >= 0);
 }
+/* 2次の場所 → エリアと色。色は拠点マスタの塗り（起動時に上書き）。下の値は読めなかった時の控え */
+const s2AreaColor_ = { '芝': '#FFF0D9', '神谷': '#F5FF00', '赤坂': '#69DB7C', '銀座': '#ADB5BD', 'お茶の水': '#2D7A2D' };
+const S2_AREA_ = { L801: '神谷', L802: '神谷', L804: '芝', L810: '芝' };   // 同じ場所の1次が無いセカンド（十番は社長指示）
+function s2AreaOf_(l) {
+  if (!l) return '';
+  const k = (state.locations || []).find(x => x && x.id === l.key);
+  const a = (k && k.area) || '';
+  return a && a !== '二次販売' ? a : (S2_AREA_[l.key] || S2_AREA_[l.id] || '');
+}
+/* 選ぶ前＝薄い色（--ap）、選んだ後＝濃い色（--ac）。芝と銀座は元の色が薄いので、濃い方だけ別に決める */
+const S2_DEEP_ = { '芝': '#F0A850', '銀座': '#7B8794' };
+function s2AreaStyle_(l) {
+  const a = s2AreaOf_(l), c = s2AreaColor_[a];
+  if (!c) return '--ap:#fff;--ac:#7D3C98;--at:#fff';
+  const m = String(c).replace('#', '').match(/../g).map(h => Math.round(255 - (255 - parseInt(h, 16)) * (a === '芝' ? 1 : a === '銀座' ? 0.45 : 0.3)));
+  const d = S2_DEEP_[a] || c;
+  return `--ap:rgb(${m.join(',')});--ac:${_esc(d)};--at:${isDarkColor_(d) ? '#fff' : '#222'}`;
+}
+function s2AreaName_(l) { const a = s2AreaOf_(l); return a ? a + 'エリア' : ''; }
+function s2LocBtn_(l, tag) {
+  const on = s2Loc === l.id;
+  return `<button type="button" class="sv-loc${on ? ' on' : ''}" aria-pressed="${on}" style="${s2AreaStyle_(l)}" onclick="s2Pick_('${_esc(l.id)}')">${on ? '✓ ' : ''}${_esc(l.name)}${tag}<small>${_esc(s2AreaName_(l))}</small></button>`;
+}
 function s2Render_() {
   const box = document.getElementById('s2-loc-list');
   if (box) {
     const pickedNm = (s2Find_(s2Loc) || {}).name || '';
-    const s2Btn = l => `<button type="button" class="sv-loc${s2Loc === l.id ? ' on' : ''}" onclick="s2Pick_('${_esc(l.id)}')">${s2Loc === l.id ? '✓ ' : ''}${_esc(l.name)}${l.open ? ' <span style="font-size:11px;color:#1E8449;font-weight:700;">営業中</span>' : (Number(l.placed) || 0) > 0 ? ' <span style="font-size:11px;color:#C0392B;font-weight:700;">レジ未開始・' + Number(l.placed) + '個</span>' : ''}</button>`;
+    const s2Btn = l => s2LocBtn_(l, l.open ? ' <span class="s2-tag">営業中</span>' : (Number(l.placed) || 0) > 0 ? ' <span class="s2-tag r">レジ未開始・' + Number(l.placed) + '個</span>' : '');
     /* ★v8.52 自分のエリアの2次を上に、他のエリアの2次は「▼ 他のエリア」の下に畳む。
        エリアは2次の元になる1次（key）の主担当で見る。主担当が分からない2次（セカンド◯◯など）は上に残す＝隠さない。 */
     const s2LocById = {};
     (state.locations || []).forEach(x => { if (x && x.id) s2LocById[x.id] = x; });
     const s2Other = l => { const k = s2LocById[l.key || ''] || null; return !!(k && k.defaultDriverId && k.defaultDriverId !== state.userId); };
-    const s2Mine = s2Open.filter(l => !s2Other(l));
+    // 自分のエリアを先に、あとはエリアごと（神保町と神谷が隣り合わないように）
+    const myA = {}; (state.locations || []).forEach(x => { if (x && x.defaultDriverId && x.defaultDriverId === state.userId) myA[x.area] = 1; });
+    const aOrd = l => { const a = s2AreaOf_(l); return (myA[a] ? '0' : a ? '1' : '2') + a; };
+    const s2Mine = s2Open.filter(l => !s2Other(l)).sort((a, b) => aOrd(a).localeCompare(aOrd(b), 'ja'));
     const s2Oth  = s2Open.filter(s2Other).map(l => Object.assign({}, l, { area: (s2LocById[l.key] || {}).area || '' }))
                          .sort((a, b) => String(a.area).localeCompare(String(b.area), 'ja'));
     if (s2Loc && s2Oth.some(l => l.id === s2Loc)) svOthersOpen = true;
     box.innerHTML = s2Open.length
       ? s2Mine.map(s2Btn).join('') + _svOthersHtml_(s2Oth, s2Btn, 's2Render_') + s2NewHtml_(s2LocById)
-        + `<div class="s2-picked" style="grid-column:1/-1;">${pickedNm ? '置く先：' + _esc(pickedNm) : '↑ 置く先をえらんでください'}</div>`
+        + `<div class="s2-picked" style="grid-column:1/-1;${pickedNm ? s2AreaStyle_(s2Find_(s2Loc)) + ';background:var(--ac);color:var(--at);border:1px solid rgba(0,0,0,.2);' : ''}">${pickedNm ? '置く先：' + _esc(pickedNm) + (s2AreaName_(s2Find_(s2Loc)) ? '（' + _esc(s2AreaName_(s2Find_(s2Loc))) + '）' : '') : '↑ 置く先をえらんでください'}</div>`
       : '<div class="rv-note">2次の場所が読めませんでした。閉じて開き直してください。</div>';
   }
   const rows = document.getElementById('s2-rows');
@@ -9541,7 +9572,7 @@ function s2NewHtml_(byId) {
     if (a !== cur) { cur = a; h += `<div style="grid-column:1/-1;font-size:12px;font-weight:800;color:#667;margin:8px 0 2px;">${_esc(a)}</div>`; }
     h += !s2CanOpen_(l)
       ? `<button type="button" class="sv-loc" disabled style="opacity:.45;">${_esc(l.name)} <span style="font-size:11px;">1次は締め済み</span></button>`
-      : `<button type="button" class="sv-loc${s2Loc === l.id ? ' on' : ''}" onclick="s2Pick_('${_esc(l.id)}')">${s2Loc === l.id ? '✓ ' : ''}${_esc(l.name)}${l.firstClosed ? ' <span style="font-size:11px;">1次は締め済み</span>' : ''}</button>`;
+      : s2LocBtn_(l, l.firstClosed ? ' <span class="s2-tag k">1次は締め済み</span>' : '');
   });
   return h;
 }
@@ -9634,7 +9665,7 @@ async function s2PutAll_() {
   s2Render_();
   const sp = s2Split_();
   if (!sp || !(sp[500].n + sp[300].n)) { showToast('車載に弁当がありません', 'error'); return; }
-  if (!(await s2Ask_(nm + ' に全部下ろします', s2Price2_(sp[500].n, sp[300].n) + `<p>合計 ${sp[500].n + sp[300].n}個。いいですか？</p>`, '下ろす'))) return;
+  if (!(await s2Ask_(nm + ' に全部下ろします', (s2AreaName_(s2Find_(s2Loc)) ? `<div class="s2-area" style="${s2AreaStyle_(s2Find_(s2Loc))}">${_esc(s2AreaName_(s2Find_(s2Loc)))}</div>` : '') + s2Price2_(sp[500].n, sp[300].n) + `<p>合計 ${sp[500].n + sp[300].n}個。いいですか？</p>`, '下ろす'))) return;
   await s2Submit_({ 500: sp[500].n, 300: sp[300].n });
 }
 function s2Sync_() {
