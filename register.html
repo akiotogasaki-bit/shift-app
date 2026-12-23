@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.94 (2026-12-24) 【締めの在庫入力に±ボタン】販売員「在庫入力が面倒、±ボタンがあると楽」→社長決定A。★「レジに残った数」・「賄い」・2次の「他社弁当の残り」の欄の左右に −／＋（stepNum_）。空欄で＋＝1、空欄で−＝0（売り切れは−を1回）。0より下にはならない。数字を直接打つのも今までどおり。★残数は空欄から数える決まり（v3.46）はそのまま。GAS変更なし。 -->
 <!-- register v3.93 (2026-12-24) 【ギャラの内訳を3画面でそろえる】社長「通常のギャラや延長分のギャラが合算しているものの内訳を表示」→B案。★「レジにあるはずのお金」・集計後の「販売実績・ギャラ」・提出後の完了画面の3つが、同じ gigParts_ から内訳を出す（基本／固定ギャラ・インセンティブ・賄いなし補填・遅刻・2次のギャラ・延長・置き弁分）。0円の項目は出さない。足すと必ず合計になる。★固定ギャラの人に拠点の基本額が出ていた・急に頼んだ2次のギャラが「うち延長」と出ていた・賄いありでも「賄いなし補填」の行が出ていたのも直る。★お金の計算と送る値は変わらない。GAS変更なし・告知なし。 -->
 <!-- register v3.92 (2026-12-23) 【タブを価格別に・「全六」の名前をやめる】社長「価格でタブ分けようか。600円、700円、800円と海苔弁の４種」「他社商品タブは残す」。★tabKey_ が単価マスタの価格でタブを決める。★商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。カテゴリーの値は変えていない。 -->
 <!-- register v3.91 (2026-12-22) 【締めの返事を待つ間に売れた分を Firebase に確実に届ける】社長決定A（締めのずれ3つの型の①・12/18 平河町：締めの返事が90秒かかる間に締め後の販売600円を打ち、GAS には入ったが Firebase には1度も届かず M1 不合格）。★Firebase への締め後販売の送り（fbAcFlush_）を15秒で打ち切る・keepalive を外す（返事の来ない1本で送り直しが止まったままになるのを防ぐ）★締めの返事が来た時にも控えに残った締め後の販売を Firebase・GAS へ送り直す。販売員のやることは変わらない＝告知なし。GAS（型②③）は同日のメインGAS 2026-12-22 で別に直す。 -->
@@ -1063,6 +1064,17 @@ html, body { overscroll-behavior-y: contain; }
   font-family: inherit;
 }
 .cash-clear-btn:active { background: rgba(255,255,255,0.3); }
+
+/* ★v3.94 締めの個数の欄の −／＋ */
+.step-btn {
+  width: 44px; height: 44px; flex: 0 0 44px; padding: 0;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--white); color: var(--ink);
+  font-size: 22px; font-weight: 700; line-height: 1; font-family: inherit;
+  cursor: pointer; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+}
+.step-btn:active { background: var(--border); }
+.form-row .form-input.step-in { width: 58px; flex: 0 0 58px; padding-left: 4px; padding-right: 4px; margin: 0 6px; text-align: center; }
 
 /* ★v3.49 残数の空欄を赤枠で（薄い0が入力済みに見えて締められなかった） */
 .rc-res:placeholder-shown { border:2px solid #d32f2f !important; background:#fff3f3 !important; }
@@ -5265,7 +5277,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.93';
+var REG_VER_ = 'v3.94';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6618,6 +6630,14 @@ function rcIsFocused_(pid) {
   return !!(a && a.id === `residual-${pid}`);
 }
 
+// ★v3.94 締めの個数の欄の −／＋。空欄で＋＝1・空欄で−＝0。打った時と同じ input を起こす＝保存や合計は今までの処理のまま
+function stepNum_(id, d) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.value = String(Math.max(0, (parseInt(el.value) || 0) + d));
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 // 手で直した商品は自動更新しない（賄いを入れ直しても書いた数字を勝手に変えない）
 function onResidualInput(pid) {
   state.residualTouched = state.residualTouched || {};
@@ -6641,9 +6661,11 @@ function renderExt2ndInputs() {
     return `
     <div class="form-row">
       <span class="form-label">${p.displayName || p.name}</span>
-      <input type="number" class="form-input" id="ext2nd-${p.id}" placeholder="—" inputmode="numeric" min="0"
-             style="width:80px;text-align:right;" value="${(v === undefined || v === '') ? '' : v}"
+      <button type="button" class="step-btn" aria-label="1つ減らす" onclick="stepNum_('ext2nd-${p.id}',-1)">−</button>
+      <input type="number" class="form-input step-in" id="ext2nd-${p.id}" placeholder="—" inputmode="numeric" min="0"
+             value="${(v === undefined || v === '') ? '' : v}"
              oninput="onExt2ndInput('${p.id}')">
+      <button type="button" class="step-btn" aria-label="1つ増やす" onclick="stepNum_('ext2nd-${p.id}',1)">＋</button>
       <span class="form-unit">個</span>
     </div>`;
   }).join('');
@@ -6687,9 +6709,11 @@ function renderResidualInputs() {
     return `
     <div class="form-row">
       <span class="form-label">${formLabel_(p)}</span>
-      <input type="number" class="form-input rc-res" id="residual-${p.id}" placeholder="未入力" inputmode="numeric" min="0"
-             style="width:80px;text-align:right;" value="${val}"
+      <button type="button" class="step-btn" aria-label="1つ減らす" onclick="stepNum_('residual-${p.id}',-1)">−</button>
+      <input type="number" class="form-input rc-res step-in" id="residual-${p.id}" placeholder="未入力" inputmode="numeric" min="0"
+             value="${val}"
              oninput="onResidualInput('${p.id}')">
+      <button type="button" class="step-btn" aria-label="1つ増やす" onclick="stepNum_('residual-${p.id}',1)">＋</button>
       <span class="form-unit">個</span>
     </div>`;
   }).join('');
@@ -6742,9 +6766,11 @@ function renderMakanaiInputs() {
   c.innerHTML = rcBentoProducts().map(p => `
     <div class="form-row">
       <span class="form-label">${formLabel_(p)}</span>
-      <input type="number" class="form-input" id="makanai-${p.id}" placeholder="0" inputmode="numeric" min="0"
-             style="width:80px;text-align:right;" value="${state.makanaiDetail[p.id] || ''}"
+      <button type="button" class="step-btn" aria-label="1つ減らす" onclick="stepNum_('makanai-${p.id}',-1)">−</button>
+      <input type="number" class="form-input step-in" id="makanai-${p.id}" placeholder="0" inputmode="numeric" min="0"
+             value="${state.makanaiDetail[p.id] || ''}"
              oninput="updateMakanaiTotal()">
+      <button type="button" class="step-btn" aria-label="1つ増やす" onclick="stepNum_('makanai-${p.id}',1)">＋</button>
       <span class="form-unit">個</span>
     </div>`).join('');
   updateMakanaiTotal();
