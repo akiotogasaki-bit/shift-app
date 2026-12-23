@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.95 (2026-12-24) 【1次の残数は計算上の数を最初から入れる】社長決定「計算上の数字は表示しておこう」。実物と同じか確かめて、違う所だけ −／＋ で直す。★欄の下に「計算上 ◯個」も出し続け、直すと差（−1 など）が出る。★計算がマイナスの商品は空欄＝数えるまで締めない。★2次（二次販売レジ・切り替え後）と金庫は今までどおり空欄から。★「計算する」「集計する」で移動を取り直した時、まだ触っていない欄も合わせ、変わった商品があれば1回止めて見てもらう（触った欄は書き換えない）。
+     根拠：計算値入りの時期（8/10〜11/27）と空欄の時期（11/30〜12/23）で、申告＝計算の割合はどちらも48%、ドライバーの数とのずれは18%→14%。GAS変更なし。 -->
 <!-- register v3.94 (2026-12-24) 【締めの在庫入力に±ボタン】販売員「在庫入力が面倒、±ボタンがあると楽」→社長決定A。★「レジに残った数」・「賄い」・2次の「他社弁当の残り」の欄の左右に −／＋（stepNum_）。空欄で＋＝1、空欄で−＝0（売り切れは−を1回）。0より下にはならない。数字を直接打つのも今までどおり。★残数は空欄から数える決まり（v3.46）はそのまま。GAS変更なし。 -->
 <!-- register v3.93 (2026-12-24) 【ギャラの内訳を3画面でそろえる】社長「通常のギャラや延長分のギャラが合算しているものの内訳を表示」→B案。★「レジにあるはずのお金」・集計後の「販売実績・ギャラ」・提出後の完了画面の3つが、同じ gigParts_ から内訳を出す（基本／固定ギャラ・インセンティブ・賄いなし補填・遅刻・2次のギャラ・延長・置き弁分）。0円の項目は出さない。足すと必ず合計になる。★固定ギャラの人に拠点の基本額が出ていた・急に頼んだ2次のギャラが「うち延長」と出ていた・賄いありでも「賄いなし補填」の行が出ていたのも直る。★お金の計算と送る値は変わらない。GAS変更なし・告知なし。 -->
 <!-- register v3.92 (2026-12-23) 【タブを価格別に・「全六」の名前をやめる】社長「価格でタブ分けようか。600円、700円、800円と海苔弁の４種」「他社商品タブは残す」。★tabKey_ が単価マスタの価格でタブを決める。★商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。カテゴリーの値は変えていない。 -->
@@ -1077,6 +1079,8 @@ html, body { overscroll-behavior-y: contain; }
 .form-row .form-input.step-in { width: 58px; flex: 0 0 58px; padding-left: 4px; padding-right: 4px; margin: 0 6px; text-align: center; }
 
 /* ★v3.49 残数の空欄を赤枠で（薄い0が入力済みに見えて締められなかった） */
+.rc-calc { display:block; font-size:12px; color:var(--ink-mute); font-weight:400; }
+.rc-calc b { color:#C0392B; }
 .rc-res:placeholder-shown { border:2px solid #d32f2f !important; background:#fff3f3 !important; }
 .rc-res::placeholder { color:#d32f2f; font-size:12px; font-weight:700; }
 </style>
@@ -1360,7 +1364,7 @@ html, body { overscroll-behavior-y: contain; }
     <div class="form-card">
       <div class="form-card-title">レジに残った数</div>
       <div style="font-size:12px;color:var(--ink-mute);line-height:1.7;margin-bottom:8px;">
-        <b>実物を数えて、全部入れてください（0個は「0」）。</b><br>賄いで食べた分は、この下の「賄い」に入れてください。
+        <b id="residual-note">実物を数えて、全部入れてください（0個は「0」）。</b><br>賄いで食べた分は、この下の「賄い」に入れてください。
       </div>
       <!-- ★2026-09-16 v3.30 車から下ろしたぶんが未到着の時だけ出る -->
       <div id="residual-pending-warn" style="display:none;background:#5D4037;color:#FFF;border-radius:8px;padding:9px 11px;font-size:12px;line-height:1.7;margin-bottom:8px;"></div>
@@ -5277,7 +5281,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.94';
+var REG_VER_ = 'v3.95';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6252,6 +6256,20 @@ async function calcExpected_(opts) {
     if (btn0) btn0.textContent = '計算中…';
     try { await withTimeout_(refreshMoveAdj_().then(() => { state._moveAdjAt = new Date().toISOString(); }), 10000); } catch (e) {}
     try { await withTimeout_(loadMoveConfirms_(true), 5000); } catch (e) {}   // ★v3.52 未確認の移動の件数
+    /* ★v3.95 計算上の数を入れてある欄は、いま取り直した移動に合わせる。
+       合わせないと、後から着いた補充が「売れた」ことになって、あるはずのお金が多く出る。触った欄は書き換えない */
+    if (rcPrefill_()) {
+      const val = p => (document.getElementById(`residual-${p.id}`) || {}).value;
+      const list = rcBentoProducts(), before = list.map(val);
+      syncResidualDefaults();
+      const chg = list.filter((p, i) => val(p) !== before[i]);
+      if (chg.length) {
+        if (btn0) btn0.textContent = '計算する';
+        showToast('移動が入ったので「' + chg.map(p => p.name).join('・') + '」の残りを直しました。実物と同じか見て、もう一度押してください', 7000);
+        try { document.getElementById(`residual-${chg[0].id}`).scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) {}
+        return false;
+      }
+    }
   }
   const yen = n => '¥' + (Number(n) || 0).toLocaleString();
   let sales = 0;
@@ -6606,7 +6624,7 @@ function rcExpectedResidual(pid) {          // 旧名は0丸めのまま残す�
 }
 // 入力欄に入れる既定値。計算が負なら**空欄**（勝手に0を書かない）
 function rcDefaultResidualValue_(pid) {
-  // ★v3.46 (2026-11-28) 残数は**空欄から数えて入れる**（社長決定「販売員は残数を入力」）。
+  // ★v3.46 (2026-11-28) 残数は**空欄から数えて入れる**（社長決定「販売員は残数を入力」）。★v3.95 から2次だけ
   //   計算値を最初から入れておくと、数えずに送っても「売上」と「お金」が必ず一致して見え、
   //   あるはずのお金の照合が意味を成さない（11/27 セカンド神谷の「残0」も同じ形）。
   // ★v3.48 (2026-11-30) ただし**この拠点に1個も来ていない商品は0を入れておく**。
@@ -6617,7 +6635,23 @@ function rcDefaultResidualValue_(pid) {
   const sold     = Number((state.productSales  || {})[pid]) || 0;
   const pend     = Number((state.movePending   || {})[pid]) || 0;
   if (delivery <= 0 && mv <= 0 && sold <= 0 && pend <= 0) return '0';
+  // ★v3.95 (2026-12-24) 1次は計算上の数を入れておく（社長決定）。マイナス＝計算できないので空欄から数える
+  if (rcPrefill_()) { const n = rcExpectedResidualRaw_(pid); return n >= 0 ? String(n) : ''; }
   return '';
+}
+function rcPrefill_() { return !(IS_2ND || isSwitched_()); }   // 2次は空欄から数える
+/* 欄の下の「計算上 ◯個」。直した時は差も出す。来ていない商品と2次には出さない */
+function rcCalcNotes_() {
+  rcBentoProducts().forEach(p => {
+    const el = document.getElementById(`rc-calc-${p.id}`), inp = document.getElementById(`residual-${p.id}`);
+    if (!el || !inp) return;
+    const has = [state.deliveryCount, state.moveAdj, state.productSales, state.movePending].some(o => Number((o || {})[p.id]));
+    if (!rcPrefill_() || !has) { el.textContent = ''; return; }
+    const n = rcExpectedResidualRaw_(p.id);
+    if (n < 0) { el.innerHTML = '<b>計算できません。数えてください</b>'; return; }
+    const d = inp.value === '' ? 0 : (parseInt(inp.value) || 0) - n;
+    el.innerHTML = `計算上 ${n}個` + (d ? ` <b>（${d > 0 ? '＋' : '−'}${Math.abs(d)}）</b>` : '');
+  });
 }
 // ★2026-09-16 v3.30 1つでも手で打った欄があるか（＝自動上書きを止める合図）
 function rcAnyTouched_() {
@@ -6700,7 +6734,11 @@ function renderResidualInputs() {
   if (!c) return;
   state.residualDetail  = state.residualDetail  || {};
   state.residualTouched = state.residualTouched || {};
-  // ★2026-08-03 未入力の商品には計算値を入れておく（直した商品はその値を保持）
+  // ★2026-08-03 未入力の商品には計算値を入れておく（直した商品はその値を保持）★v3.95 1次だけ
+  const note = document.getElementById('residual-note');
+  if (note) note.textContent = rcPrefill_()
+    ? '計算上の残りが入っています。実物を見て、違う所だけ −／＋ で直してください。'
+    : '実物を数えて、全部入れてください（0個は「0」）。';
   c.innerHTML = rcBentoProducts().map(p => {
     // ★2026-09-16 v3.30 打った欄は「0」も保持する（residualDetail は 0 を捨てるので touched を見る）
     const val = state.residualTouched[p.id]
@@ -6708,7 +6746,7 @@ function renderResidualInputs() {
       : rcDefaultResidualValue_(p.id);
     return `
     <div class="form-row">
-      <span class="form-label">${formLabel_(p)}</span>
+      <span class="form-label">${formLabel_(p)}<small class="rc-calc" id="rc-calc-${p.id}"></small></span>
       <button type="button" class="step-btn" aria-label="1つ減らす" onclick="stepNum_('residual-${p.id}',-1)">−</button>
       <input type="number" class="form-input rc-res step-in" id="residual-${p.id}" placeholder="未入力" inputmode="numeric" min="0"
              value="${val}"
@@ -6732,6 +6770,7 @@ function recalcResidualState() {
   state.residualCount = total;
   const el = document.getElementById('residual-total');
   if (el) el.textContent = `${total}個`;
+  rcCalcNotes_();   // ★v3.95
 }
 
 function updateResidualTotal() {
