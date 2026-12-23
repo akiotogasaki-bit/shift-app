@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.93 (2026-12-24) 【ギャラの内訳を3画面でそろえる】社長「通常のギャラや延長分のギャラが合算しているものの内訳を表示」→B案。★「レジにあるはずのお金」・集計後の「販売実績・ギャラ」・提出後の完了画面の3つが、同じ gigParts_ から内訳を出す（基本／固定ギャラ・インセンティブ・賄いなし補填・遅刻・2次のギャラ・延長・置き弁分）。0円の項目は出さない。足すと必ず合計になる。★固定ギャラの人に拠点の基本額が出ていた・急に頼んだ2次のギャラが「うち延長」と出ていた・賄いありでも「賄いなし補填」の行が出ていたのも直る。★お金の計算と送る値は変わらない。GAS変更なし・告知なし。 -->
 <!-- register v3.92 (2026-12-23) 【タブを価格別に・「全六」の名前をやめる】社長「価格でタブ分けようか。600円、700円、800円と海苔弁の４種」「他社商品タブは残す」。★tabKey_ が単価マスタの価格でタブを決める。★商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。カテゴリーの値は変えていない。 -->
 <!-- register v3.91 (2026-12-22) 【締めの返事を待つ間に売れた分を Firebase に確実に届ける】社長決定A（締めのずれ3つの型の①・12/18 平河町：締めの返事が90秒かかる間に締め後の販売600円を打ち、GAS には入ったが Firebase には1度も届かず M1 不合格）。★Firebase への締め後販売の送り（fbAcFlush_）を15秒で打ち切る・keepalive を外す（返事の来ない1本で送り直しが止まったままになるのを防ぐ）★締めの返事が来た時にも控えに残った締め後の販売を Firebase・GAS へ送り直す。販売員のやることは変わらない＝告知なし。GAS（型②③）は同日のメインGAS 2026-12-22 で別に直す。 -->
 <!-- register v3.90 (2026-12-22) 【今日どこにも予定の無い弁当を「その他」にたたむ】社長決定A（アラート対応 12/21：エビフライ・ハンバーグを芝パーク②・茶3・お茶の水がカキフライ・ハンバーグと取り違えて納品数に入れた。どの拠点にも予定が無い弁当だった）。★基準＝GAS getPlannedDelivery の anyPlanPids（今日1拠点でも G列が1以上の商品・車載を含む）。ここに無い商品は ①納品数の入力で一番下の「その他」にしまう（開けば入れられ、黄色の注意が出る）②納品数の確認から消す（0個のもの）③販売画面から隠す（「隠れている商品も出す」で出る）。★たたまない物＝お茶・他社・配分外（keepPids）・2次・この拠点の予定>0・届いた/売れた/移動で来た物。予定が取れない日・古いGAS（anyPlanPids 無し）・全部たたむことになる日は1品もたたまない。在庫の編集モード・締め後の修正画面は今までどおり全部出す（逃げ道）。要: メインGAS v2026-12-22（anyPlanPids/keepPids）。販売員の画面が変わる＝告知あり。 -->
@@ -1508,25 +1509,8 @@ html, body { overscroll-behavior-y: contain; }
       <div class="result-row"><span class="result-label">納品数</span><span class="result-value" id="res-delivery">0個</span></div>
       <div class="result-row"><span class="result-label">販売数</span><span class="result-value" id="res-sold">0個</span></div>
       <div class="result-row"><span class="result-label">完売率</span><span class="result-value gold" id="res-rate">0%</span></div>
-      <div class="result-row salary-row"><span class="result-label">インセンティブ</span><span class="result-value gold" id="res-incentive">¥0</span></div>
-      <!-- ★2026-08-06 置き弁（アスエネ等）のインセンティブを**別枠**で見せる。
-           社長要望「虎ノ門でレジを閉めた時に、虎ノ門分とアスエネの分のインセンティブの
-           金額が別でわかるようにしてね」。報酬対象者に設定された人にだけ出る。
-           ★当日分は出せない（締める時刻にはまだ残数が入っていない）ので前営業日の1日分。
-           ★下の「本日の合計」には**足さない**＝現金誤差の計算に効かせないため。 -->
-      <div class="result-row salary-row" id="res-okiben-row" style="display:none;">
-        <span class="result-label" id="res-okiben-label">アスエネ分</span>
-        <span class="result-value gold" id="res-okiben">¥0</span>
-      </div>
-      <div class="result-row salary-row"><span class="result-label">基本ギャラ</span><span class="result-value" id="res-base">¥0</span></div>
-      <div class="result-row salary-row" id="res-late-row" style="display:none;">
-        <span class="result-label" style="color:var(--red);">遅刻ペナルティ</span>
-        <span class="result-value" id="res-late" style="color:var(--red);"></span>
-      </div>
-      <div class="result-row salary-row" id="res-makanai-row" style="display:none;">
-        <span class="result-label" style="color:var(--green);">賄いなし補填</span>
-        <span class="result-value" style="color:var(--green);">+¥300</span>
-      </div>
+      <!-- ★v3.93 ギャラの内訳は gigParts_ から作る（置き弁＝アスエネ分も別の行で出る） -->
+      <div id="res-gig-parts"></div>
       <div class="result-row salary-row" style="background:#FFF8DC;">
         <span class="result-label" style="font-weight:700;">本日の合計</span>
         <span class="result-value big" id="res-total">¥0</span>
@@ -1581,12 +1565,7 @@ html, body { overscroll-behavior-y: contain; }
   <div class="complete-card">
     <div class="complete-row"><span>販売数</span><span id="comp-sold">0個</span></div>
     <div class="complete-row"><span>完売率</span><span id="comp-rate">0%</span></div>
-    <div class="complete-row"><span>インセンティブ</span><span id="comp-incentive">¥0</span></div>
-    <!-- ★2026-08-06 置き弁分。合計に含まれるので、内訳が無いと数字が合わなく見える -->
-    <div class="complete-row" id="comp-okiben-row" style="display:none;">
-      <span id="comp-okiben-label">アスエネ分</span><span id="comp-okiben">¥0</span>
-    </div>
-    <div class="complete-row"><span>基本ギャラ</span><span id="comp-base">¥0</span></div>
+    <div id="comp-gig-parts"></div>   <!-- ★v3.93 ギャラの内訳（gigParts_） -->
     <div class="complete-row" style="border-top:1px solid rgba(255,255,255,.3);margin-top:4px;padding-top:12px;">
       <span style="font-weight:700;">本日の合計</span>
       <span id="comp-total" style="font-size:20px;">¥0</span>
@@ -5286,7 +5265,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.92';
+var REG_VER_ = 'v3.93';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -6168,20 +6147,7 @@ function extGig2ndAmt_() {
 }
 function extGig2ndHtml_() {
   if (!(IS_2ND || isSwitched_())) return '';
-  const a = extGig2ndAmt_();
-  const yen = n => '¥' + (Number(n) || 0).toLocaleString();
-  const mn = Number(state.extGig2nd && state.extGig2nd.minutes) || 0;
-  // ★v3.81 2次のギャラ（急に頼んだ時）と延長を別の行に。古いGAS（内訳なし）は合計を延長として1行
-  if (a > 0) {
-    const g = state.extGig2nd || {};
-    const t = m => (Number(m) === 60 ? '1時間' : m + '分');
-    const row = (label, v) => `<div style="display:flex;justify-content:space-between;"><span>${label}</span><span>− ${yen(v)}</span></div>`;
-    if (g.extAmount === null || g.extAmount === undefined) return row(`⏱ 延長${mn ? mn + '分' : ''}のギャラ（ドライバー入力${g.driverName ? '・' + g.driverName : ''}）`, a);
-    let h = '';
-    if (g.baseAmount > 0) h += row(`⏱ 2次のギャラ ${t(g.baseMinutes)}（ドライバー入力）`, g.baseAmount);
-    if (g.extAmount > 0) h += row(`⏱ 延長${mn ? '（計' + t(mn) + '）' : ''}のギャラ（ドライバー入力）`, g.extAmount);
-    return h || row('⏱ 2次のギャラ・延長（ドライバー入力）', a);
-  }
+  if (extGig2ndAmt_() > 0) return '';   // ★v3.93 入っている時はギャラの内訳（gigParts_）に出る
   const st = state.extGig2nd && state.extGig2nd.status;
   return `<div style="font-size:11px;opacity:.8;">⏱ 延長ギャラは入っていません${st === 'failed' ? '（読めませんでした。延長した時は「計算し直す」を押してください）' : '（延長した時は、ドライバーに入れてもらってから「計算し直す」）'}</div>`;
 }
@@ -6203,6 +6169,54 @@ function gigCalc_() {
     totalSalary = (state.fixedSalary > 0 ? state.fixedSalary : state.baseGigSalary) + incentive + makanaiBonus - latePenalty;
   }
   return totalSalary + ((state.okibenGig && state.okibenGig.amount) || 0);
+}
+/* ★v3.93 (2026-12-24)【ギャラの内訳】社長決定B案。3画面（あるはずのお金・集計後・完了）が同じ内訳を出す。
+   total＝その画面に出す合計。内訳の足し算が合計と違う時は「その他」の行で必ず合わせる（計算式を変えて片方を直し忘れた時の保険）。
+   返済に充てる人は抜く額が0円＝内訳なし。opts.repay で返済に充てた額の内訳を出す。
+   ⚠ 式は calcFinal／gigCalc_／sw2ndPay1_ と同じ。あちらを変えたらここも変える。 */
+function gigParts_(total, opts) {
+  const parts = [];
+  const add = (label, amount) => { const n = Number(amount) || 0; if (n) parts.push({ label, amount: n }); };
+  const role = refreshStaffRole_();
+  const paid = !(state.isSpot || role === '社員' || role === 'ドライバー');
+  const sw   = isSwitched_();
+  if (paid && !(repay2nd_() && !(opts && opts.repay))) {
+    if (IS_2ND && !sw) add('基本ギャラ（2次）', state.baseGigSalary);
+    else {
+      const own  = sw ? (Number(state.sw2nd.first.nonTeaSold) || 0) : ownNonTea_();
+      const inc  = own >= 20 ? Math.floor(own / state.incentiveUnit) * state.incentiveRate : 0;
+      const late = parseInt((document.getElementById('late-minutes') || {}).value) || 0;
+      if (state.fixedSalary > 0) add('固定ギャラ', state.fixedSalary);
+      else add('基本ギャラ', sw ? state.sw2nd.first.baseGig : state.baseGigSalary);
+      add(`インセンティブ（${sw ? '1次 ' : ''}${own}個${(!sw && inh_()) ? '・引き継ぎ ' + inhNonTea_() + '個は含まない' : ''}）`, inc);
+      if (!IS_2ND) {
+        add('賄いなし補填', state['makanaiあり'] ? 0 : 300);
+        add(`遅刻（${late}分）`, -calcLatePenalty(late));
+      }
+    }
+    const ext = extGig2ndAmt_();
+    if (ext > 0) {
+      const g = state.extGig2nd || {};
+      const t = m => (Number(m) > 0 ? '（' + (Number(m) === 60 ? '1時間' : m + '分') + '）' : '');
+      if (g.extAmount === null || g.extAmount === undefined) add('延長' + t(g.minutes), ext);   // 古いGAS（内訳なし）
+      else {
+        add('2次のギャラ' + t(g.baseMinutes), g.baseAmount);
+        add('延長' + t(g.minutes), g.extAmount);
+        add('2次のギャラ・延長', ext - (Number(g.baseAmount) || 0) - (Number(g.extAmount) || 0));
+      }
+    }
+  }
+  const ok = state.okibenGig;
+  if (ok && ok.amount && !(opts && opts.repay)) add(`${ok.locName}分（${ok.label}・${ok.sold}個）`, ok.amount);
+  const rest = (Number(total) || 0) - parts.reduce((s, p) => s + p.amount, 0);
+  if (rest) { console.error('ギャラの内訳が合計と合わない', total, parts); add('その他', rest); }
+  return parts;
+}
+function gigYen_(n) { return (n < 0 ? '− ' : '') + '¥' + Math.abs(n).toLocaleString(); }
+function gigEsc_(t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+// 「あるはずのお金」の、ギャラの行の下に出す小さい内訳
+function gigSubHtml_(parts) {
+  return parts.map(p => `<div style="display:flex;justify-content:space-between;gap:8px;padding-left:14px;font-size:12px;opacity:.85;"><span>・${gigEsc_(p.label)}</span><span style="white-space:nowrap;">${gigYen_(p.amount)}</span></div>`).join('');
 }
 /* ★v3.51 (2026-12-02)【移動を計算のたびに取り直す・数が合わない商品を出す】
    12/1 赤坂4拠点で「プラスの差異」。原因は PayPay ではなく、在庫から出した売上がレジで打った売上より少なかったこと。
@@ -6302,8 +6316,8 @@ async function calcExpected_(opts) {
       `<div style="display:flex;justify-content:space-between;"><span>売上（納品−数えた残り）</span><b>${yen(sales)}</b></div>`
     + (coupon ? `<div style="font-size:11px;opacity:.8;">（クーポン ${yen(coupon)} を引いた額）</div>` : '')
     + `<div style="display:flex;justify-content:space-between;"><span>PayPay${ppNote}</span><span>− ${yen(paypayUsed)}</span></div>`
-    + (repay2nd_() ? `<div style="display:flex;justify-content:space-between;"><span>ギャラ ${yen((state.baseGigSalary || 0) + extGig2ndAmt_())}（返済に充当・抜かない）</span><span>− ${yen(0)}</span></div>`
-                  : `<div style="display:flex;justify-content:space-between;"><span>ギャラ</span><span>− ${yen(gig - extGig2ndAmt_())}</span></div>` + extGig2ndHtml_())
+    + (repay2nd_() ? `<div style="display:flex;justify-content:space-between;"><span>ギャラ ${yen((state.baseGigSalary || 0) + extGig2ndAmt_())}（返済に充当・抜かない）</span><span>− ${yen(0)}</span></div>` + gigSubHtml_(gigParts_((state.baseGigSalary || 0) + extGig2ndAmt_(), { repay: true }))
+                  : `<div style="display:flex;justify-content:space-between;"><span>ギャラ</span><span>− ${yen(gig)}</span></div>` + gigSubHtml_(gigParts_(gig)) + extGig2ndHtml_())   // ★v3.93 内訳
     + `<div style="display:flex;justify-content:space-between;"><span>開始金</span><span>＋ ${yen(start)}</span></div>`
     + `<div style="display:flex;justify-content:space-between;border-top:1px solid var(--border);margin-top:6px;padding-top:6px;font-size:16px;font-weight:800;color:var(--ink);"><span>レジに残っているはずの現金</span><span>${yen(expectCash)}</span></div>`
     + (pa.status === 'waitNewer' ? `<div style="margin-top:8px;padding:8px;border:1px solid #2E86C1;background:#EAF4FB;color:#1B4F72;border-radius:8px;font-size:13px;font-weight:700;line-height:1.6;">⏳ 現状PayPayで誤差が出ています。最大80秒で最新の情報になるので少々お待ち下さい（自動で計算し直します）</div>` : '')
@@ -6426,31 +6440,13 @@ async function calcFinal() {
   document.getElementById('res-delivery').textContent = `${totalDelivery}個`;
   document.getElementById('res-sold').textContent     = `${state.soldCount}個（お茶除く：${nonTeaSold}個）`;
   document.getElementById('res-rate').textContent     = `${sellRate}%`;
-  document.getElementById('res-incentive').textContent = IS_2ND
-    ? '¥0（二次販売はギャラのみ）'
-    : (inh_() ? `¥${incentive.toLocaleString()}（あなた ${ownNonTea_()}個・引き継ぎ ${inhNonTea_()}個は含まない）` : `¥${incentive.toLocaleString()}（${nonTeaSold}個）`);   // ★v3.79
-  document.getElementById('res-base').textContent     = `¥${(isSwitched_() ? state.sw2nd.first.baseGig : state.baseGigSalary).toLocaleString()}`;
-  if (isSwitched_()) document.getElementById('res-incentive').textContent = `¥${incentive.toLocaleString()}（1次 ${state.sw2nd.first.nonTeaSold}個）`;
-  document.getElementById('res-total').textContent    = `¥${totalSalary.toLocaleString()}`
-    + ((IS_2ND && state.calcRepay2nd > 0) ? `（¥${state.calcRepay2nd.toLocaleString()} は返済に充当・抜かない）` : '')
-    + ((extGig2ndAmt_() > 0 && !(IS_2ND && state.calcRepay2nd > 0)) ? `（うち延長${state.extGig2nd.minutes ? state.extGig2nd.minutes + '分' : ''} ¥${extGig2ndAmt_().toLocaleString()}）` : '');   // ★v3.67
+  // ★v3.93 内訳は gigParts_ の1本（3画面で同じ）
+  const gigParts = gigParts_(totalSalary);
+  const repayTxt = (IS_2ND && state.calcRepay2nd > 0) ? `（¥${state.calcRepay2nd.toLocaleString()} は返済に充当・抜かない）` : '';
+  document.getElementById('res-gig-parts').innerHTML = gigParts.map(p =>
+    `<div class="result-row salary-row"><span class="result-label">${gigEsc_(p.label)}</span><span class="result-value"${p.amount < 0 ? ' style="color:var(--red);"' : ''}>${gigYen_(p.amount)}</span></div>`).join('');
+  document.getElementById('res-total').textContent    = `¥${totalSalary.toLocaleString()}` + repayTxt;
   state.calcExtGig2nd = (IS_2ND && state.calcRepay2nd > 0) ? 0 : extGig2ndAmt_();   // ★v3.67 送る額（返済に充てた時は0）
-
-  // ★2026-08-06 置き弁（アスエネ等）のインセンティブを別枠で表示。
-  //   従来はアスエネ分のギャラを出すために**その販売数を虎ノ門②のレジに打ち込んで**いたため、
-  //   虎ノ門②の販売数・完売率・PayPayが過大になり、翌週推奨の配分まで狂っていた。
-  //   置き弁ギャラログから別建てで出すようになったので、レジに混ぜる必要が無くなった。
-  //   ★当日分は出せない（締める時刻にはドライバーの回収がまだ）ので前営業日以前の未払い分。
-  renderOkibenGig_();
-
-  const lateRow = document.getElementById('res-late-row');
-  if (lateMinutes > 0) {
-    document.getElementById('res-late').textContent = `-¥${latePenalty.toLocaleString()}（${lateMinutes}分）`;
-    lateRow.style.display = '';
-  } else {
-    lateRow.style.display = 'none';
-  }
-  document.getElementById('res-makanai-row').style.display = state['makanaiあり'] ? 'none' : '';
 
   /* ★v3.46 判定は「あるはずのお金」（数えた残りから出した売上・PayPayの実際の入金・ギャラ）と有高の差。
      合計が合っていて、PayPayのアプリ入力だけが実際の入金と違う＝現金とPayPayの打ち分け違い → 柔らかく伝えるだけ（理由は不要）。
@@ -6488,21 +6484,9 @@ async function calcFinal() {
 
   document.getElementById('comp-sold').textContent      = `${state.soldCount}個（お茶除く：${nonTeaSold}個）`;
   document.getElementById('comp-rate').textContent      = `${sellRate}%`;
-  document.getElementById('comp-incentive').textContent = `¥${incentive.toLocaleString()}`;
-  document.getElementById('comp-base').textContent      = `¥${state.baseGigSalary.toLocaleString()}`;
-  document.getElementById('comp-total').textContent     = `¥${totalSalary.toLocaleString()}`;
-  // ★2026-08-06 置き弁分（現金で当日渡す分）。合計に含まれているので内訳も出す。
-  const compOkRow = document.getElementById('comp-okiben-row');
-  if (compOkRow) {
-    if (okibenGigAmt > 0) {
-      document.getElementById('comp-okiben-label').textContent =
-        `${state.okibenGig.locName}分（${state.okibenGig.label}）`;
-      document.getElementById('comp-okiben').textContent = `¥${okibenGigAmt.toLocaleString()}`;
-      compOkRow.style.display = '';
-    } else {
-      compOkRow.style.display = 'none';
-    }
-  }
+  document.getElementById('comp-gig-parts').innerHTML = gigParts.map(p =>
+    `<div class="complete-row"><span>${gigEsc_(p.label)}</span><span>${gigYen_(p.amount)}</span></div>`).join('');
+  document.getElementById('comp-total').textContent     = `¥${totalSalary.toLocaleString()}` + repayTxt;
 }
 
 // ★2026-08-06 置き弁（アスエネ等）のギャラを締め画面に別枠で出し、**現金で当日渡す**。
@@ -6533,17 +6517,6 @@ async function fetchOkibenGig_() {
   } catch (e) {
     console.warn('置き弁ギャラの取得に失敗（締めには影響しません）:', e);
   }
-}
-
-function renderOkibenGig_() {
-  const row = document.getElementById('res-okiben-row');
-  if (!row) return;
-  const g = state.okibenGig;
-  if (!g || !g.amount) { row.style.display = 'none'; return; }
-  document.getElementById('res-okiben-label').textContent = `${g.locName}分（${g.label}）`;
-  document.getElementById('res-okiben').textContent =
-    `¥${g.amount.toLocaleString()}（${g.sold}個）`;
-  row.style.display = '';
 }
 
 function regToday_() {
