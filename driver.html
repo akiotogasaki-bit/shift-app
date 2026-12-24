@@ -1,16 +1,21 @@
 <!DOCTYPE html>
-<!-- driver v8.68.10 (2026-12-24) 【🚚 運ぶ指示：着いたらやること（予定）】ドライバー「向かっている拠点で何をしようとしているのか知りたい」→ 社長決定。向かう途中の画面に、着いたら置く物・取る物・届け先・理由を出す（card.plan＝moveRun.js の foresee）。着いた時は最新の棚で決め直すので変わることがある。★運ぶ指示の日は、車載の「◯◯へ戻す分が◯個足りません」も出さない（朝の配分から出す古い指示の消し残り）。 -->
-<!-- driver v8.68.9 (2026-12-24) 【🚚 古い運ぶ指示を出さない】社長「今までの指示はもう出さなくていい。今日からは今日の指示だけで」。運ぶ指示のスイッチが入っているエリアでは、置く・下げるの推奨・ピーク列・12:15の押し引き・残す目安・銀座の戻し・融通の文を出さない。計算と巡回ログは続ける。手の登録・回収・補充・残数の画面は残す。エリアを止めた時だけ今までの画面に戻る。 -->
-<!-- driver v8.68.8 (2026-12-24) 【🚚 運ぶ指示：2か所行く時は行き先を2つとも出す】社長「行き先に一応2箇所出して欲しい」。弁当を積んだ後の画面に「そのあと：◯◯」と、①②の拠点ごとの数を出す。1か所の時は今までどおり。 -->
-<!-- driver v8.68.7 (2026-12-24) 【2次の場所のボタンをエリアの色に】社長「神保町と神谷町とか間違えて押しそう」。色＝拠点マスタD列の塗り（getLocationsWithAssignment の areaColor）。1次と同じ場所はその1次のエリア、セカンドだけの場所は S2_AREA_（十番・神谷＝神谷／芝商店街・浜スク＝芝）。小石川はいろいろなエリアの車が置くので白。★選ぶ前は薄い色・押すとエリアの濃い色（社長）＋太い枠と✓。「置く先」と確認の窓にもエリアの色と名前。並びもエリアごと。 -->
-<!-- driver v8.68.6 (2026-12-24) 【🚚 運ぶ指示：最初の1回の到着時刻】拠点を選んでいない人に出る最初の指示は、どこから向かうか分からないので「◯:◯ごろ着」を出さない（社長決定）。2か所目からは今までどおり出る。 -->
-<!-- driver v8.68.5 (2026-12-24) 【🛒 車載を500円・300円に分けて2次へ】社長決定。移動タブの下「出発を登録」を上にスワイプ（か文字を押す）→［車載を2次販売に持って行く］→「500円・300円に分けていいですか？」を1回 → 車載を500円◯個・300円◯個で表示。着いたら［全部下ろす］（内訳の確認あり）か、500円・300円の数だけ入れて置く。
+<!-- driver v8.79 (2026-12-24) 【🚚 運ぶ指示：着いたらやること（予定）】ドライバー「向かっている拠点で何をしようとしているのか知りたい」→ 社長決定。向かう途中の画面に、着いたら置く物・取る物・届け先・理由を出す（card.plan＝moveRun.js の foresee）。着いた時は最新の棚で決め直すので変わることがある。★運ぶ指示の日は、車載の「◯◯へ戻す分が◯個足りません」も出さない（朝の配分から出す古い指示の消し残り）。 -->
+<!-- driver v8.78 (2026-12-24) 【🚚 古い運ぶ指示を出さない】社長「今までの指示はもう出さなくていい。今日からは今日の指示だけで」。運ぶ指示のスイッチが入っているエリアでは、置く・下げるの推奨・ピーク列・12:15の押し引き・残す目安・銀座の戻し・融通の文を出さない。計算と巡回ログは続ける。手の登録・回収・補充・残数の画面は残す。エリアを止めた時だけ今までの画面に戻る。 -->
+<!-- driver v8.77 (2026-12-24) 【🚚 運ぶ指示：2か所行く時は行き先を2つとも出す】社長「行き先に一応2箇所出して欲しい」。弁当を積んだ後の画面に「そのあと：◯◯」と、①②の拠点ごとの数を出す。1か所の時は今までどおり。 -->
+<!-- driver v8.76 (2026-12-24) 【2次の場所のボタンをエリアの色に】社長「神保町と神谷町とか間違えて押しそう」。色＝拠点マスタD列の塗り（getLocationsWithAssignment の areaColor）。1次と同じ場所はその1次のエリア、セカンドだけの場所は S2_AREA_（十番・神谷＝神谷／芝商店街・浜スク＝芝）。小石川はいろいろなエリアの車が置くので白。★選ぶ前は薄い色・押すとエリアの濃い色（社長）＋太い枠と✓。「置く先」と確認の窓にもエリアの色と名前。並びもエリアごと。 -->
+<!-- driver v8.75 (2026-12-24) 【🚚 運ぶ指示：最初の1回の到着時刻】拠点を選んでいない人に出る最初の指示は、どこから向かうか分からないので「◯:◯ごろ着」を出さない（社長決定）。2か所目からは今までどおり出る。 -->
+<!-- driver v8.74 (2026-12-24) 【🛒 車載を500円・300円に分けて2次へ】社長決定。移動タブの下「出発を登録」を上にスワイプ（か文字を押す）→［車載を2次販売に持って行く］→「500円・300円に分けていいですか？」を1回 → 車載を500円◯個・300円◯個で表示。着いたら［全部下ろす］（内訳の確認あり）か、500円・300円の数だけ入れて置く。
      ★弁当の種類ごとに数を入れる欄は廃止（「中身を見る」で種類が見える）。一部だけ置いた時の種類は推定＝車に多い弁当から引く（社長「推定で大丈夫」）。車載の記録・サーバーは変更なし。
      🔴 分け方（1次の値段600円以下→300円・それ以外→500円）はメインGAS _secondPriceQty_ と同じにする。2次のギャラ・延長は「置く」の下へ。 -->
-<!-- driver v8.68.4 (2026-12-24) 【🚚 運ぶ指示】移動タブの一番上に、次の拠点・取る・置く・残すを1枚ずつ出す（社長決定・全エリア）。「終わった」で移動の記録も入る。何を運ぶかは Firebase moveOrder が決める。スイッチ config/flags.moveOrder が切の間は今までの画面のまま → 40_ドキュメント/仕様_拠点間で運ぶ指示_2026-12-23.md -->
-<!-- driver v8.68.3 (2026-12-23) 【エリア名「芝バーク」を「芝」に】社長「今直して」。並び順と開いておくエリアの名前だけ。動きは同じ -->
-<!-- driver v8.68.2 (2026-12-23) 【1次を締めた場所にも、先に2次の弁当を置ける】社長「直して」。v8.63 は「受け取るレジが無い」ので締めた場所を選べなくしていたが、翌日のレジ v3.87 から二次販売レジが締めた後の「◯◯（2次）」を開けるようになり、理由が無くなっていた。★［＋ 他の場所を2次で開ける］で「1次は締め済み」も選べる（サーバーの canOpen）。★置いた後の案内・「レジ未開始」の帯は、締めた場所では「二次販売のレジで ◯◯（2次）を開いてもらって」に変えた。要: メインGAS v2026-12-23b。 -->
-<!-- driver v8.68.1 (2026-12-23) 【「全六」の名前をやめる】商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。取り置きタブの見出しを 海苔弁／600円／700円／800円／他社商品 に（レジ v3.92 と同じ分け方）。 -->
+<!-- driver v8.73 (2026-12-24) 【🚚 運ぶ指示】移動タブの一番上に、次の拠点・取る・置く・残すを1枚ずつ出す（社長決定・全エリア）。「終わった」で移動の記録も入る。何を運ぶかは Firebase moveOrder が決める。スイッチ config/flags.moveOrder が切の間は今までの画面のまま → 40_ドキュメント/仕様_拠点間で運ぶ指示_2026-12-23.md -->
+<!-- driver v8.72 (2026-12-23) 【エリア名「芝バーク」を「芝」に】社長「今直して」。並び順と開いておくエリアの名前だけ。動きは同じ -->
+<!-- driver v8.71 (2026-12-23) 【1次を締めた場所にも、先に2次の弁当を置ける】社長「直して」。v8.63 は「受け取るレジが無い」ので締めた場所を選べなくしていたが、翌日のレジ v3.87 から二次販売レジが締めた後の「◯◯（2次）」を開けるようになり、理由が無くなっていた。★［＋ 他の場所を2次で開ける］で「1次は締め済み」も選べる（サーバーの canOpen）。★置いた後の案内・「レジ未開始」の帯は、締めた場所では「二次販売のレジで ◯◯（2次）を開いてもらって」に変えた。要: メインGAS v2026-12-23b。 -->
+<!-- driver v8.70 (2026-12-23) 【「全六」の名前をやめる】商品名「日替わり鮭」（旧 全六なし）でも並び順が同じ。取り置きタブの見出しを 海苔弁／600円／700円／800円／他社商品 に（レジ v3.92 と同じ分け方）。 -->
+<!-- driver v8.69 (2026-12-23) 【回収の書き込みを Firebase が先に受ける＝M2 書きの切り替えの受け口】社長「受け口を作る」。
+     スイッチ drvWriteFb（config/flags・既定オフ・60秒で効く）がオンの時だけ、回収の送信8か所は drvWrite へ送る → Firebase が GAS を粘って呼び、シートへ写す。
+     ・現金・普通の残数・回収済み（取り消し）＝受けた時点で画面を進める。移動・2次販売・スポット・残数だけ保存・車への回収＝GAS の返事を最大40秒待つ。
+     ・Firebase が受けられない時（ログインなし・通信切れ）は、同じ番号で今までどおり GAS へ直接送る（両方届いても1回だけ）。
+     オフの間は v8.68 と同じ動き。→ 40_ドキュメント/引き継ぎ_M2ドライバー回収の書き込み_2026-12-04.md -->
 <!-- driver v8.68 (2026-12-22) 【今日どこにも予定の無い弁当も「その他」にしまう】社長決定A（アラート対応 12/21：エビフライ・ハンバーグをカキフライ・ハンバーグと取り違え）。移動・補充・回収・到着の一覧で、献立に無い物（v8.67）に加えて、配分（G列・車載含む）に今日1個も無い弁当も畳む。材料はメインGAS getPlannedDelivery の anyPlanPids/keepPids（v2026-12-22）。お茶・他社・配分外は畳まない／予定が取れない日・全滅する時は畳まない／数が入っている物は畳まない。車載の積込は元から「配分表に無い商品」を閉じているので変更なし。 -->
 <!-- driver v8.67 (2026-12-18) 【移動・補充・回収の一覧で、今日の献立に無い弁当を「その他」にしまう】社長決定（アラート対応・案1）。12/18 に満腹ミックス→「満腹メンチ」（元赤坂・佐藤）、特製メンチカツ→「満腹メンチ」（六本木・大串）の押し間違いで現金差異が続いた。満腹メンチは今日作っていない弁当。★レジ v3.26 と同じ献立連動（getMenuSelections＋getMenuMeta・海苔弁系と満腹系だけ・定番は畳まない・献立不明/全滅なら畳まない・数が入っている商品は畳まない）。畳んだ物は「その他」を開けば入れられ、黄色の注意書きが出る。GAS変更なし。 -->
 <!-- driver v8.66 (2026-12-17) 【エリア別マトリクスの拠点の並び／メイン拠点の表】社長指示。★並び＝お茶の水：神保町・神田スク・お茶・茶2・茶3／赤坂：Biz が最初でパソナ・パソナ②が最後／神谷：神谷町・森ビル・虎②〜／芝：芝パーク・芝②〜／銀座はそのまま。拠点マスタの「表示順」は配分表・シフトにも効くので触らず、この画面の中だけで並べ替える（AREA_MATRIX_ORDER_）。★戸賀崎智信さんだけ、自分のエリアのすぐ下に「メイン拠点」（他エリアのレベル1）を1枚で出す（決定A案）。GAS変更なし。 -->
@@ -2837,8 +2842,38 @@ function m2wSend_(op, p) {
   try { shadowSend_(Object.assign({}, p, { action: 'm2w', op: op, m2Id: id, ver: DRIVER_VER_, clientTs: new Date().toISOString() })); } catch (e) {}
   return { id: id, op: op, loc: loc, date: (p && p.date) || '', t0: Date.now() };
 }
+/* ★v8.69 (2026-12-23) 回収の送信はここを通す。スイッチ drvWriteFb がオン＝Firebase へ1本（届いたら GAS へは送らない）。
+   返事は GAS と同じ形。{queued:true}＝Firebase が受けた・シートには後から写る（ふつう10秒前後）。
+   🔴 Firebase が受けたか分からない時も、同じ番号（relayId）で GAS へ送る＝GAS が番号を見て1回しか書かない。
+   ⚠ オフの時は relayId を付けない＝今までと同じ送信。 */
+const DRV_WRITE_URL = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/drvWrite';
+async function drvWriteOn_() {
+  try { const f = await drvFbTimeout_(drvFlags_(), 2500); return !!(f && f.drvWriteFb); } catch (e) { return false; }
+}
+async function m2wPost_(h, p, wait, sub) {
+  let extra = {};
+  if (h && await drvWriteOn_()) {
+    const relayId = h.id + (sub || '');
+    extra = { relayId: relayId };
+    const ac = new AbortController(), tm = setTimeout(function () { ac.abort(); }, wait ? 50000 : 12000);
+    try {
+      const u = firebase.auth().currentUser;
+      const tok = u ? await drvFbTimeout_(u.getIdToken(), 5000) : '';
+      if (tok) {
+        const r = await fetch(DRV_WRITE_URL, { method: 'POST', signal: ac.signal,
+          body: JSON.stringify({ relayId: relayId, clientTs: new Date().toISOString(), wait: !!wait, fbIdToken: tok, body: p }) });
+        const j = await r.json();
+        if (j && j.relay) { h.viaFb = true; return j.res || { ok: true, success: true, queued: true }; }
+      }
+    } catch (e) { console.warn('drvWrite', e); }
+    finally { clearTimeout(tm); }
+  }
+  const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({}, p, extra)), redirect: 'follow' });
+  return await res.json();
+}
 function m2wAck_(h, ok, j, err) {
   if (!h) return;
+  if (h.viaFb && ok && !(j && j.kept)) return;   // ★v8.69 Firebase が写し終わった時に自分で印を付ける
   try {
     shadowSend_({ action: 'm2wAck', op: h.op, m2Id: h.id, locationId: h.loc, date: h.date, ok: !!ok, ms: Date.now() - h.t0,
                   err: err ? String((err && err.message) || err).slice(0, 160) : String((j && j.error) || '').slice(0, 160),
@@ -2863,7 +2898,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.10';
+var DRIVER_VER_ = '8.79';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -3947,18 +3982,26 @@ var drvFbFlags_ = null, drvFbFlagsAt_ = 0;
 function drvFbTimeout_(p, ms) {
   return Promise.race([p, new Promise((_, ng) => setTimeout(() => ng(new Error('timeout')), ms))]);
 }
+/** 画面の切り替え設定（60秒おぼえる）。Firebase に入れていない時は null */
+async function drvFlags_() {
+  if (typeof fbReady_ === 'undefined' || !fbReady_) return null;
+  const who = await Promise.race([fbReady_, new Promise(r => setTimeout(() => r(null), 4000))]);
+  if (!who || !who.tenant || !window.firebase) return null;
+  if (!drvFbFlags_ || Date.now() - drvFbFlagsAt_ > 60000) {
+    const f = await drvFbTimeout_(firebase.firestore().doc('t/' + who.tenant + '/config/flags').get(), 6000);
+    drvFbFlags_ = f.exists ? (f.data() || {}) : {};
+    drvFbFlagsAt_ = Date.now();
+  }
+  return drvFbFlags_;
+}
 async function drvStateFromFb_() {
   try {
     if (typeof fbReady_ === 'undefined' || !fbReady_) return null;
     const who = await Promise.race([fbReady_, new Promise(r => setTimeout(() => r(null), 4000))]);
     if (!who || !who.tenant || !window.firebase) return null;
     const db = firebase.firestore();
-    if (!drvFbFlags_ || Date.now() - drvFbFlagsAt_ > 60000) {
-      const f = await drvFbTimeout_(db.doc('t/' + who.tenant + '/config/flags').get(), 6000);
-      drvFbFlags_ = f.exists ? (f.data() || {}) : {};
-      drvFbFlagsAt_ = Date.now();
-    }
-    if (!drvFbFlags_.drvStateFb) return null;
+    const fl = await drvFlags_();
+    if (!fl || !fl.drvStateFb) return null;
     // ⚠ server 指定＝端末の古いキャッシュで回収済みを戻さない（読めなければ従来の経路へ落ちる）
     const dd = await drvFbTimeout_(db.doc('t/' + who.tenant + '/live/' + fbJstYmd_()).get({ source: 'server' }), 6000);
     const d = (dd.exists ? dd.data() : {}) || {};
@@ -5117,8 +5160,7 @@ async function toggleCollection(id) {
     const hT = m2wSend_(wasCollected ? 'uncollected' : 'collected', pT);   // ★v8.40 M2 書きの並走
     let result;
     try {
-      const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pT), redirect: 'follow' });
-      result = await res.json();
+      result = await m2wPost_(hT, pT);   // ★v8.69
     } catch (e0) { m2wAck_(hT, false, null, e0); throw e0; }
     m2wAck_(hT, !!result && result.success !== false, result);
     if (!result || result.success === false) {
@@ -5485,7 +5527,7 @@ async function ccSaveResidualOnly() {
     const hR = m2wSend_('residual', pR);   // ★v8.40 M2 書きの並走
     let j;
     try {
-      j = await (await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(pR), redirect: 'follow' })).json();
+      j = await m2wPost_(hR, pR, true);   // ★v8.69
     } catch (eR) { m2wAck_(hR, false, null, eR); throw eR; }
     m2wAck_(hR, !!(j && j.ok), j);
     if (!j || !j.ok) throw new Error((j && j.error) || '保存できませんでした');
@@ -5952,8 +5994,7 @@ async function confirmCash(kind) {
       const h1 = m2wSend_('cash', p1);   // ★v8.40 M2 書きの並走
       let j1;
       try {
-        const res1 = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(p1), redirect: 'follow' });
-        j1 = await res1.json();
+        j1 = await m2wPost_(h1, p1);   // ★v8.69
       } catch (e1) { m2wAck_(h1, false, null, e1); throw e1; }
       m2wAck_(h1, !!j1 && j1.success !== false, j1);
       if (!j1 || j1.success === false) throw new Error((j1 && j1.error) || '現金有高の保存に失敗');
@@ -5983,6 +6024,7 @@ async function confirmCash(kind) {
     //   不一致の内容（residualMsg）も同じ理由で消えていた。最後の1回に集約する。
     let residualSaved = false;
     let residualMsg   = '';
+    let residualQueued = false;   // ★v8.69
     let secondAddedX  = null;   // ★v8.21 2次販売の行き先に足した結果
     // ★2026-08-18 当日欠勤（レジ未開始）は残数照合ログに行が無い＝送っても必ず空振りする。
     //   投げると「残数を記録できませんでした」の警告だけが出て現場が不安になるので送らない。
@@ -6009,15 +6051,21 @@ async function confirmCash(kind) {
         const h3 = m2wSend_('residual', p3);   // ★v8.40 M2 書きの並走
         let j3;
         try {
-          const res3 = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(p3), redirect: 'follow' });
-          j3 = await res3.json();
+          j3 = await m2wPost_(h3, p3, !!kind || ccIsSpot);   // ★v8.69 移動・2次販売・スポットは返事を待つ
         } catch (e3) { m2wAck_(h3, false, null, e3); throw e3; }
         m2wAck_(h3, !!(j3 && j3.ok), j3);
         if (j3 && j3.ok) {
           residualSaved = true;
           if (j3.moveId) movedOk = true;
           if (j3.secondAdded) secondAddedX = j3.secondAdded;   // ★v8.21
-          if (ccIsSpot && j3.spot) {
+          // ★v8.69 Firebase が受けて後から写る時。移動もサーバーが立てる＝下の保険（startMove）を動かすと2件になる
+          if ((j3.queued || j3.dup) && kind === '移動') movedOk = true;
+          if (j3.queued || (j3.dup && !j3.verdict)) {
+            residualQueued = true;
+            const dt = ccResidualDetail_(), its = ccItems.filter(it => !String(it.name || '').includes('お茶'));   // お茶は比べない（サーバーと同じ）
+            const dcl = its.reduce((a, it) => a + (Number(it.declared) || 0), 0), act = its.reduce((a, it) => a + (Number(dt[it.productId]) || 0), 0);
+            if (!kind && !ccIsSpot && dcl !== act) residualMsg = `⚠️ 弁当 報告${dcl}個→実際${act}個（販売員に連絡します）`;
+          } else if (ccIsSpot && j3.spot) {
             // ★2026-08-06 スポットは残数の一致判定をしない（申告残数＝定数納品なので必ずズレる）。
             //   見せるのは社長が欲しがっている1行＝レジが合っているか。
             const d = Number(j3.spot.diff) || 0;
@@ -6062,8 +6110,7 @@ async function confirmCash(kind) {
     const h2 = m2wSend_('collected', p2);   // ★v8.40 M2 書きの並走
     let j2;
     try {
-      const res2 = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(p2), redirect: 'follow' });
-      j2 = await res2.json();
+      j2 = await m2wPost_(h2, p2);   // ★v8.69
     } catch (e2) { m2wAck_(h2, false, null, e2); throw e2; }
     m2wAck_(h2, !!j2 && j2.success !== false, j2);
     if (!j2 || j2.success === false) throw new Error((j2 && j2.error) || '回収状態の更新に失敗');
@@ -6139,6 +6186,8 @@ async function confirmCash(kind) {
       // ★v8.28 残りは車載に積んだ（2次の納品になるのは、2次の場所で「🛒 2次に置く」をした時）
       if (secondAddedX && secondAddedX.added) {
         showToast(secondAddedX.toName + ' に ' + secondAddedX.added + '個 積みました（回収済み）。移動タブの下を上にスワイプ →「車載を2次販売に持って行く」を押してください', 'success', 7000);
+      } else if (residualQueued) {
+        showToast('受け付けました（回収済み）。車載に積んだ記録は1〜2分で出ます', 'success', 7000);
       } else {
         showToast('⚠️ 回収済みにしましたが、車載に積んだ記録が作れませんでした。社長に連絡してください', 'error', 7000);
       }
@@ -6378,12 +6427,12 @@ async function openAbsenceMove() {
     const hV = m2wSend_('veh', pV);   // ★v8.40 M2 書きの並走
     let data;
     try {
-      data = await mvPost_(pV);   // ★v8.65
+      data = await mvPost_(pV, false, hV);   // ★v8.65 ★v8.69
     } catch (eV) { m2wAck_(hV, false, null, eV); throw eV; }
     m2wAck_(hV, !!(data && data.ok), data);
     if (!data || !data.ok) throw new Error((data && data.error) || '登録に失敗しました');
     const left = (data.remaining && typeof data.remaining.total === 'number')
-      ? '　車載の残り' + data.remaining.total + '個' : '';
+      ? '　車載の残り' + data.remaining.total + '個' : (data.queued ? '　記録は1〜2分で出ます' : '');
     showToast(nm + ' の ' + total + '個 を ' + veh.name + ' に積みました。' + left, 'success', 5000);
     state.lastUserActionAt = Date.now();
     try { await reloadCollectionData_(true); } catch (e) {}
@@ -8317,7 +8366,7 @@ function mvReqAll_() {
 }
 function mvReqSave_(m) { mvReqMem_ = m; try { localStorage.setItem(MV_REQ_KEY_, JSON.stringify(m)); } catch (e) {} }
 function mvReqDone_(b) { const m = mvReqAll_(); delete m[mvReqSig_(b)]; mvReqSave_(m); }
-async function mvPost_(body, hold) {
+async function mvPost_(body, hold, m2h) {   // ★v8.69 m2h＝車への回収（スイッチがオンなら Firebase 経由）
   // ★運ぶ指示が出ている間に手で登録しようとした時は1回だけ確かめる
   if (['startMove', 'supplyFromVehicle', 'collectToVehicle'].indexOf(body.action) >= 0 && mvoBusy_()
       && !confirm('運ぶ指示の分は「終わった」を押すと記録されます。\n\nこれは指示と別の移動ですか？\n\n「OK」＝別の移動として登録する\n「キャンセル」＝登録しない')) throw new Error('登録しませんでした');
@@ -8325,8 +8374,10 @@ async function mvPost_(body, hold) {
   const id = (m[sig] && m[sig].id) || ('r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   const keep = () => { const x = mvReqAll_(); x[sig] = { id: id, t: Date.now() }; mvReqSave_(x); };
   keep();
+  let nSend = 0;
   const send = async extra => {
     try {
+      if (m2h) return await m2wPost_(m2h, Object.assign({}, body, { reqId: id }, extra || {}), true, nSend++ ? '-' + nSend : '');
       const res = await fetch(GAS_URL, { method: 'POST', body: JSON.stringify(Object.assign({}, body, { reqId: id }, extra || {})), redirect: 'follow' });
       return await res.json();
     } catch (e) {
@@ -8903,7 +8954,7 @@ async function ptRefresh_() {
       const mr   = st.mainReturn;
       let html = '車載の残り <b>' + have + '個</b>　（' + _esc(st.vehicle.name) + '）';
       let short = false;
-      if (mr && Number(mr.ret) > 0 && !mvoOld_()) {   // ★v8.68.10 運ぶ指示の日は出さない（戻す数も運ぶ指示が決める）
+      if (mr && Number(mr.ret) > 0 && !mvoOld_()) {   // ★v8.79 運ぶ指示の日は出さない（戻す数も運ぶ指示が決める）
         const ret  = Number(mr.ret)  || 0;
         const plus = Number(mr.plus) || 0;
         short = (have < ret);
@@ -10350,7 +10401,7 @@ async function ptSubmit() {
       const hB = m2wSend_('veh', pB);   // ★v8.40 M2 書きの並走
       let d;
       try {
-        d = await mvPost_(pB);   // ★v8.65
+        d = await mvPost_(pB, false, hB);   // ★v8.65 ★v8.69
       } catch (eB) { m2wAck_(hB, false, null, eB); throw eB; }
       m2wAck_(hB, !!(d && d.ok), d);
       ptOwnPostAt_ = Date.now();
@@ -11159,7 +11210,7 @@ async function submitSupply() {
     });
     if (!data.ok) throw new Error(data.error || '登録に失敗しました');
     const left = (data.remaining && typeof data.remaining.total === 'number')
-      ? '　車載の残り' + data.remaining.total + '個' : '';
+      ? '　車載の残り' + data.remaining.total + '個' : (data.queued ? '　記録は1〜2分で出ます' : '');
     showToast(_moveLocName_(svPickedLoc) + ' に ' + _fmtQtyObj_(qty) + ' を置きました。' + left, 'success', 4000);
     closeSupplyModal();
     await loadTodayMoves_();
@@ -11325,12 +11376,12 @@ async function submitCollect() {
     const hC = m2wSend_('veh', pC);   // ★v8.40 M2 書きの並走
     let data;
     try {
-      data = await mvPost_(pC);   // ★v8.65
+      data = await mvPost_(pC, false, hC);   // ★v8.65 ★v8.69
     } catch (eC) { m2wAck_(hC, false, null, eC); throw eC; }
     m2wAck_(hC, !!(data && data.ok), data);
     if (!data.ok) throw new Error(data.error || '登録に失敗しました');
     const left = (data.remaining && typeof data.remaining.total === 'number')
-      ? '　車載の残り' + data.remaining.total + '個' : '';
+      ? '　車載の残り' + data.remaining.total + '個' : (data.queued ? '　記録は1〜2分で出ます' : '');
     pcRemove_(cvPickedLoc);   // ★v8.37 積む予定を消す
     showToast(_moveLocName_(cvPickedLoc) + ' から ' + _fmtQtyObj_(qty) + ' を引き上げました。' + left, 'success', 4000);
     closeCollectModal();
