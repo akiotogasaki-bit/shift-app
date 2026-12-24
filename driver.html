@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.9 (2026-12-24) 【🚚 古い運ぶ指示を出さない】社長「今までの指示はもう出さなくていい。今日からは今日の指示だけで」。運ぶ指示のスイッチが入っているエリアでは、置く・下げるの推奨・ピーク列・12:15の押し引き・残す目安・銀座の戻し・融通の文を出さない。計算と巡回ログは続ける。手の登録・回収・補充・残数の画面は残す。エリアを止めた時だけ今までの画面に戻る。 -->
 <!-- driver v8.68.8 (2026-12-24) 【🚚 運ぶ指示：2か所行く時は行き先を2つとも出す】社長「行き先に一応2箇所出して欲しい」。弁当を積んだ後の画面に「そのあと：◯◯」と、①②の拠点ごとの数を出す。1か所の時は今までどおり。 -->
 <!-- driver v8.68.7 (2026-12-24) 【2次の場所のボタンをエリアの色に】社長「神保町と神谷町とか間違えて押しそう」。色＝拠点マスタD列の塗り（getLocationsWithAssignment の areaColor）。1次と同じ場所はその1次のエリア、セカンドだけの場所は S2_AREA_（十番・神谷＝神谷／芝商店街・浜スク＝芝）。小石川はいろいろなエリアの車が置くので白。★選ぶ前は薄い色・押すとエリアの濃い色（社長）＋太い枠と✓。「置く先」と確認の窓にもエリアの色と名前。並びもエリアごと。 -->
 <!-- driver v8.68.6 (2026-12-24) 【🚚 運ぶ指示：最初の1回の到着時刻】拠点を選んでいない人に出る最初の指示は、どこから向かうか分からないので「◯:◯ごろ着」を出さない（社長決定）。2か所目からは今までどおり出る。 -->
@@ -2569,7 +2570,7 @@ body {
              ⚠ やめる時はこの div と ptClearAll_/ptRestoreRec_、.pt-editbar のCSSを消せば元に戻る。 -->
         <div class="pt-editbar" id="pt-editbar">
           <button type="button" onclick="ptClearAll_()">全部クリア</button>
-          <button type="button" onclick="ptRestoreRec_()">推奨に戻す</button>
+          <button type="button" id="pt-rec-btn" onclick="ptRestoreRec_()">推奨に戻す</button>
           <!-- ★v8.21 (2026-11-17) 社長要望「車載を全部下ろすボタン」 -->
           <button type="button" class="all" onclick="ptPutAllVeh_()">🚚 車載を全部下ろす</button>
         </div>
@@ -2861,7 +2862,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.8';
+var DRIVER_VER_ = '8.68.9';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -9823,6 +9824,9 @@ function ptRenderRows_() {
     peakNeed: JSON.parse(JSON.stringify(peakNeed)),
   };
 
+  // ★運ぶ指示だけの日は、推奨を欄に入れない（ptSnap には残す）
+  const old = mvoOld_(), sp = old ? {} : put, sb = old ? {} : back;
+  { const t = document.getElementById('tab-move'); if (t) t.classList.toggle('mvo-old', old); }
   const box = document.getElementById('pt-rows');
   if (box) {
     box.innerHTML = _moveNonTeaProducts_().map(p => {
@@ -9830,8 +9834,8 @@ function ptRenderRows_() {
       // ★2026-08-19 v5.0 残数が取れていない時は 0 ではなく「—」。
       //   0 と出すと「売り切れ」に見え、在庫が満載の拠点を空だと誤認させる。
       const rm  = resOK ? (Number(res[pid]) || 0) : null;
-      const q   = put[pid] || back[pid] || 0;
-      const dir = put[pid] ? 'p' : (back[pid] ? 'm' : 'n');
+      const q   = sp[pid] || sb[pid] || 0;
+      const dir = sp[pid] ? 'p' : (sb[pid] ? 'm' : 'n');
       const lab = dir === 'p' ? '置く' : (dir === 'm' ? '下げる' : '—');
       // ★2026-08-19 v4.8【テスト期間だけ】ピーク必要＝12:00〜12:20に売れる予定（**残りを引く前**）。
       //   推奨（置く）は「これ − 残り」なので、この2つを並べるとドライバーが
@@ -10152,6 +10156,7 @@ function ptRecalc_() {
 function ptRenderWhy_(locId, put, back, resOK) {
   const el = document.getElementById('pt-why');
   if (!el) return;
+  if (mvoOld_()) { el.className = 'pt-why'; el.innerHTML = '運ぶ数は、この画面の上の「🚚 運ぶ指示」に出ます。ここは<b>手で登録する時だけ</b>使います。数は自分で入れてください。'; return; }
   const msg = [];
   /* ★2026-08-19 v5.0 残数が取れていない拠点では、その事実を先に出す。
      従来はこの状態でも「置く数」が出ており（平均−0＝平均まるごと）、
@@ -10389,7 +10394,7 @@ async function ptSaveLog_(locId, locName, put, back, note) {
       // ★2026-08-16 v4.2 「置く」の根拠と到着時刻を備考に残す。初週の検証で
       //   カーブ方式と旧・平均方式の正解率を分けて見る／何時に着いた時の推奨かを追うため。
       //   （シートの列は18本のまま。列を増やすと既存8行と幅がずれるので備考に入れる）
-      note: [('置く根拠=' + (ptSnap.putSrc === 'curve' ? 'カーブ'
+      note: [(mvoOld_() ? '運ぶ指示の日（推奨は画面に出していない）' : ''), ('置く根拠=' + (ptSnap.putSrc === 'curve' ? 'カーブ'
                             : ptSnap.putSrc === 'plan' ? '朝の見込み'
                             : ptSnap.putSrc === 'pace' ? '平均'
                             : ptSnap.putSrc === 't15' ? '12:15の計画' : 'なし')),
@@ -10641,6 +10646,7 @@ function t15Render_() {
 async function t15ArriveFor_(locId) {
   const el = document.getElementById('t15-arrive');
   if (!el) return;
+  if (mvoOld_()) { el.style.display = 'none'; return; }   // 欄に古い数を入れない
   if (!locId) { el.style.display = 'none'; return; }
   const seq = ++t15ArrSeq;
   // ★v8.61 別の拠点を選んだら、前の拠点の数を先に消す
@@ -13406,6 +13412,7 @@ function rtEscapeHtml(s) {
 #mvo .ask{background:#ffd700;color:#1c1c1c;border-radius:10px;padding:10px 12px;font-size:17px;font-weight:700;margin-top:12px}
 #mvo .locs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#mvo .locs button{min-height:54px;border:2px solid #2471a3;border-radius:12px;background:#fff;color:#1b5a83;font-size:18px;font-weight:700}
 #tab-move.mvo-live>*:not(#mvo){display:none!important}
+#tab-move.mvo-old #t15-box,#tab-move.mvo-old #t15-gz-box,#tab-move.mvo-old #t15-arrive,#tab-move.mvo-old .pt-head .d,#tab-move.mvo-old .pt-row .d,#tab-move.mvo-old #pt-rec-btn{display:none!important}
 #tab-move.mvo-on #t15-box,#tab-move.mvo-on #t15-gz-box,#tab-move.mvo-on #t15-arrive{display:none!important}
 #mvo-bar{display:none;width:100%;min-height:52px;border:0;background:#b85a00;color:#fff;font-size:17px;font-weight:800;text-align:left;padding:10px 14px}
 </style>
@@ -13416,6 +13423,20 @@ function rtEscapeHtml(s) {
    スイッチ＝config/flags.moveOrder／エリアを止める mvOff{車}。切・材料なし・Firebase に入れない端末は今までの画面のまま。 */
 const MVO_URL_ = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/moveOrder';
 let mvo_ = { key: '', veh: '', off: [], flags: {}, ready: null, v: null, busy: false, cant: null, pick: false, other: false, asked: 0, sig: '' };
+/** 古い運ぶ指示（置く・下げるの推奨・12:15の押し引き・残す目安・融通）を出さないか（社長 2026-12-24「今日からは今日の指示だけで」）。
+    計算と巡回ログの控え（ptSnap）は今までどおり。スイッチが届く前に古い数が一瞬出ないよう、前回の値を端末に覚える。エリアを止めた時（mvOff）は今までの画面に戻る */
+function mvoOld_() {
+  try {
+    const v = _svVehicle_(), id = v ? String(v.id) : ''; let f = mvo_.flags;
+    if (!mvo_.fl) { try { f = JSON.parse(localStorage.getItem('mvoFlags') || '{}') || {}; } catch (e) { f = {}; } }
+    return !!(id && f.moveOrder && !f['mvOff' + id]);
+  } catch (e) { return false; }
+}
+function mvoFlags_(f) {
+  const was = mvoOld_(); mvo_.flags = f || {}; mvo_.fl = true;
+  try { localStorage.setItem('mvoFlags', JSON.stringify(mvo_.flags)); } catch (e) {}
+  mvoDraw_(); if (was !== mvoOld_() && ptPicked) ptRenderRows_();
+}
 function mvoNow_() { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); }
 function mvoHm_(t) { return Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0'); }
 function mvoOn_() { return !!(mvo_.veh && mvo_.ready && mvo_.flags.moveOrder && !mvo_.flags['mvOff' + mvo_.veh] && mvoNow_() >= 540 && mvoNow_() < 800); }
@@ -13431,7 +13452,7 @@ async function mvoWatch_() {
     mvo_.off.forEach(f => f()); mvo_ = Object.assign(mvo_, { key: key, veh: id, off: [], ready: null, v: null, cant: null, pick: false, other: false, sig: '' });
     const db = firebase.firestore(), base = 't/' + who.tenant + '/', bad = e => { console.warn('mvo', e); mvo_.key = ''; };
     mvo_.off = [
-      db.doc(base + 'config/flags').onSnapshot(d => { mvo_.flags = d.data() || {}; mvoDraw_(); }, bad),
+      db.doc(base + 'config/flags').onSnapshot(d => mvoFlags_(d.data()), bad),
       db.doc(base + 'live/' + day + '/mv/ready').onSnapshot(d => { mvo_.ready = d.exists ? d.data() : null; mvoDraw_(); }, bad),
       db.doc(base + 'live/' + day + '/mv/' + id).onSnapshot(d => { if (d.exists) mvoSet_(d.data()); }, bad)];
   } catch (e) { console.warn('mvoWatch_', e); }
@@ -13513,7 +13534,7 @@ function mvoPick_(b) { mvo_.pick = b; mvoDraw_(); }
 function mvoOther_() { mvo_.other = !mvo_.other; mvoDraw_(); }
 function mvoDraw_() {
   const tab = document.getElementById('tab-move'), el = document.getElementById('mvo'), bar = document.getElementById('mvo-bar'); if (!tab || !el) return;
-  const on = mvoOn_(), v = mvo_.v, live = on && !!v && v.phase !== 'end';
+  const on = mvoOn_(), v = mvo_.v, live = on && !!v && v.phase !== 'end'; tab.classList.toggle('mvo-old', mvoOld_());
   el.classList.toggle('on', on); tab.classList.toggle('mvo-on', on && !!v); tab.classList.toggle('mvo-live', live && !mvo_.other);
   const st = document.getElementById('sticky-move'); if (st && mvoTab_()) st.style.display = live && !mvo_.other ? 'none' : 'block';
   if (on) { const h = mvoHtml_(); if (h !== mvo_.sig) { mvo_.sig = h; el.innerHTML = h; } } else if (mvo_.sig) { mvo_.sig = ''; el.innerHTML = ''; }
