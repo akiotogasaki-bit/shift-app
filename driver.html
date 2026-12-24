@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.68.10 (2026-12-24) 【🚚 運ぶ指示：着いたらやること（予定）】ドライバー「向かっている拠点で何をしようとしているのか知りたい」→ 社長決定。向かう途中の画面に、着いたら置く物・取る物・届け先・理由を出す（card.plan＝moveRun.js の foresee）。着いた時は最新の棚で決め直すので変わることがある。★運ぶ指示の日は、車載の「◯◯へ戻す分が◯個足りません」も出さない（朝の配分から出す古い指示の消し残り）。 -->
 <!-- driver v8.68.9 (2026-12-24) 【🚚 古い運ぶ指示を出さない】社長「今までの指示はもう出さなくていい。今日からは今日の指示だけで」。運ぶ指示のスイッチが入っているエリアでは、置く・下げるの推奨・ピーク列・12:15の押し引き・残す目安・銀座の戻し・融通の文を出さない。計算と巡回ログは続ける。手の登録・回収・補充・残数の画面は残す。エリアを止めた時だけ今までの画面に戻る。 -->
 <!-- driver v8.68.8 (2026-12-24) 【🚚 運ぶ指示：2か所行く時は行き先を2つとも出す】社長「行き先に一応2箇所出して欲しい」。弁当を積んだ後の画面に「そのあと：◯◯」と、①②の拠点ごとの数を出す。1か所の時は今までどおり。 -->
 <!-- driver v8.68.7 (2026-12-24) 【2次の場所のボタンをエリアの色に】社長「神保町と神谷町とか間違えて押しそう」。色＝拠点マスタD列の塗り（getLocationsWithAssignment の areaColor）。1次と同じ場所はその1次のエリア、セカンドだけの場所は S2_AREA_（十番・神谷＝神谷／芝商店街・浜スク＝芝）。小石川はいろいろなエリアの車が置くので白。★選ぶ前は薄い色・押すとエリアの濃い色（社長）＋太い枠と✓。「置く先」と確認の窓にもエリアの色と名前。並びもエリアごと。 -->
@@ -2862,7 +2863,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.68.9';
+var DRIVER_VER_ = '8.68.10';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -8902,7 +8903,7 @@ async function ptRefresh_() {
       const mr   = st.mainReturn;
       let html = '車載の残り <b>' + have + '個</b>　（' + _esc(st.vehicle.name) + '）';
       let short = false;
-      if (mr && Number(mr.ret) > 0) {
+      if (mr && Number(mr.ret) > 0 && !mvoOld_()) {   // ★v8.68.10 運ぶ指示の日は出さない（戻す数も運ぶ指示が決める）
         const ret  = Number(mr.ret)  || 0;
         const plus = Number(mr.plus) || 0;
         short = (have < ret);
@@ -13399,6 +13400,7 @@ function rtEscapeHtml(s) {
 #mvo .m-box h3{margin:-10px -14px 6px;padding:8px 14px;color:#fff;font-size:17px;display:flex;justify-content:space-between}
 #mvo .put{border-color:#1e7e44;background:#eef8f1}#mvo .put h3{background:#1e7e44}
 #mvo .take{border-color:#b85a00;background:#fff5ea}#mvo .take h3{background:#b85a00}
+#mvo .plan{border-color:#2f5d8a;background:#eef4fa}#mvo .plan h3{background:#2f5d8a}
 #mvo .keep{border-color:#6c3fa0;background:#f5f0fb}#mvo .keep h3{background:#6c3fa0}
 #mvo .it{display:flex;align-items:center;gap:8px;padding:6px 0;color:#1c1c1c}#mvo .it+.it{border-top:1px solid #e3e6e9}
 #mvo .it b{flex:1;font-size:19px;line-height:1.3}#mvo .it strong{font-size:29px;line-height:1;white-space:nowrap}#mvo .it strong i{font-size:15px;font-style:normal}
@@ -13502,6 +13504,14 @@ function mvoStops_(c) {
   if (c && c.next && a.length && a[0].id !== c.next) a.unshift({ id: c.next, name: c.nextName, items: [], k: 0 });
   return a.length > 1 ? a : [];
 }
+/** 着いたらやること（予定）。着いた時は最新の棚で決め直す（社長 2026-12-24） */
+function mvoPlan_(c) {
+  const f = c && c.plan; if (!f) return '';
+  const q = a => a.map(y => _esc(y.n) + y.k).join('・'), W = { few: '残りが少ない', slow: 'ここで余りそう', back: 'メインに戻す分' };
+  const h = (f.put.length ? '<div class="stop"><b>置く</b>' + q(f.put) + '</div>' : '')
+    + f.to.map(x => '<div class="stop"><b>取る' + (x.name ? ' → ' + _esc(x.name) + 'へ' : '') + '（' + (W[x.why] || '') + '）</b>' + q(x.items) + '</div>').join('');
+  return '<div class="m-box plan"><h3><span>着いたらやること（予定）</span></h3>' + (h || '<div class="stop">今の見込みでは、置く物・取る物はありません。</div>') + '<div class="to">着いた時の棚を見て決め直すので、変わることがあります。</div></div>';
+}
 function mvoStopBox_(c, L) {
   const m = '①②③④⑤', back = (c.to || []).filter(x => !x.id);
   return '<div class="m-box keep"><h3><span>車にある物の行き先</span><span>合計' + (c.to || []).reduce((s, x) => s + x.k, 0) + '個</span></h3>'
@@ -13521,7 +13531,7 @@ function mvoHtml_() {
   if (v.phase === 'wait') return '<div class="m-hd"><span>今いる拠点</span></div><div class="m-big">' + _esc(v.atName) + '</div><div class="m-mid" style="margin-top:10px">今は運ぶ物がありません</div><div class="m-hd">' + (now < 690 ? '11:30から指示が出ます。' : '') + '出たらLINEで知らせます。</div>' + change + other;
   if (v.phase === 'go') return '<div class="drive"><div>次の拠点</div><div class="m-big">' + _esc(c.nextName) + '</div>' + (c.noEta ? '' : '<div class="m-mid">' + mvoHm_(c.eta) + 'ごろ着</div>') + (stops.length ? '<div class="m-then">そのあと：' + stops.slice(1).map(x => _esc(x.name)).join(' → ') + '</div>' : '')
     + (!c.noEta && now >= c.eta + 5 ? '<div class="ask">着きましたか？ 着いていたら下のボタンを押してください</div>' : '') + btn("mvoPost_('arrive')", '着いた') + '</div>'
-    + (stops.length ? mvoStopBox_(c, stops) : mvoBox_('keep', '車にある物', c.keep)) + change + other;
+    + mvoPlan_(c) + (stops.length ? mvoStopBox_(c, stops) : mvoBox_('keep', '車にある物', c.keep)) + change + other;
   const foot = !mvo_.cant && (c.to || []).length && (c.take || []).length ? '<div class="to"><b>車の中身の行き先</b><br>' + c.to.map(t => _esc(t.name) + '：' + t.items.map(x => _esc(x.n) + x.k).join('・') + '（' + t.k + '個）').join('<br>') + '</div>' : '';
   return '<div class="m-hd"><span>ここでやること</span></div><div class="m-big">' + _esc(c.atName) + '</div>'
     + mvoBox_('put', '置く', c.put) + mvoBox_('take', '取る', c.take, !!mvo_.cant, foot) + mvoBox_('keep', '車に残す', c.keep)
