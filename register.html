@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.97 (2026-12-24) 【締め後の販売を押した時点で Firebase にも送る】社長決定A（12/23 平河町：締めの返事を58秒待つ間に締め後の販売を2件、GAS には2件・Firebase には1件＝M1 不合格。v3.91 でも残った型①）。★これまでは GAS の ok を受けてから Firebase の控えに積んでいた＝返事が戻る前にアプリが閉じられると Firebase に積まれない。★押した時点で Firebase の控えに積む・GAS に断られた時だけ Firebase へ取消を送る（受け口は同じ売上IDを二度足さず、取消が先でも有効に戻さない）。★日をまたいで GAS に届いたか確かめられなかった分は Firebase に残る（GAS に入っていなければ Firebase が1件多くなる＝門番で見える）。販売員のやることは変わらない＝告知なし。GAS・Firebase 変更なし。 -->
 <!-- register v3.96 (2026-12-24) 【「2次販売へ切り替え」の窓の文字が黒地に黒で読めないのを直す】見出し2つと弁当の数の一覧に color:#FFF（v3.60・v3.65・v3.80 と同じ型）。表示だけ・告知なし。社長OK。 -->
 <!-- register v3.95 (2026-12-24) 【1次の残数は計算上の数を最初から入れる】社長決定「計算上の数字は表示しておこう」。実物と同じか確かめて、違う所だけ −／＋ で直す。★欄の下に「計算上 ◯個」も出し続け、直すと差（−1 など）が出る。★計算がマイナスの商品は空欄＝数えるまで締めない。★2次（二次販売レジ・切り替え後）と金庫は今までどおり空欄から。★「計算する」「集計する」で移動を取り直した時、まだ触っていない欄も合わせ、変わった商品があれば1回止めて見てもらう（触った欄は書き換えない）。
      根拠：計算値入りの時期（8/10〜11/27）と空欄の時期（11/30〜12/23）で、申告＝計算の割合はどちらも48%、ドライバーの数とのずれは18%→14%。GAS変更なし。 -->
@@ -5282,7 +5283,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.96';
+var REG_VER_ = 'v3.97';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -7595,7 +7596,7 @@ function acYen_(sale) { return `${sale.method === 'cash' ? '現金' : 'PayPay'} 
 // GAS が受け取ったと分かった時に1回だけ：Firebase の控え → 端末の数字 → 記録済みの一覧 → 返事待ちから外す
 function acFinish_(rec) {
   if (!acPendLoad_().some(r => r.sale.id === rec.sale.id)) return;
-  try { fbAcEnqueue_(rec.fb); } catch (e) {}
+  if (!rec.fbSent) { try { fbAcEnqueue_(rec.fb); } catch (e) {} }   // ★v3.97 押した時に積んでいない古い控えだけ
   if (state.location && state.location.id === rec.locationId && rec.date === fbJstYmd_()) {
     const list = acLoad_();
     if (!list.some(x => x.id === rec.sale.id)) { acApplyLocal_(rec.sale, +1); list.push(rec.sale); acSave_(list); }
@@ -7633,6 +7634,8 @@ async function acFlushPend_() {
         if (rec.sale.id !== acFrontId_) showToast(`記録しました（${acYen_(rec.sale)}）`, 4000);
       } else {
         acPendDrop_(rec.sale.id); acRejected_[rec.sale.id] = true;
+        // ★v3.97 押した時に Firebase へ積んだ分を打ち消す（GAS に入らなかった売上）
+        if (rec.fbSent) { try { fbAcEnqueue_({ action: 'afterCloseSale', cancel: rec.sale.id, date: rec.date, locationId: rec.locationId, regVer: REG_VER_ }); } catch (e) {} }
         try { renderAfterCloseList_(); } catch (e) {}
         showToast(`⚠️ 記録できませんでした（${acYen_(rec.sale)}）：${j.error || '担当ドライバーに伝えてください'}`, 10000);
       }
@@ -7668,7 +7671,11 @@ async function submitAfterClose_(method) {
       // ★v3.68 GAS が受けた分だけ Firebase にも送る。★v3.75 closingId＝どの締めに足す分か（遅れて届いても締め直し後の締めに足さない）
       fb: { action: 'afterCloseSale', saleId: sale.id, method, date: day, locationId: state.location.id, closingId: fbCloseIdLoad_(state.location.id),
             items: items.map(it => ({ productId: it.productId, qty: it.qty, price: it.price, tea: teaIds.includes(it.productId) })), regVer: REG_VER_ } };
+    // ★v3.97 押した時点で Firebase の控えにも積む（12/23 平河町：GAS の返事が戻る前にアプリが閉じられ、Firebase に1件届かなかった）。
+    //   GAS に断られた時だけ Firebase へ取消を送る。受け口は同じ売上IDを二度足さず、取消が先でも有効に戻さない。
+    rec.fbSent = true;
     const a = acPendLoad_(); a.push(rec); acPendSave_(a);
+    try { fbAcEnqueue_(rec.fb); } catch (e) {}
     acFrontId_ = sale.id;
     acSendWait_ = 3000; acFlushPend_();
     const gone = function () { return !acPendLoad_().some(r => r.sale.id === sale.id); };
