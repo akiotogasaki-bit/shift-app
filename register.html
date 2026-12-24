@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.99 (2026-12-25) 【交代したレジを2次へ切り替えると売上がマイナスから始まる】社長決定A（12/24 浜松町スクエア（2次）：10個・4,800円売れたのに −28個・−25,400円で確定し、日報の売上が30,200円少なくなった）。★原因＝2次への切り替えで販売数は0に戻すのに、前の人の分を引く設定（state.inherit）が残っていた。切り替え・拠点の選び直しで一緒に消す。販売員のやることは変わらない＝告知なし。GAS（自動確定の数え直し）も同日に直した。 -->
 <!-- register v3.98 (2026-12-25) 【2次：ドライバーの取り消しを納品から引く】社長OK（B）。12/24 セカンド神谷：開いた後に取り消した27個が納品に残り、その後に置いた10個も足されず、納品が17個多いまま締めた（締め検算 −8,800円）。★前に見た「置いた数」の合計より減った分だけ引く。手で入れた数は消さない・売れた数より下げない。販売員のやることは変わらない＝告知なし。GAS変更なし。 -->
 <!-- register v3.97 (2026-12-24) 【締め後の販売を押した時点で Firebase にも送る】社長決定A（12/23 平河町：締めの返事を58秒待つ間に締め後の販売を2件、GAS には2件・Firebase には1件＝M1 不合格。v3.91 でも残った型①）。★これまでは GAS の ok を受けてから Firebase の控えに積んでいた＝返事が戻る前にアプリが閉じられると Firebase に積まれない。★押した時点で Firebase の控えに積む・GAS に断られた時だけ Firebase へ取消を送る（受け口は同じ売上IDを二度足さず、取消が先でも有効に戻さない）。★日をまたいで GAS に届いたか確かめられなかった分は Firebase に残る（GAS に入っていなければ Firebase が1件多くなる＝門番で見える）。販売員のやることは変わらない＝告知なし。GAS・Firebase 変更なし。 -->
 <!-- register v3.96 (2026-12-24) 【「2次販売へ切り替え」の窓の文字が黒地に黒で読めないのを直す】見出し2つと弁当の数の一覧に color:#FFF（v3.60・v3.65・v3.80 と同じ型）。表示だけ・告知なし。社長OK。 -->
@@ -3016,6 +3017,7 @@ async function selectLocation(id) {
   else if (state.resumedLoc && state.resumedLoc !== id) {
     state.cashSales = 0; state.paypayCount = 0; state.paypayAmount = 0; state.paypayReceivedTotal = 0;
     state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.history = []; state.resumeCoupon = 0; state.resumedLoc = '';
+    state.inherit = null; state.inheritPending = null;   // ★v3.99
   }
   const _canResume = !(state.soldCount > 0) && !state.isSpot;   // ★v3.86
   const _enterAt = jstHms_();
@@ -5048,6 +5050,7 @@ function switchLocation_() {
     state.carryFrom = null;
     state.cashSales = 0; state.paypayCount = 0; state.paypayAmount = 0; state.paypayReceivedTotal = 0;
     state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.soldOutMap = {}; state.history = []; state.resumeCoupon = 0; state.resumePending = null;
+  state.inherit = null; state.inheritPending = null;   // ★v3.99 数を0に戻す時は、前の人の分を引く設定も消す（残ると−38個から始まる）
   }
   state.deliveryCount = {}; state.moveAdj = {}; state.movePending = {}; state.registerStart = 0;
   state.startReported = false; state.takeoverStartOnly = false;
@@ -5287,7 +5290,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.98';
+var REG_VER_ = 'v3.99';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5970,6 +5973,7 @@ async function confirmSw2nd_() {
   state.cart = [];
   state.cashSales = 0; state.paypayCount = 0; state.paypayAmount = 0; state.paypayReceivedTotal = 0;
   state.soldCount = 0; state.teaSoldCount = 0; state.productSales = {}; state.soldOutMap = {}; state.history = []; state.resumeCoupon = 0; state.resumePending = null;
+  state.inherit = null; state.inheritPending = null;   // ★v3.99 数を0に戻す時は、前の人の分を引く設定も消す（残ると−38個から始まる）
   state.residualDetail = {}; state.residualTouched = {}; state.makanaiDetail = {};
   state.moveAdj = {}; state.movePending = {};
   state.activeCategory = null;
