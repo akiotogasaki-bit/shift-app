@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.98 (2026-12-25) 【2次：ドライバーの取り消しを納品から引く】社長OK（B）。12/24 セカンド神谷：開いた後に取り消した27個が納品に残り、その後に置いた10個も足されず、納品が17個多いまま締めた（締め検算 −8,800円）。★前に見た「置いた数」の合計より減った分だけ引く。手で入れた数は消さない・売れた数より下げない。販売員のやることは変わらない＝告知なし。GAS変更なし。 -->
 <!-- register v3.97 (2026-12-24) 【締め後の販売を押した時点で Firebase にも送る】社長決定A（12/23 平河町：締めの返事を58秒待つ間に締め後の販売を2件、GAS には2件・Firebase には1件＝M1 不合格。v3.91 でも残った型①）。★これまでは GAS の ok を受けてから Firebase の控えに積んでいた＝返事が戻る前にアプリが閉じられると Firebase に積まれない。★押した時点で Firebase の控えに積む・GAS に断られた時だけ Firebase へ取消を送る（受け口は同じ売上IDを二度足さず、取消が先でも有効に戻さない）。★日をまたいで GAS に届いたか確かめられなかった分は Firebase に残る（GAS に入っていなければ Firebase が1件多くなる＝門番で見える）。販売員のやることは変わらない＝告知なし。GAS・Firebase 変更なし。 -->
 <!-- register v3.96 (2026-12-24) 【「2次販売へ切り替え」の窓の文字が黒地に黒で読めないのを直す】見出し2つと弁当の数の一覧に color:#FFF（v3.60・v3.65・v3.80 と同じ型）。表示だけ・告知なし。社長OK。 -->
 <!-- register v3.95 (2026-12-24) 【1次の残数は計算上の数を最初から入れる】社長決定「計算上の数字は表示しておこう」。実物と同じか確かめて、違う所だけ −／＋ で直す。★欄の下に「計算上 ◯個」も出し続け、直すと差（−1 など）が出る。★計算がマイナスの商品は空欄＝数えるまで締めない。★2次（二次販売レジ・切り替え後）と金庫は今までどおり空欄から。★「計算する」「集計する」で移動を取り直した時、まだ触っていない欄も合わせ、変わった商品があれば1回止めて見てもらう（触った欄は書き換えない）。
@@ -2992,7 +2993,7 @@ async function selectLocation(id) {
     const st = here2ndState_(id, d);
     if (!st || st.ng) { alert(st ? st.ng : '今日この拠点は1次のレジが開いていません。'); renderLocations(); return; }
   }
-  state.tkCheck = null; state.tkCut = {};
+  state.tkCheck = null; state.tkCut = {}; state.sd2ndSeen = null;
   state.location = state.locations.find(l => l.id === id);
   const _carrying = !!state.carryFrom;   // ★v3.86
   if (state.carryFrom) {
@@ -3406,6 +3407,7 @@ document.getElementById('btn-start-submit').addEventListener('click', () => {
   // ★2026-08-15 v3.25 二次販売も納品数を入れるようになったので、この括りを外した。
   //   （ドライバーが回収タブで入れた数が既定値として入っている＝通常拠点と同じ流れ）
   state.deliveryCount = {};
+  if (IS_2ND) state.sd2ndSeen = { loc: state.location.id, q: Object.assign({}, state.plannedDelivery || {}) };   // ★v3.98 この数を見て開いた
   let _missingInputs = 0;
   state.products.forEach(p => {
     const _el = document.getElementById(`delivery-${p.id}`);
@@ -4951,6 +4953,7 @@ function saveState() {
       resumePending:   state.resumePending   || null, // ★v3.86 まだ確かめていない自分の売上
       tkCheck:         state.tkCheck         || null, // ★v3.87 まだ済んでいないお金と在庫の確認
       tkCut:           state.tkCut           || {},   // ★v3.87 確認で減らした納品数（2次の足し込みで戻さない）
+      sd2ndSeen:       state.sd2ndSeen       || null, // ★v3.98 前に見た「置いた数」の合計（減った分を引くため）
       inheritPending:  state.inheritPending  || null, // ★v3.79 まだ読み込めていない引き継ぎ（締めの前に取りに行く）
       makanaiDetail:   state.makanaiDetail   || {},
       moveAdj:         state.moveAdj         || {},
@@ -4980,6 +4983,7 @@ function restoreState() {
     state.inheritPending = save.inheritPending || null;   // ★v3.79
     state.tkCheck        = save.tkCheck || null;          // ★v3.87
     state.tkCut          = save.tkCut || {};
+    state.sd2ndSeen      = save.sd2ndSeen || null;        // ★v3.98
     state.resumeCoupon   = save.resumeCoupon || 0;        // ★v3.86
     state.resumePending  = save.resumePending || null;    // ★v3.86
     state.location       = loc;
@@ -5047,7 +5051,7 @@ function switchLocation_() {
   }
   state.deliveryCount = {}; state.moveAdj = {}; state.movePending = {}; state.registerStart = 0;
   state.startReported = false; state.takeoverStartOnly = false;
-  state.takeoverFromUserId = ''; state.takeoverFromUserName = ''; state.tkCheck = null; state.tkCut = {};
+  state.takeoverFromUserId = ''; state.takeoverFromUserName = ''; state.tkCheck = null; state.tkCut = {}; state.sd2ndSeen = null;
   state.residualDetail = {}; state.residualTouched = {}; state.makanaiDetail = {};
   clearSavedState();
   try { document.getElementById('reg-sales-count').textContent = `${state.soldCount}個`; } catch (e) {}
@@ -5283,7 +5287,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.97';
+var REG_VER_ = 'v3.98';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -7748,9 +7752,11 @@ function renderAfterCloseList_() {
 function sd2ndActive_() { return IS_2ND || !!(state.sw2nd && state.sw2nd.unified); }
 /* ★v3.58 (2026-12-03) 戻り値を付けた：true＝納品の予定を取れた（足す物が無かった時も true）／false＝取れなかった。
    締めの前（sd2ndGateBeforeClose_）が、取れたかどうかで止めるか決める。3分おきの見回りは戻り値を使わない（従来どおり）。 */
+let sd2ndSeq_ = 0, sd2ndDone_ = 0;
 async function sd2ndTopUp_() {
   if (!sd2ndActive_() || !state.location || !state.location.id) return true;
   if (!IS_2ND && !state.startReported) return true;
+  const _seq = ++sd2ndSeq_, _loc = state.location.id;   // ★v3.98
   try {
     const url = `${state.GAS_URL}?action=getPlannedDelivery&date=${encodeURIComponent(ppToday())}`
               + `&loc=${encodeURIComponent(state.location.id)}&_cb=${Date.now()}${Math.random().toString(36).slice(2, 7)}`;
@@ -7759,21 +7765,36 @@ async function sd2ndTopUp_() {
       new Promise(res => setTimeout(() => res(null), 15000)),
     ]);
     if (!j || !j.ok) return false;
+    if (_seq < sd2ndDone_ || !state.location || state.location.id !== _loc) return true;   // 後から出した問い合わせがもう反映済み／拠点が変わった
+    sd2ndDone_ = _seq;
     const plan = j.deliveryCount || {};
     const base = (!IS_2ND && state.sw2nd && state.sw2nd.base) || {};
+    const seen = (state.sd2ndSeen && state.sd2ndSeen.loc === _loc && state.sd2ndSeen.q) || {};
     const up = [];
     Object.keys(plan).forEach(pid => {
+      const cur = Number((state.deliveryCount || {})[pid]) || 0;
+      /* ★v3.98 (2026-12-25) 前に見た合計より減った分（ドライバーの取り消し）は納品からも引く。
+         それまでは増やすだけだったので、12/24 セカンド神谷は取り消した27個が残り、後から置いた10個も「足りている」と見て足さなかった。
+         引くのは減った分だけ＝手で数えて入れた数は消さない。もう売れた数より下げない。引き継ぎの確認で減らした分（tkCut）は二重に引かない。 */
+      let next = cur, down = Math.max(0, (Number(seen[pid]) || 0) - (Number(plan[pid]) || 0));
+      if (down > 0) {
+        const cut = Math.min(down, Number((state.tkCut || {})[pid]) || 0);
+        if (cut > 0) { state.tkCut[pid] -= cut; down -= cut; }
+        next = Math.min(cur, Math.max(cur - down, Number((state.productSales || {})[pid]) || 0));
+      }
       const want = (Number(base[pid]) || 0) + (Number(plan[pid]) || 0) - (Number((state.tkCut || {})[pid]) || 0);   // ★v3.87
-      const cur  = Number((state.deliveryCount || {})[pid]) || 0;
-      if (want > cur) up.push({ pid, want, cur });
+      if (want > next) next = want;
+      if (next !== cur) up.push({ pid, want: next, cur });
     });
+    state.sd2ndSeen = { loc: _loc, q: Object.assign({}, plan) };
+    saveState();
     if (!up.length) return true;
     const nm = pid => { const p = (state.allProducts || state.products || []).find(x => String(x.id) === String(pid)); return p ? p.name : pid; };
     up.forEach(u => { state.deliveryCount[u.pid] = u.want; sendDeliveryUpdate(u.pid, u.want); });
     saveState();
     try { renderStockList(); renderProducts(); } catch (e) {}
     try { syncResidualDefaults(); } catch (e) {}
-    showToast('🚚 ドライバーが置いた分を納品に足しました（' + up.map(u => nm(u.pid) + ' +' + (u.want - u.cur)).join('・') + '）', 5000);
+    showToast('🚚 ドライバーが置いた数に合わせました（' + up.map(u => nm(u.pid) + (u.want > u.cur ? ' +' : ' −') + Math.abs(u.want - u.cur)).join('・') + '）', 5000);
     return true;
   } catch (e) { console.warn('sd2ndTopUp_', e); return false; }
 }
