@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.83 (2026-12-25) 【🚚 運ぶ指示：ボタンの文字】社長決定。「着いた」→「到着した」、「終わった」→「積込・積み下ろし完了」。文字だけ＝動きは同じ。 -->
 <!-- driver v8.82 (2026-12-25) 【🚚 運ぶ指示：配送終了ボタン】社長「場所によって、配送が終わる時間は違う。全部終わった時点でボタンを押させて、その時点から指示が出るように」。移動タブの最初に「配送終了」を出し、押して今いる拠点を選ぶと、その車はその時から指示が出る（11:30を待たない）。押し忘れた車は今までどおり11:30に自動で出る（社長）。サーバーは moveRun.js v0.4（start に fin=1）。 -->
 <!-- driver v8.81 (2026-12-25) 【🚚 運ぶ指示：手で登録した分も「車にある物」に出す】ドライバー「手で入れた物が見えない」→ 社長「表示も計算も直す」。指示の画面の「車にある物」を、手の登録・取消も入れたいまの数にした。指示の計算も同じ数で行う（moveRun.js v0.3）。手で登録してから出るまで1〜2分。 -->
 <!-- driver v8.80 (2026-12-25) 【2次で残った500円が300円に入る】社長「500円、300円が混在してるのに全部300円扱い」。2次で残って車に戻した弁当は「500円」という2次の商品で載る。その500円を1次の値段と見て「600円以下＝300円」に入れていた（12/24 神谷の車 22個）。★2次の商品はその値段のまま分ける。GAS _secondPriceQty_ も同時に直した。 -->
@@ -2901,7 +2902,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.82';
+var DRIVER_VER_ = '8.83';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -8372,7 +8373,7 @@ function mvReqDone_(b) { const m = mvReqAll_(); delete m[mvReqSig_(b)]; mvReqSav
 async function mvPost_(body, hold, m2h) {   // ★v8.69 m2h＝車への回収（スイッチがオンなら Firebase 経由）
   // ★運ぶ指示が出ている間に手で登録しようとした時は1回だけ確かめる
   if (['startMove', 'supplyFromVehicle', 'collectToVehicle'].indexOf(body.action) >= 0 && mvoBusy_()
-      && !confirm('運ぶ指示の分は「終わった」を押すと記録されます。\n\nこれは指示と別の移動ですか？\n\n「OK」＝別の移動として登録する\n「キャンセル」＝登録しない')) throw new Error('登録しませんでした');
+      && !confirm('運ぶ指示の分は「積込・積み下ろし完了」を押すと記録されます。\n\nこれは指示と別の移動ですか？\n\n「OK」＝別の移動として登録する\n「キャンセル」＝登録しない')) throw new Error('登録しませんでした');
   const sig = mvReqSig_(body), m = mvReqAll_();
   const id = (m[sig] && m[sig].id) || ('r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
   const keep = () => { const x = mvReqAll_(); x[sig] = { id: id, t: Date.now() }; mvReqSave_(x); };
@@ -13597,13 +13598,13 @@ function mvoHtml_() {
   if (v.phase === 'end') return '<div class="m-mid">今日の運ぶ指示は終わりです</div><div class="m-hd">ここからは今までどおりの回収です。</div>';
   if (v.phase === 'wait') return '<div class="m-hd"><span>今いる拠点</span></div><div class="m-big">' + _esc(v.atName) + '</div><div class="m-mid" style="margin-top:10px">今は運ぶ物がありません</div><div class="m-hd">' + (now < 690 && !v.fin ? '全部の拠点に届け終わったら「配送終了」を押してください。押さない時は、11:30から指示が出ます。</div>' + btn('mvoFin_(true)', '配送終了') : '出たらLINEで知らせます。</div>') + mvoCar_(v, true) + change + other + lag;
   if (v.phase === 'go') return '<div class="drive"><div>次の拠点</div><div class="m-big">' + _esc(c.nextName) + '</div>' + (c.noEta ? '' : '<div class="m-mid">' + mvoHm_(c.eta) + 'ごろ着</div>') + (stops.length ? '<div class="m-then">そのあと：' + stops.slice(1).map(x => _esc(x.name)).join(' → ') + '</div>' : '')
-    + (!c.noEta && now >= c.eta + 5 ? '<div class="ask">着きましたか？ 着いていたら下のボタンを押してください</div>' : '') + btn("mvoPost_('arrive')", '着いた') + '</div>'
+    + (!c.noEta && now >= c.eta + 5 ? '<div class="ask">到着しましたか？ 到着していたら下のボタンを押してください</div>' : '') + btn("mvoPost_('arrive')", '到着した') + '</div>'
     + mvoPlan_(c) + (stops.length ? mvoStopBox_(c, stops) + mvoEx_(v) : v.car ? mvoCar_(v, true) : mvoBox_('keep', '車にある物', c.keep)) + change + other + lag;
   const foot = !mvo_.cant && (c.to || []).length && (c.take || []).length ? '<div class="to"><b>車の中身の行き先</b><br>' + c.to.map(t => _esc(t.name) + '：' + t.items.map(x => _esc(x.n) + x.k).join('・') + '（' + t.k + '個）').join('<br>') + '</div>' : '';
   return '<div class="m-hd"><span>ここでやること</span></div><div class="m-big">' + _esc(c.atName) + '</div>'
     + mvoBox_('put', '置く', c.put) + mvoBox_('take', '取る', c.take, !!mvo_.cant, foot) + mvoBox_('keep', '車に残す', c.keep) + mvoEx_(v) + mvoCar_(v, false)
     + (c.nextName ? '<div class="m-mid">このあと：' + (stops.length ? stops.map((x, i) => '①②③④⑤'[i] + _esc(x.name)).join(' → ') : _esc(c.nextName) + 'へ') + '</div>' : '')
-    + btn('mvoDone_()', mvo_.cant ? 'この数で終わった' : '終わった')
+    + btn('mvoDone_()', mvo_.cant ? 'この数で積込・積み下ろし完了' : '積込・積み下ろし完了')
     + ((c.take || []).length ? no('mvoCant_()', mvo_.cant ? '元の数に戻す' : 'できない（取る数が足りない）') : '') + change + other + lag;
 }
 function mvoCant_() { mvo_.cant = mvo_.cant ? null : {}; mvoDraw_(); }
