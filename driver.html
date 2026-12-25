@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.85 (2026-12-25) 【🚚 運ぶ指示：車に無い物を置いた記録を赤で出す】社長決定A。「乗ってるのに0」＝車に無い物を「置いた」と登録するとマイナスが残り、次に積んだ分がその穴埋めに消えていた（12/24銀座で6個）。数え方はサーバーで直し（moveRun.js v0.7）、画面はその記録を赤で30分出す。 -->
 <!-- driver v8.84 (2026-12-25) 【🚚 運ぶ指示：着いてもやる事が無い時は、途中で次の拠点へ】社長「空振りがなくなれば問題ない」「画面の色を変えるとかでアラート」。向かっている間もサーバーが1分おきに見直し、やる事が無いと2回続けて出たら行き先を変える（moveRun.js v0.6）。変わったら画面をオレンジにして「行き先が変わりました」を出し、「分かった」を押すまで「到着した」は出さない（切り替わる瞬間の押し間違いで、行っていない拠点に着いた事になるのを防ぐ）。sw:1 を送る＝この知らせを出せる版の印。 -->
 <!-- driver v8.83 (2026-12-25) 【🚚 運ぶ指示：ボタンの文字】社長決定。「着いた」→「到着した」、「終わった」→「積込・積み下ろし完了」。文字だけ＝動きは同じ。 -->
 <!-- driver v8.82 (2026-12-25) 【🚚 運ぶ指示：配送終了ボタン】社長「場所によって、配送が終わる時間は違う。全部終わった時点でボタンを押させて、その時点から指示が出るように」。移動タブの最初に「配送終了」を出し、押して今いる拠点を選ぶと、その車はその時から指示が出る（11:30を待たない）。押し忘れた車は今までどおり11:30に自動で出る（社長）。サーバーは moveRun.js v0.4（start に fin=1）。 -->
@@ -2903,7 +2904,7 @@ function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString
 /* ★2026-10-22 v8.9.1 誰の端末か（名前・画面の版・入口）も載せる。Firebase に入れていない人を特定するため（社長決定 A）。
    state / drvViaPassword は後ろで宣言しているので、まだ無い時（TDZ）は try で空にする。 */
 /* ★v8.36 版の番号はここ1か所だけで上げる。画面（.drv-ver）・相談の「版」・fbProbe・ptVisit がこの値を使う。 */
-var DRIVER_VER_ = '8.84';
+var DRIVER_VER_ = '8.85';
 (function () {
   var put = function () { document.querySelectorAll('.drv-ver').forEach(function (e) { e.textContent = 'v' + DRIVER_VER_; }); };
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', put); else put();
@@ -13470,6 +13471,7 @@ function rtEscapeHtml(s) {
 #mvo .drive{background:#2471a3;border-radius:16px;padding:18px 16px;color:#fff}#mvo .drive .m-big,#mvo .drive .m-mid{color:#fff}#mvo .drive .m-then{font-size:20px;font-weight:800;line-height:1.4;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,255,255,.45)}#mvo .stop{padding:8px 0;font-size:16px;line-height:1.5;color:#1c1c1c}#mvo .stop+.stop{border-top:1px solid #d5d8dd}#mvo .stop b{display:block;font-size:19px}#mvo .drive .go{background:#fff;color:#1b5a85}
 #mvo .drive.sw{background:#c2410c}#mvo .drive.sw .go{color:#9a3412}#mvo .sw-h{font-size:22px;font-weight:800;line-height:1.35}#mvo .sw-f{font-size:18px;font-weight:700;margin-top:10px;text-decoration:line-through;opacity:.9}
 #mvo-bar.sw{background:#c2410c;min-height:64px;font-size:19px}
+#mvo .neg{background:#c62828;color:#fff;border-radius:10px;padding:10px 12px;font-size:16px;line-height:1.5;margin-top:12px}
 #mvo .ask{background:#ffd700;color:#1c1c1c;border-radius:10px;padding:10px 12px;font-size:17px;font-weight:700;margin-top:12px}
 #mvo .locs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}#mvo .locs button{min-height:54px;border:2px solid #2471a3;border-radius:12px;background:#fff;color:#1b5a83;font-size:18px;font-weight:700}
 #tab-move.mvo-live>*:not(#mvo){display:none!important}
@@ -13572,6 +13574,11 @@ function mvoCar_(v, open) {
   return '<details class="m-box car"' + (mvo_.car ? ' open' : '') + ' ontoggle="mvo_.car=this.open"><summary>いま車にある物　合計' + n + '個</summary>' + a.map(x => mvoIt_(x)).join('') + '</details>';
 }
 /** 手で積んで、置く所がまだ決まっていない分 */
+/** 車に無い物を「置いた」と登録した記録（赤・30分だけ） */
+function mvoNeg_(v) {
+  const a = (v.neg || []).filter(x => mvoNow_() - x.t <= 30); if (!a.length) return '';
+  return '<div class="neg"><b>⚠ 車に無い物を「置いた」と登録しています</b>' + a.map(x => '<div>' + mvoHm_(x.t) + ' ' + _esc(x.l) + '：' + _esc(x.n) + ' ' + x.k + '個</div>').join('') + '<div>間違いなら「ほかの操作」の「本日の移動」から取り消してください。先に積んだ登録を忘れていた時は、一度取り消して「積む→置く」の順で登録し直してください。</div></div>';
+}
 function mvoEx_(v) { return mvoBox_('keep', '手で積んだ分', v.ex, false, '<div class="to">' + (mvoNow_() <= 765 ? '次の拠点に着いた時に、置く所を決めます。' : '運ぶ指示には入りません。今までどおり回収してください。') + '</div>'); }
 /** 着いたらやること（予定）。着いた時は最新の棚で決め直す（社長 2026-12-24） */
 function mvoPlan_(c) {
@@ -13613,15 +13620,15 @@ function mvoHtml_() {
   if (mvo_.pick) return mvoLocs_('今いる拠点は？', 'ここからの指示を作り直します。') + no('mvoPick_(false)', '戻る');
   const change = no('mvoPick_(true)', '違う拠点にいる');
   if (v.phase === 'end') return '<div class="m-mid">今日の運ぶ指示は終わりです</div><div class="m-hd">ここからは今までどおりの回収です。</div>';
-  if (v.phase === 'wait') return '<div class="m-hd"><span>今いる拠点</span></div><div class="m-big">' + _esc(v.atName) + '</div><div class="m-mid" style="margin-top:10px">今は運ぶ物がありません</div><div class="m-hd">' + (now < 690 && !v.fin ? '全部の拠点に届け終わったら「配送終了」を押してください。押さない時は、11:30から指示が出ます。</div>' + btn('mvoFin_(true)', '配送終了') : '出たらLINEで知らせます。</div>') + mvoCar_(v, true) + change + other + lag;
+  if (v.phase === 'wait') return '<div class="m-hd"><span>今いる拠点</span></div><div class="m-big">' + _esc(v.atName) + '</div><div class="m-mid" style="margin-top:10px">今は運ぶ物がありません</div><div class="m-hd">' + (now < 690 && !v.fin ? '全部の拠点に届け終わったら「配送終了」を押してください。押さない時は、11:30から指示が出ます。</div>' + btn('mvoFin_(true)', '配送終了') : '出たらLINEで知らせます。</div>') + mvoNeg_(v) + mvoCar_(v, true) + change + other + lag;
   const sw = mvoSw_();
   if (sw) return '<div class="drive sw"><div class="sw-h">⚠ 行き先が変わりました</div><div class="sw-f">' + _esc(sw.from) + '</div><div class="m-big">→ ' + _esc(c.nextName) + '</div><div class="m-then">' + _esc(sw.from) + 'は、着いてもやる事が無くなりました。そのまま' + _esc(c.nextName) + 'へ向かってください。</div>' + btn('mvoSwOk_()', '分かった') + '</div>' + mvoPlan_(c) + change;
   if (v.phase === 'go') return '<div class="drive"><div>次の拠点</div><div class="m-big">' + _esc(c.nextName) + '</div>' + (c.noEta ? '' : '<div class="m-mid">' + mvoHm_(c.eta) + 'ごろ着</div>') + (stops.length ? '<div class="m-then">そのあと：' + stops.slice(1).map(x => _esc(x.name)).join(' → ') + '</div>' : '')
     + (!c.noEta && now >= c.eta + 5 ? '<div class="ask">到着しましたか？ 到着していたら下のボタンを押してください</div>' : '') + btn("mvoPost_('arrive')", '到着した') + '</div>'
-    + mvoPlan_(c) + (stops.length ? mvoStopBox_(c, stops) + mvoEx_(v) : v.car ? mvoCar_(v, true) : mvoBox_('keep', '車にある物', c.keep)) + change + other + lag;
+    + mvoNeg_(v) + mvoPlan_(c) + (stops.length ? mvoStopBox_(c, stops) + mvoEx_(v) : v.car ? mvoCar_(v, true) : mvoBox_('keep', '車にある物', c.keep)) + change + other + lag;
   const foot = !mvo_.cant && (c.to || []).length && (c.take || []).length ? '<div class="to"><b>車の中身の行き先</b><br>' + c.to.map(t => _esc(t.name) + '：' + t.items.map(x => _esc(x.n) + x.k).join('・') + '（' + t.k + '個）').join('<br>') + '</div>' : '';
   return '<div class="m-hd"><span>ここでやること</span></div><div class="m-big">' + _esc(c.atName) + '</div>'
-    + mvoBox_('put', '置く', c.put) + mvoBox_('take', '取る', c.take, !!mvo_.cant, foot) + mvoBox_('keep', '車に残す', c.keep) + mvoEx_(v) + mvoCar_(v, false)
+    + mvoNeg_(v) + mvoBox_('put', '置く', c.put) + mvoBox_('take', '取る', c.take, !!mvo_.cant, foot) + mvoBox_('keep', '車に残す', c.keep) + mvoEx_(v) + mvoCar_(v, false)
     + (c.nextName ? '<div class="m-mid">このあと：' + (stops.length ? stops.map((x, i) => '①②③④⑤'[i] + _esc(x.name)).join(' → ') : _esc(c.nextName) + 'へ') + '</div>' : '')
     + btn('mvoDone_()', mvo_.cant ? 'この数で積込・積み下ろし完了' : '積込・積み下ろし完了')
     + ((c.take || []).length ? no('mvoCant_()', mvo_.cant ? '元の数に戻す' : 'できない（取る数が足りない）') : '') + change + other + lag;
