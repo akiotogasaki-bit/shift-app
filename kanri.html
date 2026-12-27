@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- kanri.html v4.72 (2026-12-27) 【M4 配分調整の保存と読み込みを Firebase で出来るように（スイッチは全部オフ＝動きは今までと同じ）】★保存＝bmSaveCall_、読み込み＝bmFetchMatrix。スイッチは Firestore config/flags の bmSaveShadow（並走）／bmSaveFb（保存）／bmReadFb（読み込み）で、60秒で効く・配り直し不要。Firebase に届かない・書けない回は今までどおり GAS。①②の編集キャッシュ・他社の除外・「セル中◯セル」の確認は変えていない。→ 40_ドキュメント/引き継ぎ_配分調整の保存と読み込みのFirebase化_2026-12-27.md -->
 <!-- kanri.html v4.71.2 (2026-12-27) 【接続先を config.js の1か所に】社長了承・休み⑥（FC準備）。/exec のURLを oedoUrl_() 経由に。config.js が読めなくても今の値（予備）で動く。画面の動きは同じ・版の番号は据え置き -->
 <!-- kanri.html v4.71.1 (2026-12-23) 【エリア名「芝バーク」を「芝」に】社長「今直して」。車載（芝）の対応の名前だけ。動きは同じ -->
 <!-- kanri.html v4.71 (2026-12-23) 【「全六」の名前をやめる・合計を価格別に】社長「全六なしって商品はもうない。日替わり鮭か生姜焼き・茄子味噌」「600円、700円、800円と海苔弁」。★種類別の合計＝priceCats_（価格は GAS の price）。★仕込みの紙・献立の主菜は「塩麹（日替わり鮭用）」のようにその日の相手の弁当名で出す。中の値（カテゴリー 全六・区分 全六あり/なし）は変えていない。 -->
@@ -6982,7 +6983,48 @@ async function drResend() {
 }
 
 // API
+/* 🧾 ★2026-12-27 v4.72 M4：配分調整の保存と読み込みを Firebase へ（15_ソース/firebase/functions/bm.js）。
+   スイッチ（config/flags）を60秒おきに見る。聞けない時は全部オフ＝GAS。 */
+const FB_BM_URL = 'https://asia-northeast1-oedo-bento.cloudfunctions.net/bm';
+let bmFb_ = { at: 0, p: null };
+function bmFbFlags_() {
+  if (!bmFb_.p || Date.now() - bmFb_.at > 60000) {
+    bmFb_ = { at: Date.now(), p: fetch(FB_BM_URL + '?mode=flags&_cb=' + Date.now(), { signal: AbortSignal.timeout(5000) })
+      .then(r => r.json()).then(j => (j && j.ok) ? j : {}).catch(() => ({})) };
+  }
+  return bmFb_.p;
+}
+/* text/plain＝事前確認（preflight）なしで届く。JSON で返らない・時間切れは null */
+async function bmFbPost_(body, ms) {
+  try {
+    const r = await fetch(FB_BM_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify(body), signal: AbortSignal.timeout(ms) });
+    return await r.json();
+  } catch (e) { console.warn('bm firebase', body.mode, e); return null; }
+}
+/** 保存。Firebase が書けた時はその返事、それ以外は今までどおり GAS（同じ値を入れるだけなので、両方が書いても数は変わらない） */
+async function bmSaveCall_(payload) {
+  const f = await bmFbFlags_();
+  if (f.save) {
+    const j = await bmFbPost_(Object.assign({ mode: 'save' }, payload), 60000);
+    if (j && j.handled) return j;
+    console.warn('保存は GAS へ', j && j.why);
+  }
+  const preP = (!f.save && f.shadow) ? bmFbPost_(Object.assign({ mode: 'pre' }, payload), 30000) : null;
+  const r = await bmPostAction('saveBasicMasterNumbers', payload);
+  if (preP) preP.then(pre => {   // 並走の答え合わせ（画面は待たない・結果にも混ぜない）
+    if (pre && pre.id) bmFbPost_({ mode: 'post', id: pre.id, gas: { ok: !!(r && r.ok), written: r.written, changed: r.changed, requested: r.requested, blocked: r.blocked, saved: r.saved, blockedExt: r.blockedExt } }, 30000);
+  });
+  return r;
+}
 async function bmFetchMatrix(dateStr, fresh) {
+  if ((await bmFbFlags_()).read) {
+    try {
+      const j = await (await fetch(FB_BM_URL + '?mode=matrix&date=' + encodeURIComponent(dateStr) + (fresh ? '&fresh=1' : '') + '&_cb=' + Date.now(),
+                                   { signal: AbortSignal.timeout(30000) })).json();
+      if (j && j.ok && j.handled && j.cells) return j;
+      console.warn('表は GAS で読む', dateStr, j && (j.why || j.error));
+    } catch (e) { console.warn('表は GAS で読む', dateStr, e); }
+  }
   // ★2026-09-13 v3.83 リトライ経由に変更（上の gasGetJson の説明を読むこと）
   // ★2026-11-01 v4.19 サーバーの表キャッシュが15分になった。🔄 再取得だけ &fresh=1 で作り直させる
   return await gasGetJson(GAS_URL + '?action=getBasicMasterMatrix&date=' + encodeURIComponent(dateStr)
@@ -8557,7 +8599,7 @@ async function bmSaveAll() {
        ② 初回納品＋車載 → **G列**（＝実際に納品する数の微調整。L列＝予定販売数は動かさない）
      社長「①で急遽やる拠点・やらない拠点を決める／②で細かい初回納品の数や車載の個数を調整する」
      ★2026-09-16 v3.85 saveCol の決定は payload を組む前へ移した（上を見る）。 */
-  const r = await bmPostAction('saveBasicMasterNumbers', {
+  const r = await bmSaveCall_({
     date: bmCurrentDate,
     itemsByLoc: itemsByLoc,
     col: saveCol
@@ -8600,8 +8642,8 @@ async function bmSaveAll() {
   }
   bmSaveEdits();
 
-  // サーバーから取り直し＋全画面再描画
-  await bmLoadDate(bmCurrentDate);
+  // サーバーから取り直し＋全画面再描画（★v4.72 Firebase が書いた回は GAS のキャッシュがまだ古いので作り直させる）
+  await bmLoadDate(bmCurrentDate, r.via === 'firebase');
   const bmSaveExtra = appendedCount > 0 ? ('・うち新規' + appendedCount) : '';
   // ★2026-09-10 どちらの段に保存したかを必ず言う（①と②で書き込み先の列が違うため）
   const bmSaveWhere = (saveCol === 'G') ? '②初回納品＋車載' : '①当日配分';
