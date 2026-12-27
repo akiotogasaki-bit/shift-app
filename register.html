@@ -1,5 +1,6 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v3.99.1 (2026-12-27) 【接続先を config.js の1か所に】社長了承・休み⑥（FC準備）。/exec のURLを oedoUrl_() 経由に。config.js が読めなくても今の値（予備）で動く。画面の動きは同じ・版の番号は据え置き -->
 <!-- register v3.99 (2026-12-25) 【交代したレジを2次へ切り替えると売上がマイナスから始まる】社長決定A（12/24 浜松町スクエア（2次）：10個・4,800円売れたのに −28個・−25,400円で確定し、日報の売上が30,200円少なくなった）。★原因＝2次への切り替えで販売数は0に戻すのに、前の人の分を引く設定（state.inherit）が残っていた。切り替え・拠点の選び直しで一緒に消す。販売員のやることは変わらない＝告知なし。GAS（自動確定の数え直し）も同日に直した。 -->
 <!-- register v3.98 (2026-12-25) 【2次：ドライバーの取り消しを納品から引く】社長OK（B）。12/24 セカンド神谷：開いた後に取り消した27個が納品に残り、その後に置いた10個も足されず、納品が17個多いまま締めた（締め検算 −8,800円）。★前に見た「置いた数」の合計より減った分だけ引く。手で入れた数は消さない・売れた数より下げない。販売員のやることは変わらない＝告知なし。GAS変更なし。 -->
 <!-- register v3.97 (2026-12-24) 【締め後の販売を押した時点で Firebase にも送る】社長決定A（12/23 平河町：締めの返事を58秒待つ間に締め後の販売を2件、GAS には2件・Firebase には1件＝M1 不合格。v3.91 でも残った型①）。★これまでは GAS の ok を受けてから Firebase の控えに積んでいた＝返事が戻る前にアプリが閉じられると Firebase に積まれない。★押した時点で Firebase の控えに積む・GAS に断られた時だけ Firebase へ取消を送る（受け口は同じ売上IDを二度足さず、取消が先でも有効に戻さない）。★日をまたいで GAS に届いたか確かめられなかった分は Firebase に残る（GAS に入っていなければ Firebase が1件多くなる＝門番で見える）。販売員のやることは変わらない＝告知なし。GAS・Firebase 変更なし。 -->
@@ -1088,6 +1089,16 @@ html, body { overscroll-behavior-y: contain; }
 .rc-res:placeholder-shown { border:2px solid #d32f2f !important; background:#fff3f3 !important; }
 .rc-res::placeholder { color:#d32f2f; font-size:12px; font-weight:700; }
 </style>
+<!-- 接続先は config.js（2026-12-27〜） -->
+<script>
+/* 接続先を返す：端末の控え → 無ければ d（予備）。config.js は画面を出し終えてから取りに行く＝読めなくても画面は止まらない */
+function oedoUrl_(k, d) {
+  try { var v = (JSON.parse(localStorage.getItem('oedo_config_v1') || '{}') || {})[k];
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) return v; } catch (e) {}
+  return d;
+}
+window.addEventListener('load', function () { var s = document.createElement('script'); s.src = 'config.js'; document.head.appendChild(s); });
+</script>
 </head>
 <body>
 
@@ -2029,7 +2040,7 @@ const state = {
   incentiveRate: 100,
   baseGigSalary: 0,
   // ★テスト用GAS URL（本番反映時はProduction URLに変更）
-  GAS_URL: 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec',
+  GAS_URL: oedoUrl_('GAS_URL', 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec'),
 };
 
 // ═══════════════════════════════════════════════════════════════

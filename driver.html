@@ -1,4 +1,5 @@
 <!DOCTYPE html>
+<!-- driver v8.85.1 (2026-12-27) 【接続先を config.js の1か所に】社長了承・休み⑥（FC準備）。/exec のURLを oedoUrl_() 経由に。config.js が読めなくても今の値（予備）で動く。画面の動きは同じ・版の番号は据え置き -->
 <!-- driver v8.85 (2026-12-25) 【🚚 運ぶ指示：車に無い物を置いた記録を赤で出す】社長決定A。「乗ってるのに0」＝車に無い物を「置いた」と登録するとマイナスが残り、次に積んだ分がその穴埋めに消えていた（12/24銀座で6個）。数え方はサーバーで直し（moveRun.js v0.7）、画面はその記録を赤で30分出す。 -->
 <!-- driver v8.84 (2026-12-25) 【🚚 運ぶ指示：着いてもやる事が無い時は、途中で次の拠点へ】社長「空振りがなくなれば問題ない」「画面の色を変えるとかでアラート」。向かっている間もサーバーが1分おきに見直し、やる事が無いと2回続けて出たら行き先を変える（moveRun.js v0.6）。変わったら画面をオレンジにして「行き先が変わりました」を出し、「分かった」を押すまで「到着した」は出さない（切り替わる瞬間の押し間違いで、行っていない拠点に着いた事になるのを防ぐ）。sw:1 を送る＝この知らせを出せる版の印。 -->
 <!-- driver v8.83 (2026-12-25) 【🚚 運ぶ指示：ボタンの文字】社長決定。「着いた」→「到着した」、「終わった」→「積込・積み下ろし完了」。文字だけ＝動きは同じ。 -->
@@ -2117,6 +2118,16 @@ body {
 .tk2-it.x{opacity:.5;}
 .tk2-it.x .amt{text-decoration:line-through;}
 </style>
+<!-- 接続先は config.js（2026-12-27〜） -->
+<script>
+/* 接続先を返す：端末の控え → 無ければ d（予備）。config.js は画面を出し終えてから取りに行く＝読めなくても画面は止まらない */
+function oedoUrl_(k, d) {
+  try { var v = (JSON.parse(localStorage.getItem('oedo_config_v1') || '{}') || {})[k];
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) return v; } catch (e) {}
+  return d;
+}
+window.addEventListener('load', function () { var s = document.createElement('script'); s.src = 'config.js'; document.head.appendChild(s); });
+</script>
 </head>
 <body>
 
@@ -3002,7 +3013,7 @@ function fbLogin_() {
   };
   setTimeout(tick, 3000);
 })();
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec';
+const GAS_URL = oedoUrl_('GAS_URL', 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec');
 
 /* ★2026-12-03 【商品の並び】社長「回収や車載の商品の並びを種類毎に白米・玄米の順で
      銀しゃけ／あいもり／日替わり海苔弁／全六あり・なし／エビハン／他社製品 の順で」。
