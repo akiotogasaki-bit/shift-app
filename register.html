@@ -1,5 +1,7 @@
 <!DOCTYPE html>
 <html lang="ja">
+<!-- register v4.01 (2026-12-27) 【2次の交通費をギャラと一緒に出す】社長「レジで自動で足す」（神保さん 2次1,500円＋交通費200円）。★スタッフ設定P列「2次交通費」に額がある人は、二次販売のレジの締めで「交通費（2次）」の行を足し、合計ギャラに含めて送る＝抜いても差異が出ない。空欄の人は今までと同じ。レジを切り替えた2次・社員・ドライバー・スポット・返済に充てる人には付けない。⚠ 合計ギャラに入っているので、回収の「渡した交通費」には入れない（二重になる） -->
+<!-- register v4.00 (2026-12-27) 【会計の「修正」でも取消を送る】社長「直す」。12/25 神保町：締めの銀鮭玄米7個に対し記録は8個（PayPay 900円ぶん）。★「修正」は画面の数だけ戻して取消を送っていなかったので、カートに戻した後に打ち直さないと シート・Firebase に1個残った。「取消」ボタンと同じ取消を送る。画面と操作は同じ・告知なし -->
 <!-- register v3.99.1 (2026-12-27) 【接続先を config.js の1か所に】社長了承・休み⑥（FC準備）。/exec のURLを oedoUrl_() 経由に。config.js が読めなくても今の値（予備）で動く。画面の動きは同じ・版の番号は据え置き -->
 <!-- register v3.99 (2026-12-25) 【交代したレジを2次へ切り替えると売上がマイナスから始まる】社長決定A（12/24 浜松町スクエア（2次）：10個・4,800円売れたのに −28個・−25,400円で確定し、日報の売上が30,200円少なくなった）。★原因＝2次への切り替えで販売数は0に戻すのに、前の人の分を引く設定（state.inherit）が残っていた。切り替え・拠点の選び直しで一緒に消す。販売員のやることは変わらない＝告知なし。GAS（自動確定の数え直し）も同日に直した。 -->
 <!-- register v3.98 (2026-12-25) 【2次：ドライバーの取り消しを納品から引く】社長OK（B）。12/24 セカンド神谷：開いた後に取り消した27個が納品に残り、その後に置いた10個も足されず、納品が17個多いまま締めた（締め検算 −8,800円）。★前に見た「置いた数」の合計より減った分だけ引く。手で入れた数は消さない・売れた数より下げない。販売員のやることは変わらない＝告知なし。GAS変更なし。 -->
@@ -1874,7 +1876,7 @@ const START_MIN_DELIVERY = 10;
 //   ★通常レジと違うのはここだけ（社長「それ以外は全て通常時のレジと一緒で大丈夫」）
 //     ①商品は300円・500円の2品だけ ②納品数は入力しない ③ギャラは1500円ぴったり
 //     （インセンティブ・賄い補填・遅刻控除なし＝拠点マスタの基本ギャラをそのまま使う）
-//     ④交通費はドライバーが回収時に入力する（このアプリでは扱わない）
+//     ④交通費はスタッフ設定P列「2次交通費」がある人だけギャラと一緒に出す（★v4.01）。無い人はドライバーが回収時に入力する
 // ═══════════════════════════════════════════════════════════════
 const IS_2ND        = new URLSearchParams(location.search).get('mode') === '2nd';
 const SECOND_TAG    = '二次販売';   // 拠点マスタ「エリア」／単価マスタ「カテゴリー」に入れる目印
@@ -4801,8 +4803,8 @@ function editSale(saleId) {
   if (!sale || sale.status !== 'active') return;
   if (!confirm(`この会計を修正しますか？\n\n取り消してカートに戻します。\n商品を変更して再度会計してください。\n\n${sale.timestamp}  ¥${sale.amount.toLocaleString()}`)) return;
 
-  // 一旦取消
-  cancelSaleInternal(sale, false);
+  // 一旦取消（★v4.00 取消も送る。送らないと、打ち直さなかった時に記録だけ1個多いまま残る＝12/25 神保町）
+  cancelSaleInternal(sale);
 
   // カートに戻す
   state.cart = sale.items.map(it => ({
@@ -5301,7 +5303,7 @@ function fbLoadScript_(src) {
 function fbJstYmd_() { return new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10); }
 /* ★v3.50 M1 締めの並走。closingId は締め1回ごとの印（再送・締め直しを見分ける）。
    ack は GAS の返事を見たあとに送る＝「GAS に届いたか」を Firebase が知る。結果は見ない・失敗しても何もしない。 */
-var REG_VER_ = 'v3.99';
+var REG_VER_ = 'v4.01';
 /* ★v3.53 版の番号を画面に出す（販売員が「開き直して新しくなったか」を自分で確かめるため） */
 (function () {
   const put = () => document.querySelectorAll('.reg-ver').forEach(e => { e.textContent = REG_VER_; });
@@ -5879,7 +5881,7 @@ function renderSw2ndStock_() {
 function refreshStaffRole_() {
   try {
     const me = (state.staffList || []).find(s => s.userId === state.userId);
-    if (me) { state.staffRole = me.role || '販売員'; state.fixedSalary = me.fixedSalary || 0; state.repay2nd = !!me.repay2nd; }
+    if (me) { state.staffRole = me.role || '販売員'; state.fixedSalary = me.fixedSalary || 0; state.repay2nd = !!me.repay2nd; state.fare2nd = Math.max(0, Number(me.fare2nd) || 0); }
   } catch (e) {}
   return state.staffRole || '販売員';
 }
@@ -5887,6 +5889,13 @@ function refreshStaffRole_() {
 function repay2nd_() {
   const role = refreshStaffRole_();
   return IS_2ND && !isSwitched_() && !!state.repay2nd && !state.isSpot && role !== '社員' && role !== 'ドライバー';
+}
+
+// ★v4.01 2次の交通費（スタッフ設定P列）。二次販売のレジで、ギャラをレジから抜く人の時だけ
+function fare2nd_() {
+  const role = refreshStaffRole_();
+  if (!IS_2ND || isSwitched_() || state.isSpot || role === '社員' || role === 'ドライバー' || repay2nd_()) return 0;
+  return Number(state.fare2nd) || 0;
 }
 
 // 1次のギャラ（締めの計算と同じ式。基本ギャラと販売数は切り替えた時点のもの）
@@ -6198,7 +6207,7 @@ function gigCalc_() {
   const role         = refreshStaffRole_();   // ★v3.62
   let totalSalary = 0;
   if (isSwitched_()) totalSalary = sw2ndPay1_(state.sw2nd.first, makanaiBonus, latePenalty).total + extGig2ndAmt_();   // ★v3.67 延長ギャラ
-  else if (IS_2ND) totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー' || repay2nd_()) ? 0 : (state.baseGigSalary + extGig2ndAmt_());   // ★v3.63 返済充当の人は抜かない／★v3.67 延長ギャラ
+  else if (IS_2ND) totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー' || repay2nd_()) ? 0 : (state.baseGigSalary + extGig2ndAmt_() + fare2nd_());   // ★v3.63 返済充当の人は抜かない／★v3.67 延長ギャラ
   else if (state.isSpot || role === '社員' || role === 'ドライバー') totalSalary = 0;
   else {
     const incentive = nonTeaSold >= 20 ? Math.floor(nonTeaSold / state.incentiveUnit) * state.incentiveRate : 0;
@@ -6218,7 +6227,7 @@ function gigParts_(total, opts) {
   const paid = !(state.isSpot || role === '社員' || role === 'ドライバー');
   const sw   = isSwitched_();
   if (paid && !(repay2nd_() && !(opts && opts.repay))) {
-    if (IS_2ND && !sw) add('基本ギャラ（2次）', state.baseGigSalary);
+    if (IS_2ND && !sw) { add('基本ギャラ（2次）', state.baseGigSalary); add('交通費（2次）', fare2nd_()); }   // ★v4.01
     else {
       const own  = sw ? (Number(state.sw2nd.first.nonTeaSold) || 0) : ownNonTea_();
       const inc  = own >= 20 ? Math.floor(own / state.incentiveUnit) * state.incentiveRate : 0;
@@ -6449,10 +6458,10 @@ async function calcFinal() {
   } else if (IS_2ND) {
     // ★2026-08-13 二次販売のギャラ（社長決定「2次販売は1500円のギャラ。別途交通費も渡している」）。
     //   金額は拠点マスタの「基本ギャラ」に入れた1500円をそのまま使う＝単価が変わってもここは直さない。
-    //   インセンティブ（完売率連動）は付けない。交通費はドライバーが回収時に入力する（このアプリでは扱わない）。
+    //   インセンティブ（完売率連動）は付けない。交通費は fare2nd_（★v4.01 スタッフ設定P列がある人だけ）。
     //   社員・ドライバー・スポット名乗りは従来どおり0円（別立てで給与がある人）。
     incentive   = 0;
-    totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー') ? 0 : (state.baseGigSalary + extGig2ndAmt_());   // ★v3.67 延長ギャラ
+    totalSalary = (state.isSpot || role === '社員' || role === 'ドライバー') ? 0 : (state.baseGigSalary + extGig2ndAmt_() + fare2nd_());   // ★v3.67 延長ギャラ
     // ★v3.63 返済に充てる人はギャラを抜かない＝0円にして、充てた額を別に送る
     state.calcRepay2nd = 0;
     if (repay2nd_() && totalSalary > 0) { state.calcRepay2nd = totalSalary; totalSalary = 0; }
