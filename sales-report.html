@@ -456,6 +456,16 @@ select:disabled{background:#f3f3ef;color:#999;}
 .ds .profit-day-input{border:none;background:transparent;font-size:13px;font-family:inherit;color:var(--ink);text-align:center;padding:4px 2px;min-width:130px;cursor:pointer;}
 .ds .profit-day-input:focus{outline:none;}
 </style>
+<!-- 接続先は config.js（2026-12-27〜） -->
+<script>
+/* 接続先を返す：端末の控え → 無ければ d（予備）。config.js は画面を出し終えてから取りに行く＝読めなくても画面は止まらない */
+function oedoUrl_(k, d) {
+  try { var v = (JSON.parse(localStorage.getItem('oedo_config_v1') || '{}') || {})[k];
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) return v; } catch (e) {}
+  return d;
+}
+window.addEventListener('load', function () { var s = document.createElement('script'); s.src = 'config.js'; document.head.appendChild(s); });
+</script>
 </head>
 <body>
 
@@ -712,7 +722,7 @@ select:disabled{background:#f3f3ef;color:#999;}
      userProfile）は、この3タブが自前で取りに行く形に置き換えた（GASの改修は不要）。
      ══════════════════════════════════════════════════════════════════════════ -->
 <script>
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec';
+const GAS_URL = oedoUrl_('GAS_URL', 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec');
 
 // ログイン情報（既存スクリプトの boot() から dsSetUser で渡される）
 let dsUser = { userId: '', name: '' };
@@ -1961,8 +1971,8 @@ function formatProfit(v) {
    ★ LIFF_ID は新規LIFF発行後に差し替える（チャネル 2009637457 / エンドポイント /sales-report.html）
    ============================================================ */
 var LIFF_ID  = '2009637457-KycV9WYD';
-var SALES_API = 'https://script.google.com/macros/s/AKfycbyYFiCThF2bjcXABLqkTESbfsskSXURKzfGOACihV1CE5-yGbS53iDghhO7ROr_pRyfGQ/exec';
-var MAIN_GAS  = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec';
+var SALES_API = oedoUrl_('SALES_API', 'https://script.google.com/macros/s/AKfycbyYFiCThF2bjcXABLqkTESbfsskSXURKzfGOACihV1CE5-yGbS53iDghhO7ROr_pRyfGQ/exec');
+var MAIN_GAS  = oedoUrl_('GAS_URL', 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec');
 var UNASSIGNED_ID = '__UNASSIGNED__';
 // 新規マンダラの初期テーマ枠（消す・直す・足す自由）
 var PRESET_THEMES = ['新規開拓','リピート率向上','客単価アップ','完売率改善','エリア拡大','商品力強化','接客・関係づくり','業務効率化'];

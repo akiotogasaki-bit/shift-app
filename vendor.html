@@ -58,13 +58,23 @@ input.q.chg{border-color:var(--warn);background:rgba(183,121,31,.08)}
 .center{max-width:380px;margin:40px auto}.logo{display:block;width:84px;margin:0 auto 10px}.hlogo{height:30px;width:auto}
 @media (display-mode:standalone){header{padding-top:max(10px,env(safe-area-inset-top))}}
 </style>
+<!-- 接続先は config.js（2026-12-27〜） -->
+<script>
+/* 接続先を返す：端末の控え → 無ければ d（予備）。config.js は画面を出し終えてから取りに行く＝読めなくても画面は止まらない */
+function oedoUrl_(k, d) {
+  try { var v = (JSON.parse(localStorage.getItem('oedo_config_v1') || '{}') || {})[k];
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) return v; } catch (e) {}
+  return d;
+}
+window.addEventListener('load', function () { var s = document.createElement('script'); s.src = 'config.js'; document.head.appendChild(s); });
+</script>
 </head>
 <body>
 <div id="app"></div>
 <div id="toast"></div>
 <script>
 // サーバー（業者GAS の /exec）。デプロイ後にURLを入れる
-const API = 'https://script.google.com/macros/s/AKfycbxYi-4WvR9m9EwE2KHFJPJrk0_47SSvterFrUpKRkHgDlRA2fFE1WfwumWP6U5dKtO_Mg/exec';
+const API = oedoUrl_('VENDOR_API', 'https://script.google.com/macros/s/AKfycbxYi-4WvR9m9EwE2KHFJPJrk0_47SSvterFrUpKRkHgDlRA2fFE1WfwumWP6U5dKtO_Mg/exec');
 const AREAS = ['芝','神谷','赤坂','銀座','お茶の水'];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));

@@ -135,6 +135,16 @@
 
   footer{text-align:center;padding:10px 16px 90px;font-size:11px;color:#9aa5b1;}
 </style>
+<!-- 接続先は config.js（2026-12-27〜） -->
+<script>
+/* 接続先を返す：端末の控え → 無ければ d（予備）。config.js は画面を出し終えてから取りに行く＝読めなくても画面は止まらない */
+function oedoUrl_(k, d) {
+  try { var v = (JSON.parse(localStorage.getItem('oedo_config_v1') || '{}') || {})[k];
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) return v; } catch (e) {}
+  return d;
+}
+window.addEventListener('load', function () { var s = document.createElement('script'); s.src = 'config.js'; document.head.appendChild(s); });
+</script>
 </head>
 <body>
 
@@ -211,7 +221,7 @@
 <div id="overlay"><div class="spinner"></div><div class="ovtext" id="ovtext">処理中...</div></div>
 
 <script>
-const GAS_URL  = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec';
+const GAS_URL  = oedoUrl_('GAS_URL', 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec');
 const PASSWORD = '1115';
 const DAYS = ['月','火','水','木','金'];
 const COLORS = ['#1A3C5E','#0E7C66','#B5651D','#6A4C93','#1E6091','#9A3B3B','#3A7D44','#7A5195'];
