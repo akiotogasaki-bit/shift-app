@@ -330,6 +330,16 @@ textarea:focus {
 .modal-btn.cancel { background: #ECF0F1; color: var(--ink-soft); }
 .modal-btn.confirm { background: var(--green); color: #FFF; }
 </style>
+<!-- 接続先は config.js（2026-12-27〜） -->
+<script>
+/* 接続先を返す：端末の控え → 無ければ d（予備）。config.js は画面を出し終えてから取りに行く＝読めなくても画面は止まらない */
+function oedoUrl_(k, d) {
+  try { var v = (JSON.parse(localStorage.getItem('oedo_config_v1') || '{}') || {})[k];
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) return v; } catch (e) {}
+  return d;
+}
+window.addEventListener('load', function () { var s = document.createElement('script'); s.src = 'config.js'; document.head.appendChild(s); });
+</script>
 </head>
 <body>
 
@@ -408,7 +418,7 @@ textarea:focus {
 // ─────────────────────────────────────────
 // 設定
 // ─────────────────────────────────────────
-const GAS_URL = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec';
+const GAS_URL = oedoUrl_('GAS_URL', 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec');
 const LIFF_ID = '2009637457-gAFKfT6y';  // 社員ダッシュボード用LIFF（dashboard.htmlと同じ）
 
 // ─────────────────────────────────────────

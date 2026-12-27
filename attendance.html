@@ -214,6 +214,16 @@
   .req-result.err{background:#FBEAEA;color:var(--red);}
   .req-hint{font-size:12px;color:var(--muted);margin-top:6px;line-height:1.5;}
 </style>
+<!-- 接続先は config.js（2026-12-27〜） -->
+<script>
+/* 接続先を返す：端末の控え → 無ければ d（予備）。config.js は画面を出し終えてから取りに行く＝読めなくても画面は止まらない */
+function oedoUrl_(k, d) {
+  try { var v = (JSON.parse(localStorage.getItem('oedo_config_v1') || '{}') || {})[k];
+    if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(v)) return v; } catch (e) {}
+  return d;
+}
+window.addEventListener('load', function () { var s = document.createElement('script'); s.src = 'config.js'; document.head.appendChild(s); });
+</script>
 </head>
 <body>
   <main class="card">
@@ -328,7 +338,7 @@
 //   ・テスト: ?test=1 でLIFF/GASをバイパス（申請は送信内容を表示）
 // ═══════════════════════════════════════════════════════════
 var LIFF_ID = '2009637457-PgLXUEdN';
-var GAS_URL = 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec';
+var GAS_URL = oedoUrl_('GAS_URL', 'https://script.google.com/macros/s/AKfycbxkcAI-Nkl3aoUZKgluss5AawPDc7aluPokONkYz6f2ikwl0S487JvhKdKh6QSp1xhEhA/exec');
 
 var USER_ID = '';
 var IS_TEST = false;
